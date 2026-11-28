@@ -125,6 +125,49 @@ export async function actualizarEstadoAppointment(
   return rowToAppointment(data as Record<string, unknown>);
 }
 
+export async function reprogramarAppointmentPanel(
+  appointmentId: string,
+  patch: {
+    specialistId: string;
+    startsAtIso: string;
+    endsAtIso: string;
+    status?: AppointmentStatus;
+    notes?: string | null;
+  },
+  client?: SupabaseClient
+): Promise<AppointmentRecord> {
+  const startMs = new Date(patch.startsAtIso).getTime();
+  const endMs = new Date(patch.endsAtIso).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    throw new Error('APPOINTMENT_WINDOW_INVALID: horario de reprogramación inválido');
+  }
+
+  const supabase = getClient(client);
+  const updateObj: Record<string, unknown> = {
+    specialist_id: patch.specialistId,
+    starts_at: patch.startsAtIso,
+    ends_at: patch.endsAtIso,
+  };
+  if (patch.status !== undefined) {
+    updateObj.status = patch.status;
+  }
+  if (patch.notes !== undefined) {
+    updateObj.notes = patch.notes?.trim() || null;
+  }
+
+  const { data, error } = await supabase
+    .from('appointments')
+    .update(updateObj)
+    .eq('id', appointmentId)
+    .select(
+      'id, organization_id, clienta_id, specialist_id, service_id, customer_name, customer_phone, starts_at, ends_at, status, source, notes, created_at, estilistas(nombre), servicios_salon(nombre)'
+    )
+    .single();
+
+  if (error) throw error;
+  return rowToAppointment(data as Record<string, unknown>);
+}
+
 export async function listarSchedulesOrg(
   organizationId: string,
   client?: SupabaseClient
