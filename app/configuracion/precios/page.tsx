@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -67,14 +66,18 @@ import {
 } from '@/lib/cotizador';
 import {
   obtenerSemillaServicio,
+  esModoSinBasculaServicio,
   AJUSTES_VELVET_STUDIO_DEFECTO,
   normalizarAjustesVelvetStudio,
 } from '@/lib/semilla-financiera';
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
-import type { VerticalSalon } from '@/lib/flags/verticales';
+import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
 import { obtenerContextoOrganizacionActivaCliente } from '@/lib/organizations';
-import { normalizarTextoBusqueda } from '@/lib/catalogos/catalogoMaestroColombia';
+import {
+  normalizarTextoBusqueda,
+  obtenerPackPopularPorVertical,
+} from '@/lib/catalogos/catalogoMaestroColombia';
 import {
   inferirCodigoCiudadColombia,
   validarTerminosRestringidosColombia,
@@ -97,25 +100,74 @@ const ETIQUETAS_VARIABLE: Record<ClaveVariable, string> = {
   canas: 'Porcentaje de canas',
 };
 
-const CATEGORIAS_SERVICIO: Array<{ valor: CategoriaServicioDB; etiqueta: string }> = [
-  { valor: 'corte', etiqueta: 'Corte' },
-  { valor: 'tratamiento', etiqueta: 'Tratamiento' },
-  { valor: 'color', etiqueta: 'Color / Tinte' },
-  { valor: 'decoloracion', etiqueta: 'Decoloración / Mechas' },
-  { valor: 'alisado', etiqueta: 'Alisado / Queratina' },
-  { valor: 'rizos', etiqueta: 'Rizos / Definición' },
-  { valor: 'peinado', etiqueta: 'Peinado / Cepillado' },
-  { valor: 'otro', etiqueta: 'Otro' },
-];
+function obtenerCategoriasServicioPorVertical(
+  vertical: VerticalSalon
+): Array<{ valor: CategoriaServicioDB; etiqueta: string }> {
+  switch (vertical) {
+    case 'barber_studio':
+      return [
+        { valor: 'corte', etiqueta: 'Corte / Fade' },
+        { valor: 'otro', etiqueta: 'Barba & Afeitado' },
+        { valor: 'tratamiento', etiqueta: 'Ritual / Hidratación' },
+        { valor: 'peinado', etiqueta: 'Cejas / Diseño' },
+        { valor: 'color', etiqueta: 'Camuflaje / Color' },
+      ];
+    case 'nail_bar':
+      return [
+        { valor: 'otro', etiqueta: 'Manicura / Semipermanente' },
+        { valor: 'tratamiento', etiqueta: 'Sistemas (Acrílico / Gel)' },
+        { valor: 'peinado', etiqueta: 'Pedicura / Spa Pies' },
+        { valor: 'corte', etiqueta: 'Retiro / Mantenimiento' },
+      ];
+    case 'spa_estetica':
+      return [
+        { valor: 'tratamiento', etiqueta: 'Limpieza / Facial' },
+        { valor: 'otro', etiqueta: 'Masaje / Corporal' },
+        { valor: 'peinado', etiqueta: 'Depilación' },
+        { valor: 'corte', etiqueta: 'Protocolo en Cabina' },
+      ];
+    case 'beauty_lounge':
+      return [
+        { valor: 'peinado', etiqueta: 'Cejas / Laminado' },
+        { valor: 'tratamiento', etiqueta: 'Pestañas / Lifting' },
+        { valor: 'otro', etiqueta: 'Maquillaje Social / Novia' },
+        { valor: 'corte', etiqueta: 'Ondas / Peinado' },
+      ];
+    case 'hair_studio':
+    default:
+      return [
+        { valor: 'corte', etiqueta: 'Corte' },
+        { valor: 'tratamiento', etiqueta: 'Tratamiento' },
+        { valor: 'color', etiqueta: 'Color / Tinte' },
+        { valor: 'decoloracion', etiqueta: 'Decoloración / Mechas' },
+        { valor: 'alisado', etiqueta: 'Alisado / Queratina' },
+        { valor: 'rizos', etiqueta: 'Rizos / Definición' },
+        { valor: 'peinado', etiqueta: 'Peinado / Cepillado' },
+        { valor: 'otro', etiqueta: 'Otro' },
+      ];
+  }
+}
 
-const TIPOS_PRODUCTO: Array<{ valor: TipoProductoSalon; etiqueta: string }> = [
-  { valor: 'tinte', etiqueta: 'Tinte' },
-  { valor: 'oxidante', etiqueta: 'Oxidante / Revelador' },
-  { valor: 'decolorante', etiqueta: 'Decolorante' },
-  { valor: 'matizador', etiqueta: 'Matizador / Toner' },
-  { valor: 'tratamiento', etiqueta: 'Tratamiento / Plex' },
-  { valor: 'otro', etiqueta: 'Otro insumo' },
-];
+function obtenerTiposProductoPorVertical(
+  vertical: VerticalSalon
+): Array<{ valor: TipoProductoSalon; etiqueta: string }> {
+  if (vertical === 'hair_studio') {
+    return [
+      { valor: 'tinte', etiqueta: 'Tinte' },
+      { valor: 'oxidante', etiqueta: 'Oxidante / Revelador' },
+      { valor: 'decolorante', etiqueta: 'Decolorante' },
+      { valor: 'matizador', etiqueta: 'Matizador / Toner' },
+      { valor: 'tratamiento', etiqueta: 'Tratamiento / Plex' },
+      { valor: 'otro', etiqueta: 'Otro insumo' },
+    ];
+  }
+  return [
+    { valor: 'tratamiento', etiqueta: 'Insumo principal' },
+    { valor: 'otro', etiqueta: 'Kit / Desechables' },
+    { valor: 'oxidante', etiqueta: 'Preparador / Solución' },
+    { valor: 'tinte', etiqueta: 'Gel / Pigmento' },
+  ];
+}
 
 const OPCIONES_REDONDEO: Array<{ valor: number; etiqueta: string }> = [
   { valor: 1000, etiqueta: '$1.000' },
@@ -130,14 +182,12 @@ export default function ConfiguracionPreciosPage() {
   const [cargando, setCargando] = useState(true);
   const [, setSub] = useState<SuscripcionEfectiva | null>(null);
 
-  // Datos del salón
   const [servicios, setServicios] = useState<ServicioSalon[]>([]);
   const [plantillasMap, setPlantillasMap] = useState<Record<string, PlantillaPrecio>>({});
   const [estilistas, setEstilistas] = useState<EstilistaSalon[]>([]);
   const [productos, setProductos] = useState<ProductoSalon[]>([]);
   const [comisiones, setComisiones] = useState<ComisionSalon[]>([]);
 
-  // Servicio activo en el editor
   const [servicioId, setServicioId] = useState<string>('');
   const [creandoServicio, setCreandoServicio] = useState(false);
   const [importandoCatalogo, setImportandoCatalogo] = useState(false);
@@ -151,41 +201,31 @@ export default function ConfiguracionPreciosPage() {
   const [nuevoServicioCategoria, setNuevoServicioCategoria] =
     useState<CategoriaServicioDB>('tratamiento');
 
-  // Estado editable del servicio activo (publica automáticamente versión interna al guardar)
-  const [precioBase, setPrecioBase] = useState<number>(120000);
+  const [precioBase, setPrecioBase] = useState<number>(45000);
   const [redondeo, setRedondeo] = useState<number>(1000);
   const [vigenciaDias, setVigenciaDias] = useState<number>(15);
-  const [variablesActivas, setVariablesActivas] = useState<ClaveVariable[]>([
-    'largo',
-    'densidad',
-    'estado',
-    'canas',
-  ]);
+  const [variablesActivas, setVariablesActivas] = useState<ClaveVariable[]>([]);
   const [usaFormulaColor, setUsaFormulaColor] = useState<boolean>(false);
   const [ajustesEdit, setAjustesEdit] = useState<AjustesPlantilla>({});
   const [guardandoServicio, setGuardandoServicio] = useState(false);
 
-  // Consumo químico del servicio activo
-  const [gramosTinteBase, setGramosTinteBase] = useState<number>(60);
-  const [proporcionOxidante, setProporcionOxidante] = useState<number>(1.5);
-  const [insumosFijos, setInsumosFijos] = useState<number>(9500);
+  const [gramosTinteBase, setGramosTinteBase] = useState<number>(0);
+  const [proporcionOxidante, setProporcionOxidante] = useState<number>(0);
+  const [insumosFijos, setInsumosFijos] = useState<number>(0);
   const [factoresConsumo, setFactoresConsumo] =
     useState<FactoresConsumoPlantilla>(FACTORES_CONSUMO_DEFECTO);
 
-  // Formulario rápido de Especialista
   const [nuevaEstilistaNombre, setNuevaEstilistaNombre] = useState('');
   const [guardandoEstilista, setGuardandoEstilista] = useState(false);
 
-  // Formulario rápido de Producto Químico
   const [prodNombre, setProdNombre] = useState('');
   const [prodMarca, setProdMarca] = useState('');
-  const [prodTipo, setProdTipo] = useState<TipoProductoSalon>('tinte');
-  const [prodUnidad, setProdUnidad] = useState<'g' | 'ml' | 'unidad'>('g');
-  const [prodCantidad, setProdCantidad] = useState<string>('60');
-  const [prodCosto, setProdCosto] = useState<string>('27900');
+  const [prodTipo, setProdTipo] = useState<TipoProductoSalon>('tratamiento');
+  const [prodUnidad, setProdUnidad] = useState<'g' | 'ml' | 'unidad'>('unidad');
+  const [prodCantidad, setProdCantidad] = useState<string>('1');
+  const [prodCosto, setProdCosto] = useState<string>('25000');
   const [guardandoProd, setGuardandoProd] = useState(false);
 
-  // Formulario de Regla de Comisión
   const [comEstilistaId, setComEstilistaId] = useState<string>('');
   const [comServicioId, setComServicioId] = useState<string>('');
   const [comTipo, setComTipo] = useState<TipoComision>('porcentaje');
@@ -193,7 +233,6 @@ export default function ConfiguracionPreciosPage() {
   const [comBase, setComBase] = useState<BaseComision>('precio_menos_producto');
   const [guardandoCom, setGuardandoCom] = useState(false);
 
-  // Simulador de Margen en vivo
   const [simLargo, setSimLargo] = useState<ValorLargo>('medio');
   const [simDensidad, setSimDensidad] = useState<ValorDensidad>('media');
   const [simEstado, setSimEstado] = useState<ValorEstadoFibra>('sana');
@@ -202,10 +241,17 @@ export default function ConfiguracionPreciosPage() {
   const [simTinteId, setSimTinteId] = useState<string>('');
   const [simOxidanteId, setSimOxidanteId] = useState<string>('');
 
-  // Todo salón activo en Veli tiene acceso completo
-  // a Costos de Química y Liquidación de Especialistas (el candado Pro+IA se
-  // reserva exclusivamente para el diagnóstico fotográfico con IA).
   const tienePlanPro = true;
+  const { hairClinical } = useVerticalPacks({ vertical: verticalOrg });
+
+  const categoriasDisponibles = useMemo(
+    () => obtenerCategoriasServicioPorVertical(verticalOrg),
+    [verticalOrg]
+  );
+  const tiposProductoDisponibles = useMemo(
+    () => obtenerTiposProductoPorVertical(verticalOrg),
+    [verticalOrg]
+  );
 
   const cargarTodo = useCallback(async () => {
     setCargando(true);
@@ -222,12 +268,23 @@ export default function ConfiguracionPreciosPage() {
         listarComisionesVigentes().catch(() => [] as ComisionSalon[]),
       ]);
 
-      if (orgCtx?.vertical) setVerticalOrg(orgCtx.vertical);
+      const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
+      setVerticalOrg(verticalActiva);
+      if (verticalActiva === 'hair_studio') {
+        setProdTipo('tinte');
+        setProdUnidad('g');
+        setProdCantidad('60');
+      }
       setCityCodeCatalogo(inferirCodigoCiudadColombia(orgCtx?.city ?? prof?.ciudad));
       setSub(subEf);
+
       let svcs = svcsIniciales;
       if (svcs.length === 0) {
-        await sembrarServiciosDesdeOnboarding(prof?.servicios ?? []).catch(
+        const nombresSemilla =
+          prof?.servicios && prof.servicios.length > 0
+            ? prof.servicios
+            : obtenerPackPopularPorVertical(verticalActiva).map((p) => p.nombre);
+        await sembrarServiciosDesdeOnboarding(nombresSemilla).catch(
           () => [] as ServicioSalon[]
         );
         svcs = await listarServiciosSalon({ soloActivos: false }).catch(
@@ -239,11 +296,20 @@ export default function ConfiguracionPreciosPage() {
       let estsEfectivas = ests;
       let prodsEfectivos = prods;
       let comsEfectivas = coms;
-      const sembrados = await sembrarBaseFinancieraSalon().catch(() => null);
-      if (sembrados) {
-        if (sembrados.productos.length > 0) prodsEfectivos = sembrados.productos;
-        if (sembrados.estilistas.length > 0) estsEfectivas = sembrados.estilistas;
-        if (sembrados.comisiones.length > 0) comsEfectivas = sembrados.comisiones;
+      const requiereSembrar =
+        ests.length === 0 ||
+        coms.length === 0 ||
+        (verticalActiva === 'hair_studio' && prods.length === 0);
+
+      if (requiereSembrar) {
+        const sembrados = await sembrarBaseFinancieraSalon(verticalActiva).catch(() => null);
+        if (sembrados) {
+          if (prodsEfectivos.length === 0 && verticalActiva === 'hair_studio') {
+            prodsEfectivos = sembrados.productos;
+          }
+          if (estsEfectivas.length === 0) estsEfectivas = sembrados.estilistas;
+          if (comsEfectivas.length === 0) comsEfectivas = sembrados.comisiones;
+        }
       }
 
       const pMap: Record<string, PlantillaPrecio> = {};
@@ -276,14 +342,30 @@ export default function ConfiguracionPreciosPage() {
     [servicios, servicioId]
   );
 
-  // Sincronizar campos cuando cambia el servicio seleccionado
+  const servicioUsaSinBascula = useMemo(
+    () =>
+      esModoSinBasculaServicio(
+        servicioActual,
+        servicioActual ? plantillasMap[servicioActual.id] ?? null : null,
+        verticalOrg
+      ),
+    [servicioActual, plantillasMap, verticalOrg]
+  );
+
+  const mostrarControlesCapilares = hairClinical.packActivo && servicioUsaSinBascula;
+
   useEffect(() => {
     if (!servicioActual) return;
     const semilla = obtenerSemillaServicio(servicioActual);
-    setUsaFormulaColor(servicioActual.usaFormulaColor);
+    const plant = plantillasMap[servicioActual.id];
+    const esSinBasculaSrv = esModoSinBasculaServicio(servicioActual, plant ?? null, verticalOrg);
+
+    setUsaFormulaColor(esSinBasculaSrv);
     const varsExt = servicioActual.perfilExtendido?.['variablesActivas'];
-    if (Array.isArray(varsExt) && varsExt.length > 0) {
-      setVariablesActivas(varsExt as ClaveVariable[]);
+    if (Array.isArray(varsExt)) {
+      setVariablesActivas(hairClinical.packActivo ? (varsExt as ClaveVariable[]) : []);
+    } else if (!hairClinical.packActivo || !esSinBasculaSrv) {
+      setVariablesActivas([]);
     } else {
       setVariablesActivas(
         servicioActual.usaFormulaColor
@@ -303,9 +385,9 @@ export default function ConfiguracionPreciosPage() {
       setSimTinteId(prodMatch.id);
     }
 
-    const plant = plantillasMap[servicioActual.id];
     if (plant) {
       const precioPlantilla =
+        hairClinical.packActivo &&
         (semilla.slug === 'balayage' || semilla.slug === 'hidratacion') &&
         plant.precioBase === 120000
           ? semilla.tarifaBaseCop
@@ -313,25 +395,32 @@ export default function ConfiguracionPreciosPage() {
       setPrecioBase(precioPlantilla);
       setRedondeo(plant.redondeo || 1000);
       setVigenciaDias(plant.vigenciaDias || 15);
-      setAjustesEdit(normalizarAjustesVelvetStudio(plant.ajustes));
+      setAjustesEdit(normalizarAjustesVelvetStudio(plant.ajustes, verticalOrg));
       const cons = (plant.consumo ?? {}) as ConsumoPlantillaInput;
-      const gramosNorm =
-        semilla.slug === 'balayage' && cons.gramosTinteBase === 90
-          ? semilla.gramosBase
-          : semilla.slug === 'hidratacion' && (!cons.gramosTinteBase || cons.gramosTinteBase === 60)
+
+      if (!esSinBasculaSrv) {
+        setGramosTinteBase(0);
+        setProporcionOxidante(0);
+        setInsumosFijos(Math.max(0, Math.round(cons.insumosFijos ?? 0)));
+      } else {
+        const gramosNorm =
+          semilla.slug === 'balayage' && cons.gramosTinteBase === 90
             ? semilla.gramosBase
-            : cons.gramosTinteBase ?? semilla.gramosBase;
-      setGramosTinteBase(gramosNorm);
-      const propNorm =
-        semilla.ratioPeroxido === 0
-          ? 0
-          : semilla.slug === 'tinte-global' && cons.proporcionOxidante === 1.5
-            ? semilla.ratioPeroxido
-            : typeof cons.proporcionOxidante === 'number'
-              ? cons.proporcionOxidante
-              : semilla.ratioPeroxido;
-      setProporcionOxidante(propNorm);
-      setInsumosFijos(Math.max(semilla.insumosFijosCop, cons.insumosFijos ?? 0));
+            : semilla.slug === 'hidratacion' && (!cons.gramosTinteBase || cons.gramosTinteBase === 60)
+              ? semilla.gramosBase
+              : cons.gramosTinteBase ?? semilla.gramosBase;
+        setGramosTinteBase(gramosNorm);
+        const propNorm =
+          semilla.ratioPeroxido === 0
+            ? 0
+            : semilla.slug === 'tinte-global' && cons.proporcionOxidante === 1.5
+              ? semilla.ratioPeroxido
+              : typeof cons.proporcionOxidante === 'number'
+                ? cons.proporcionOxidante
+                : semilla.ratioPeroxido;
+        setProporcionOxidante(propNorm);
+        setInsumosFijos(Math.max(semilla.insumosFijosCop, cons.insumosFijos ?? 0));
+      }
       setFactoresConsumo({
         largo: { ...FACTORES_CONSUMO_DEFECTO.largo, ...(cons.factores?.largo ?? {}) },
         densidad: {
@@ -344,13 +433,17 @@ export default function ConfiguracionPreciosPage() {
       setPrecioBase(semilla.tarifaBaseCop);
       setRedondeo(1000);
       setVigenciaDias(15);
-      setAjustesEdit(normalizarAjustesVelvetStudio(undefined));
-      setGramosTinteBase(semilla.gramosBase);
-      setProporcionOxidante(semilla.ratioPeroxido);
-      setInsumosFijos(semilla.insumosFijosCop);
+      setAjustesEdit(
+        esSinBasculaSrv && hairClinical.packActivo
+          ? normalizarAjustesVelvetStudio(undefined, verticalOrg)
+          : {}
+      );
+      setGramosTinteBase(esSinBasculaSrv ? semilla.gramosBase : 0);
+      setProporcionOxidante(esSinBasculaSrv ? semilla.ratioPeroxido : 0);
+      setInsumosFijos(esSinBasculaSrv ? semilla.insumosFijosCop : 0);
       setFactoresConsumo(FACTORES_CONSUMO_DEFECTO);
     }
-  }, [servicioActual, plantillasMap, productos]);
+  }, [servicioActual, plantillasMap, productos, verticalOrg, hairClinical.packActivo]);
 
   const toggleVariableActiva = (clave: ClaveVariable) => {
     setVariablesActivas((prev) =>
@@ -394,13 +487,17 @@ export default function ConfiguracionPreciosPage() {
     }
     setErrorRestriccionServicio(null);
     try {
-      const esColor =
-        nuevoServicioCategoria === 'color' || nuevoServicioCategoria === 'decoloracion';
+      const esColorCapilar =
+        hairClinical.packActivo &&
+        (nuevoServicioCategoria === 'color' || nuevoServicioCategoria === 'decoloracion');
       const creado = await crearServicioSalon({
         nombre: nuevoServicioNombre.trim(),
         categoria: nuevoServicioCategoria,
-        usaFormulaColor: esColor,
+        usaFormulaColor: esColorCapilar,
         orden: servicios.length,
+        perfilExtendido: {
+          costTrackingMode: esColorCapilar ? 'sin_bascula_mezcla' : 'por_servicio_fijo',
+        },
       });
       setServicios((prev) => [...prev, creado]);
       setServicioId(creado.id);
@@ -429,10 +526,11 @@ export default function ConfiguracionPreciosPage() {
 
       for (let i = 0; i < aCrear.length; i++) {
         const item = aCrear[i];
+        const esSinBascula = item.costTrackingMode === 'sin_bascula_mezcla';
         const creado = await crearServicioSalon({
           nombre: item.nombre,
           categoria: item.categoriaDb,
-          usaFormulaColor: item.usaSinBascula,
+          usaFormulaColor: esSinBascula,
           duracionMinutos: item.duracionMin,
           orden: servicios.length + i,
           activo: true,
@@ -444,32 +542,51 @@ export default function ConfiguracionPreciosPage() {
             cicloRetornoDias: item.cicloRetornoDias,
           },
         });
-        const semillaSrv = obtenerSemillaServicio(creado);
-        const usaOx =
-          item.unidadBase === 'ml'
-            ? 0
-            : item.categoriaDb === 'decoloracion'
-              ? 1.5
-              : item.categoriaDb === 'color'
-                ? 1.0
-                : 0;
 
-        await publicarPlantillaPrecio({
-          servicioId: creado.id,
-          precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
-          ajustes: AJUSTES_VELVET_STUDIO_DEFECTO,
-          consumo: {
-            usaFormulaColor: item.usaSinBascula,
-            gramosTinteBase:
-              item.gramosBase && item.gramosBase > 0 ? item.gramosBase : semillaSrv.gramosBase,
-            unidadBase: item.unidadBase ?? 'g',
-            factores: FACTORES_CONSUMO_DEFECTO,
-            proporcionOxidante: usaOx,
-            insumosFijos: semillaSrv.insumosFijosCop,
-          },
-          redondeo: 1000,
-          vigenciaDias: 15,
-        });
+        if (!esSinBascula) {
+          await publicarPlantillaPrecio({
+            servicioId: creado.id,
+            precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
+            ajustes: {},
+            consumo: {
+              usaFormulaColor: false,
+              gramosTinteBase: 0,
+              unidadBase: item.unidadBase ?? 'unidad',
+              factores: FACTORES_CONSUMO_DEFECTO,
+              proporcionOxidante: 0,
+              insumosFijos: 0,
+            },
+            redondeo: 1000,
+            vigenciaDias: 15,
+          });
+        } else {
+          const semillaSrv = obtenerSemillaServicio(creado);
+          const usaOx =
+            item.unidadBase === 'ml'
+              ? 0
+              : item.categoriaDb === 'decoloracion'
+                ? 1.5
+                : item.categoriaDb === 'color'
+                  ? 1.0
+                  : 0;
+
+          await publicarPlantillaPrecio({
+            servicioId: creado.id,
+            precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
+            ajustes: verticalOrg === 'hair_studio' ? AJUSTES_VELVET_STUDIO_DEFECTO : {},
+            consumo: {
+              usaFormulaColor: true,
+              gramosTinteBase:
+                item.gramosBase && item.gramosBase > 0 ? item.gramosBase : semillaSrv.gramosBase,
+              unidadBase: item.unidadBase ?? 'g',
+              factores: FACTORES_CONSUMO_DEFECTO,
+              proporcionOxidante: usaOx,
+              insumosFijos: semillaSrv.insumosFijosCop,
+            },
+            redondeo: 1000,
+            vigenciaDias: 15,
+          });
+        }
         const vigente = await obtenerPlantillaVigente(creado.id);
         if (vigente) nuevasPlantillas[creado.id] = vigente;
         nuevosServicios.push(creado);
@@ -491,16 +608,17 @@ export default function ConfiguracionPreciosPage() {
     }
   };
 
-  // Guarda cambios del servicio y publica automáticamente la nueva versión en Supabase por debajo
   const handleGuardarServicio = async () => {
     if (!servicioActual) return;
     setGuardandoServicio(true);
     try {
+      const esSinBasculaGuardar = hairClinical.packActivo ? usaFormulaColor : false;
       const srvActualizado = await actualizarServicioSalon(servicioActual.id, {
-        usaFormulaColor,
+        usaFormulaColor: esSinBasculaGuardar,
         perfilExtendido: {
           ...servicioActual.perfilExtendido,
-          variablesActivas,
+          costTrackingMode: esSinBasculaGuardar ? 'sin_bascula_mezcla' : 'por_servicio_fijo',
+          variablesActivas: hairClinical.packActivo ? variablesActivas : [],
         },
       });
       setServicios((prev) =>
@@ -508,17 +626,17 @@ export default function ConfiguracionPreciosPage() {
       );
 
       const consumoPayload: Record<string, unknown> = {
-        usaFormulaColor,
-        gramosTinteBase,
-        proporcionOxidante,
-        insumosFijos,
+        usaFormulaColor: esSinBasculaGuardar,
+        gramosTinteBase: esSinBasculaGuardar ? gramosTinteBase : 0,
+        proporcionOxidante: esSinBasculaGuardar ? proporcionOxidante : 0,
+        insumosFijos: Math.max(0, Math.round(insumosFijos)),
         factores: factoresConsumo,
       };
 
       await publicarPlantillaPrecio({
         servicioId: servicioActual.id,
         precioBase: Math.max(0, Math.round(precioBase)),
-        ajustes: ajustesEdit,
+        ajustes: hairClinical.packActivo ? ajustesEdit : {},
         consumo: consumoPayload,
         redondeo,
         vigenciaDias,
@@ -544,10 +662,10 @@ export default function ConfiguracionPreciosPage() {
       const creada = await crearEstilista({ nombre: nuevaEstilistaNombre.trim(), activo: true });
       setEstilistas((prev) => [...prev, creada]);
       setNuevaEstilistaNombre('');
-      showToast('Especialista agregada al equipo', 'success');
+      showToast('Especialista agregado al equipo', 'success');
     } catch (err) {
       console.error('[precios.estilista]', err);
-      showToast('No se pudo guardar la especialista', 'error');
+      showToast('No se pudo guardar el especialista', 'error');
     } finally {
       setGuardandoEstilista(false);
     }
@@ -585,10 +703,10 @@ export default function ConfiguracionPreciosPage() {
       if (creado.unidad === 'ml' && !simOxidanteId) setSimOxidanteId(creado.id);
       setProdNombre('');
       setProdMarca('');
-      showToast('Insumo químico guardado', 'success');
+      showToast('Insumo guardado en el catálogo', 'success');
     } catch (err) {
       console.error('[precios.producto]', err);
-      showToast('No se pudo guardar el producto químico', 'error');
+      showToast('No se pudo guardar el insumo', 'error');
     } finally {
       setGuardandoProd(false);
     }
@@ -632,26 +750,55 @@ export default function ConfiguracionPreciosPage() {
   const reglasComisionEfectivas: readonly ReglaComision[] = useMemo(
     () =>
       comisiones.length > 0
-        ? comisiones.map((r) =>
-            r.estilistaId === null &&
-            r.servicioId === null &&
-            r.tipo === 'porcentaje' &&
-            (r.valor === 35 || (r.valor === 40 && r.base === 'precio'))
-              ? { ...r, valor: 40, base: 'precio_menos_producto' as const }
-              : r
-          )
+        ? comisiones
         : [REGLA_COMISION_SALUDABLE_DEFECTO],
     [comisiones]
   );
 
-  // ── Simulador de Margen en vivo (usa funciones puras de lib/cotizador) ───
   const simulacion = useMemo(() => {
     const semillaSim = obtenerSemillaServicio(servicioActual);
+
+    if (!mostrarControlesCapilares) {
+      const resPrecio = calcularPrecioCotizacion(
+        {
+          precioBase: Math.max(0, precioBase),
+          ajustes: {},
+          variablesActivas: [],
+          redondeo,
+        },
+        {}
+      );
+      const resCosto = calcularCostoProducto({
+        variables: {},
+        consumo: {
+          usaFormulaColor: false,
+          gramosTinteBase: 0,
+          proporcionOxidante: 0,
+          insumosFijos: Math.max(0, insumosFijos),
+        },
+      });
+      const resComision = calcularComisionYMargen({
+        precio: resPrecio.precioCalculado,
+        costoProducto: resCosto.costoTotal,
+        reglas: reglasComisionEfectivas,
+        estilistaId: simEstilistaId || null,
+        servicioId: servicioActual?.id ?? null,
+        redondeo,
+      });
+
+      return {
+        resPrecio,
+        resCosto,
+        resComision,
+        avisos: [],
+        usaOx: false,
+      };
+    }
 
     const resPrecio = calcularPrecioCotizacion(
       {
         precioBase: precioBase || semillaSim.tarifaBaseCop,
-        ajustes: normalizarAjustesVelvetStudio(ajustesEdit),
+        ajustes: normalizarAjustesVelvetStudio(ajustesEdit, verticalOrg),
         variablesActivas,
         redondeo,
       },
@@ -675,12 +822,7 @@ export default function ConfiguracionPreciosPage() {
       productos.find((p) => p.unidad === 'g');
 
     const prodOxReal =
-      productos.find(
-        (p) =>
-          p.tipo === 'oxidante' &&
-          p.unidad === 'ml' &&
-          !(p.presentacionCantidad === 1000 && p.precioCompra === 95_000)
-      ) ??
+      productos.find((p) => p.tipo === 'oxidante' && p.unidad === 'ml') ??
       productos.find((p) => p.id === simOxidanteId) ??
       productos.find((p) => p.unidad === 'ml');
 
@@ -689,10 +831,11 @@ export default function ConfiguracionPreciosPage() {
       precioUnitario: semillaSim.costoGramoBaseCop,
     };
 
-    const usaOx = (proporcionOxidante ?? semillaSim.ratioPeroxido) > 0 && semillaSim.ratioPeroxido > 0;
+    const usaOx =
+      (proporcionOxidante ?? semillaSim.ratioPeroxido) > 0 && semillaSim.ratioPeroxido > 0;
     const prodOxUsado = usaOx
       ? prodOxReal ?? {
-          nombre: 'Loción Activadora / Peróxido 10V-20V-30V (Botella 1 Litro)',
+          nombre: 'Loción Activadora / Peróxido',
           precioUnitario: semillaSim.costoMlPeroxidoCop,
         }
       : { nombre: 'Sin peróxido', precioUnitario: 0 };
@@ -755,8 +898,10 @@ export default function ConfiguracionPreciosPage() {
       usaOx,
     };
   }, [
+    mostrarControlesCapilares,
     precioBase,
     ajustesEdit,
+    verticalOrg,
     variablesActivas,
     simLargo,
     simDensidad,
@@ -789,8 +934,8 @@ export default function ConfiguracionPreciosPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-36 lg:pb-12">
-      <VelvetTopHeader />
-      {/* Sub-cabecera ejecutiva */}
+      <VelvetTopHeader verticalOrganizacion={verticalOrg} />
+
       <div className="border-b border-[#E4E4E7] px-4 sm:px-6 pt-6 pb-4">
         <div className="max-w-5xl mx-auto flex items-center gap-3.5">
           <button
@@ -803,17 +948,18 @@ export default function ConfiguracionPreciosPage() {
           </button>
           <div className="min-w-0">
             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Veli · Calibración del Salón
+              Veli · Calibración del Estudio
             </span>
             <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
-              Servicios, catálogo químico y comisiones
+              {hairClinical.packActivo
+                ? 'Servicios, catálogo químico y comisiones'
+                : 'Servicios, insumos y comisiones'}
             </h1>
           </div>
         </div>
       </div>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 space-y-5">
-        {/* Segmented Control de las 3 Pestañas */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-white border border-[#E4E4E7]">
           <button
             type="button"
@@ -836,7 +982,11 @@ export default function ConfiguracionPreciosPage() {
                 : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
             }`}
           >
-            <span>2. Catálogo Químico ($/g y $/ml)</span>
+            <span>
+              {hairClinical.packActivo
+                ? '2. Catálogo Químico ($/g y $/ml)'
+                : '2. Insumos y Costos'}
+            </span>
             {!tienePlanPro && <Lock size={12} />}
           </button>
 
@@ -854,12 +1004,10 @@ export default function ConfiguracionPreciosPage() {
           </button>
         </div>
 
-        {/* Guía educativa colapsable/descartable adaptada a la vertical */}
         <TarjetaGuiaMedicionVertical vertical={verticalOrg} />
 
-        {/* Selector horizontal de servicio activo (visible en Pestaña 1 y 2) */}
         {(pestana === 'servicios' || pestana === 'quimica') && (
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5  space-y-3.5">
+          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">
             <div className="flex flex-wrap justify-between items-center gap-2">
               <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
                 Servicios de tu estudio
@@ -913,20 +1061,24 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={nuevoServicioNombre}
                     onChange={(e) => setNuevoServicioNombre(e.target.value)}
-                    placeholder="Ej. Balayage Alta Precisión, Hidratación profunda…"
+                    placeholder={
+                      hairClinical.packActivo
+                        ? 'Ej. Balayage Alta Precisión, Hidratación profunda…'
+                        : 'Ej. Manicura Rusa, Corte + Barba, Limpieza Facial…'
+                    }
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
                 <div>
                   <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                    Categoría técnica
+                    Categoría del servicio
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    {CATEGORIAS_SERVICIO.map((cat) => {
+                    {categoriasDisponibles.map((cat) => {
                       const active = nuevoServicioCategoria === cat.valor;
                       return (
                         <button
-                          key={cat.valor}
+                          key={`${cat.valor}-${cat.etiqueta}`}
                           type="button"
                           onClick={() => setNuevoServicioCategoria(cat.valor)}
                           className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
@@ -971,6 +1123,7 @@ export default function ConfiguracionPreciosPage() {
                   const tarifaChip =
                     plant &&
                     !(
+                      hairClinical.packActivo &&
                       (semillaSrv.slug === 'balayage' || semillaSrv.slug === 'hidratacion') &&
                       plant.precioBase === 120000
                     )
@@ -1003,12 +1156,9 @@ export default function ConfiguracionPreciosPage() {
           </section>
         )}
 
-        {/* ═══════════════════════════════════════════════════════════════════
-            PESTAÑA 1: MENÚ DE SERVICIOS
-           ═══════════════════════════════════════════════════════════════════ */}
         {pestana === 'servicios' && servicioActual && (
           <div className="space-y-5">
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-5">
+            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-5">
               <div className="flex justify-between items-center flex-wrap gap-2">
                 <div>
                   <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
@@ -1080,103 +1230,106 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
-                  Factores capilares que ajustan el precio en silla
-                </span>
-                <div className="flex gap-2 flex-wrap">
-                  {ORDEN_VARIABLES.map((clave) => {
-                    const activa = variablesActivas.includes(clave);
-                    return (
-                      <button
-                        key={clave}
-                        type="button"
-                        onClick={() => toggleVariableActiva(clave)}
-                        className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          activa
-                            ? 'bg-[#F4F4F5] text-[#111111] border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:border-[#E4E4E7] hover:text-[#111111]'
-                        }`}
-                      >
-                        {activa ? '✓ ' : '+ '}
-                        {ETIQUETAS_VARIABLE[clave]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Ajustes por opción para cada variable activa */}
-              <div className="space-y-3.5">
-                {ORDEN_VARIABLES.filter((c) => variablesActivas.includes(c)).map((clave) => {
-                  const opciones = CATALOGO_VARIABLES[clave];
-                  const grupo = (ajustesEdit[clave] ?? {}) as Record<
-                    string,
-                    AjusteValorVariable | undefined
-                  >;
-                  return (
-                    <div
-                      key={clave}
-                      className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3"
-                    >
-                      <h3 className="m-0 font-sans text-sm font-bold text-[#111111]">
-                        {ETIQUETAS_VARIABLE[clave]}
-                      </h3>
-                      <div className="space-y-2.5">
-                        {opciones.map((op) => {
-                          const aj = grupo[op.valor] ?? { suma: 0, porcentaje: 0 };
-                          return (
-                            <div
-                              key={op.valor}
-                              className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-white p-3 rounded-xl border border-[#E4E4E7]"
-                            >
-                              <div className="sm:col-span-5">
-                                <div className="text-xs font-bold text-[#111111]">
-                                  {op.etiqueta}
-                                </div>
-                                <div className="text-[11px] text-[#71717A]">{op.guia}</div>
-                              </div>
-                              <div className="sm:col-span-4">
-                                <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
-                                  + Suma ($ COP)
-                                </label>
-                                <input
-                                  type="number"
-                                  step={1000}
-                                  value={aj.suma ?? 0}
-                                  onChange={(e) =>
-                                    cambiarAjusteOpcion(clave, op.valor, 'suma', e.target.value)
-                                  }
-                                  className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs font-bold text-[#111111] text-right tabular-nums"
-                                />
-                              </div>
-                              <div className="sm:col-span-3">
-                                <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
-                                  + Porcentaje (%)
-                                </label>
-                                <input
-                                  type="number"
-                                  step={1}
-                                  value={aj.porcentaje ?? 0}
-                                  onChange={(e) =>
-                                    cambiarAjusteOpcion(
-                                      clave,
-                                      op.valor,
-                                      'porcentaje',
-                                      e.target.value
-                                    )
-                                  }
-                                  className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs font-bold text-[#111111] text-right tabular-nums"
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+              {mostrarControlesCapilares && (
+                <>
+                  <div>
+                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
+                      Factores capilares que ajustan el precio en silla
+                    </span>
+                    <div className="flex gap-2 flex-wrap">
+                      {ORDEN_VARIABLES.map((clave) => {
+                        const activa = variablesActivas.includes(clave);
+                        return (
+                          <button
+                            key={clave}
+                            type="button"
+                            onClick={() => toggleVariableActiva(clave)}
+                            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              activa
+                                ? 'bg-[#F4F4F5] text-[#111111] border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:border-[#E4E4E7] hover:text-[#111111]'
+                            }`}
+                          >
+                            {activa ? '✓ ' : '+ '}
+                            {ETIQUETAS_VARIABLE[clave]}
+                          </button>
+                        );
+                      })}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+
+                  <div className="space-y-3.5">
+                    {ORDEN_VARIABLES.filter((c) => variablesActivas.includes(c)).map((clave) => {
+                      const opciones = CATALOGO_VARIABLES[clave];
+                      const grupo = (ajustesEdit[clave] ?? {}) as Record<
+                        string,
+                        AjusteValorVariable | undefined
+                      >;
+                      return (
+                        <div
+                          key={clave}
+                          className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3"
+                        >
+                          <h3 className="m-0 font-sans text-sm font-bold text-[#111111]">
+                            {ETIQUETAS_VARIABLE[clave]}
+                          </h3>
+                          <div className="space-y-2.5">
+                            {opciones.map((op) => {
+                              const aj = grupo[op.valor] ?? { suma: 0, porcentaje: 0 };
+                              return (
+                                <div
+                                  key={op.valor}
+                                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-white p-3 rounded-xl border border-[#E4E4E7]"
+                                >
+                                  <div className="sm:col-span-5">
+                                    <div className="text-xs font-bold text-[#111111]">
+                                      {op.etiqueta}
+                                    </div>
+                                    <div className="text-[11px] text-[#71717A]">{op.guia}</div>
+                                  </div>
+                                  <div className="sm:col-span-4">
+                                    <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                      + Suma ($ COP)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      step={1000}
+                                      value={aj.suma ?? 0}
+                                      onChange={(e) =>
+                                        cambiarAjusteOpcion(clave, op.valor, 'suma', e.target.value)
+                                      }
+                                      className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs font-bold text-[#111111] text-right tabular-nums"
+                                    />
+                                  </div>
+                                  <div className="sm:col-span-3">
+                                    <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                      + Porcentaje (%)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      step={1}
+                                      value={aj.porcentaje ?? 0}
+                                      onChange={(e) =>
+                                        cambiarAjusteOpcion(
+                                          clave,
+                                          op.valor,
+                                          'porcentaje',
+                                          e.target.value
+                                        )
+                                      }
+                                      className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs font-bold text-[#111111] text-right tabular-nums"
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
 
               <div className="pt-2">
                 <Btn
@@ -1196,67 +1349,85 @@ export default function ConfiguracionPreciosPage() {
           </div>
         )}
 
-        {/* ═══════════════════════════════════════════════════════════════════
-            PESTAÑA 2: COSTOS DE QUÍMICA ($/g y $/ml)
-           ═══════════════════════════════════════════════════════════════════ */}
         {pestana === 'quimica' && (
           <div className="space-y-5">
-            {/* Consumo químico calibrado por servicio */}
             {servicioActual && (
-              <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-4">
+              <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
                     <Sliders size={17} className="text-[#111111]" />
                   </div>
                   <div>
                     <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] block">
-                      Fórmula sin báscula por servicio
+                      {hairClinical.packActivo
+                        ? 'Fórmula sin báscula por servicio'
+                        : 'Costo directo de materiales por atención'}
                     </span>
                     <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                      Consumo base · {servicioActual.nombre}
+                      {hairClinical.packActivo
+                        ? `Consumo base · ${servicioActual.nombre}`
+                        : `Insumos del servicio · ${servicioActual.nombre}`}
                     </h2>
                   </div>
                 </div>
 
-                <label className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center gap-3 text-xs font-bold text-[#111111] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={usaFormulaColor}
-                    onChange={(e) => setUsaFormulaColor(e.target.checked)}
-                    className="w-5 h-5 accent-[#111111] cursor-pointer"
-                  />
-                  <span>Este servicio consume tinte / decolorante + oxidante</span>
-                </label>
+                {hairClinical.packActivo ? (
+                  <>
+                    <label className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center gap-3 text-xs font-bold text-[#111111] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={usaFormulaColor}
+                        onChange={(e) => setUsaFormulaColor(e.target.checked)}
+                        className="w-5 h-5 accent-[#111111] cursor-pointer"
+                      />
+                      <span>Este servicio consume tinte / decolorante + oxidante</span>
+                    </label>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      <div>
+                        <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                          Gramos base (g)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={gramosTinteBase}
+                          onChange={(e) => setGramosTinteBase(Number(e.target.value) || 0)}
+                          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                          Prop. oxidante (1:X)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.5}
+                          value={proporcionOxidante}
+                          onChange={(e) => setProporcionOxidante(Number(e.target.value) || 0)}
+                          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                          Insumos fijos ($)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={500}
+                          value={insumosFijos}
+                          onChange={(e) => setInsumosFijos(Number(e.target.value) || 0)}
+                          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
                   <div>
                     <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                      Gramos base (g)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={gramosTinteBase}
-                      onChange={(e) => setGramosTinteBase(Number(e.target.value) || 0)}
-                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                      Prop. oxidante (1:X)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={0.5}
-                      value={proporcionOxidante}
-                      onChange={(e) => setProporcionOxidante(Number(e.target.value) || 0)}
-                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                      Insumos fijos (aluminio, guantes · $)
+                      Costo estimado de insumos o kit por servicio ($ COP)
                     </label>
                     <input
                       type="number"
@@ -1264,10 +1435,14 @@ export default function ConfiguracionPreciosPage() {
                       step={500}
                       value={insumosFijos}
                       onChange={(e) => setInsumosFijos(Number(e.target.value) || 0)}
-                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
+                      placeholder="0"
+                      className="w-full max-w-sm min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
                     />
+                    <p className="m-0 mt-1.5 text-xs text-[#71717A] leading-relaxed">
+                      Opcional. Si lo dejas en $0, el servicio se cotiza sobre su tarifa base limpia y puedes afinarlo cuando quieras.
+                    </p>
                   </div>
-                </div>
+                )}
 
                 <div>
                   <Btn
@@ -1278,24 +1453,25 @@ export default function ConfiguracionPreciosPage() {
                   >
                     {guardandoServicio
                       ? 'Guardando…'
-                      : `Guardar consumo de ${servicioActual.nombre}`}
+                      : `Guardar insumos de ${servicioActual.nombre}`}
                   </Btn>
                 </div>
               </section>
             )}
 
-            {/* Catálogo de insumos químicos ($/g y $/ml automático) */}
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-4">
+            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
                   <Package size={17} className="text-[#111111]" />
                 </div>
                 <div>
                   <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] block">
-                    Catálogo de laboratorio
+                    Inventario de insumos
                   </span>
                   <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                    Catálogo Químico ($/g y $/ml)
+                    {hairClinical.packActivo
+                      ? 'Catálogo Químico ($/g y $/ml)'
+                      : 'Catálogo de Insumos del Estudio'}
                   </h2>
                 </div>
               </div>
@@ -1309,7 +1485,11 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={prodNombre}
                     onChange={(e) => setProdNombre(e.target.value)}
-                    placeholder="Ej. Tubo tinte 60g, Oxidante 20 vol"
+                    placeholder={
+                      hairClinical.packActivo
+                        ? 'Ej. Tubo tinte 60g, Oxidante 20 vol'
+                        : 'Ej. Base Rubber 15ml, Kit desechable, Cuchillas…'
+                    }
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
@@ -1321,7 +1501,11 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={prodMarca}
                     onChange={(e) => setProdMarca(e.target.value)}
-                    placeholder="Ej. Wella, Schwarzkopf, Alfaparf"
+                    placeholder={
+                      hairClinical.packActivo
+                        ? 'Ej. Wella, Schwarzkopf, Alfaparf'
+                        : 'Ej. Organic Nails, Wahl, Germaine…'
+                    }
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
@@ -1329,14 +1513,14 @@ export default function ConfiguracionPreciosPage() {
 
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Tipo de producto químico
+                  Tipo de insumo
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {TIPOS_PRODUCTO.map((t) => {
+                  {tiposProductoDisponibles.map((t) => {
                     const active = prodTipo === t.valor;
                     return (
                       <button
-                        key={t.valor}
+                        key={`${t.valor}-${t.etiqueta}`}
                         type="button"
                         onClick={() => setProdTipo(t.valor)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
@@ -1393,7 +1577,7 @@ export default function ConfiguracionPreciosPage() {
                     min={1}
                     value={prodCantidad}
                     onChange={(e) => setProdCantidad(e.target.value)}
-                    placeholder="Ej. 60"
+                    placeholder="Ej. 15"
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
                   />
                 </div>
@@ -1416,7 +1600,7 @@ export default function ConfiguracionPreciosPage() {
 
               <div className="flex justify-between items-center flex-wrap gap-3 p-4 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
                 <span className="text-xs font-semibold text-[#52525B]">
-                  Costo exacto calculado:{' '}
+                  Costo unitario calculado:{' '}
                   <strong className="font-mono text-sm font-bold text-[#111111] tabular-nums">
                     {formatearPrecioCop(costoUnitarioPreview)} / {prodUnidad}
                   </strong>
@@ -1427,7 +1611,7 @@ export default function ConfiguracionPreciosPage() {
                   disabled={guardandoProd}
                   onClick={handleAgregarProducto}
                 >
-                  Agregar insumo químico
+                  Agregar insumo
                 </Btn>
               </div>
 
@@ -1477,20 +1661,16 @@ export default function ConfiguracionPreciosPage() {
           </div>
         )}
 
-        {/* ═══════════════════════════════════════════════════════════════════
-            PESTAÑA 3: ESPECIALISTAS Y COMISIONES (+ SIMULADOR DE MARGEN)
-           ═══════════════════════════════════════════════════════════════════ */}
         {pestana === 'comisiones' && (
           <div className="space-y-5">
-            {/* EQUIPO DE ESPECIALISTAS */}
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-4">
+            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
                   <Users size={17} className="text-[#111111]" />
                 </div>
                 <div>
                   <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                    Talento del salón
+                    Talento del estudio
                   </span>
                   <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     Equipo de especialistas
@@ -1503,7 +1683,7 @@ export default function ConfiguracionPreciosPage() {
                   type="text"
                   value={nuevaEstilistaNombre}
                   onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
-                  placeholder="Nombre de la especialista…"
+                  placeholder="Nombre del especialista…"
                   className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                 />
                 <Btn
@@ -1534,8 +1714,7 @@ export default function ConfiguracionPreciosPage() {
               )}
             </section>
 
-            {/* REGLAS DE COMISIÓN */}
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-4">
+            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
                   <Percent size={17} className="text-[#111111]" />
@@ -1550,10 +1729,9 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
               <p className="m-0 text-xs text-[#52525B] leading-relaxed">
-                Prioridad automática: regla por especialista + servicio → por especialista → por servicio → regla general del salón.
+                Prioridad automática: regla por especialista + servicio → por especialista → por servicio → regla general del estudio.
               </p>
 
-              {/* Alcance por especialista */}
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                   Especialista aplicable
@@ -1564,11 +1742,11 @@ export default function ConfiguracionPreciosPage() {
                     onClick={() => setComEstilistaId('')}
                     className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       comEstilistaId === ''
-                        ? 'bg-[#111111] text-white border-[#111111] shadow-xs'
+                        ? 'bg-[#111111] text-white border-[#111111]'
                         : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                     }`}
                   >
-                    Todas (regla general)
+                    Todo el equipo (regla general)
                   </button>
                   {estilistas.map((e) => {
                     const active = comEstilistaId === e.id;
@@ -1579,7 +1757,7 @@ export default function ConfiguracionPreciosPage() {
                         onClick={() => setComEstilistaId(e.id)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer capitalize ${
                           active
-                            ? 'bg-[#111111] text-white border-[#111111] shadow-xs'
+                            ? 'bg-[#111111] text-white border-[#111111]'
                             : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                         }`}
                       >
@@ -1590,7 +1768,6 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              {/* Alcance por servicio */}
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                   Servicio aplicable
@@ -1601,7 +1778,7 @@ export default function ConfiguracionPreciosPage() {
                     onClick={() => setComServicioId('')}
                     className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       comServicioId === ''
-                        ? 'bg-[#111111] text-white border-[#111111] shadow-xs'
+                        ? 'bg-[#111111] text-white border-[#111111]'
                         : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                     }`}
                   >
@@ -1616,7 +1793,7 @@ export default function ConfiguracionPreciosPage() {
                         onClick={() => setComServicioId(s.id)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer capitalize ${
                           active
-                            ? 'bg-[#111111] text-white border-[#111111] shadow-xs'
+                            ? 'bg-[#111111] text-white border-[#111111]'
                             : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                         }`}
                       >
@@ -1647,7 +1824,7 @@ export default function ConfiguracionPreciosPage() {
                           onClick={() => setComTipo(v)}
                           className={`min-h-[46px] px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#111111] text-white border-[#111111] shadow-xs'
+                              ? 'bg-[#111111] text-white border-[#111111]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
                           }`}
                         >
@@ -1680,7 +1857,10 @@ export default function ConfiguracionPreciosPage() {
                     {(
                       [
                         { v: 'precio', label: 'Sobre cobrado' },
-                        { v: 'precio_menos_producto', label: 'Menos química' },
+                        {
+                          v: 'precio_menos_producto',
+                          label: hairClinical.packActivo ? 'Menos química' : 'Menos insumos',
+                        },
                       ] as const
                     ).map(({ v, label }) => {
                       const active = comBase === v;
@@ -1691,7 +1871,7 @@ export default function ConfiguracionPreciosPage() {
                           onClick={() => setComBase(v)}
                           className={`min-h-[46px] px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#111111] text-white border-[#111111] shadow-xs'
+                              ? 'bg-[#111111] text-white border-[#111111]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
                           }`}
                         >
@@ -1719,7 +1899,7 @@ export default function ConfiguracionPreciosPage() {
                   {reglasComisionEfectivas.map((c) => {
                     const nomEst =
                       estilistas.find((e) => e.id === c.estilistaId)?.nombre ??
-                      'Todas las especialistas';
+                      'Todo el equipo';
                     const nomSrv =
                       servicios.find((s) => s.id === c.servicioId)?.nombre ?? 'Todos los servicios';
                     return (
@@ -1736,7 +1916,9 @@ export default function ConfiguracionPreciosPage() {
                           <span className="text-[#71717A]">
                             (
                             {c.base === 'precio_menos_producto'
-                              ? 'Menos química'
+                              ? hairClinical.packActivo
+                                ? 'Menos química'
+                                : 'Menos insumos'
                               : 'Sobre cobrado'}
                             )
                           </span>
@@ -1758,7 +1940,6 @@ export default function ConfiguracionPreciosPage() {
               )}
             </section>
 
-            {/* SIMULADOR DE MARGEN EN VIVO */}
             <section className="bg-[#111111] border border-[#27272A] rounded-xl p-5 sm:p-6 text-white space-y-4">
               <div className="flex justify-between items-center gap-3">
                 <div>
@@ -1774,7 +1955,6 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              {/* Píldoras táctiles de servicio en el simulador */}
               <div>
                 <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
                   Servicio a simular
@@ -1800,7 +1980,6 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              {/* Píldoras de especialista en el simulador */}
               <div>
                 <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
                   Especialista
@@ -1815,7 +1994,7 @@ export default function ConfiguracionPreciosPage() {
                         : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
                     }`}
                   >
-                    Regla general del salón
+                    Regla general del estudio
                   </button>
                   {estilistas.map((e) => {
                     const active = simEstilistaId === e.id;
@@ -1837,110 +2016,110 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              {/* Píldoras capilares táctiles en el simulador */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
-                    Largo
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {CATALOGO_VARIABLES.largo.map((o) => {
-                      const active = simLargo === o.valor;
-                      return (
-                        <button
-                          key={o.valor}
-                          type="button"
-                          onClick={() => setSimLargo(o.valor)}
-                          className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                              : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
-                          }`}
-                        >
-                          {o.etiqueta}
-                        </button>
-                      );
-                    })}
+              {mostrarControlesCapilares && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                      Largo
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CATALOGO_VARIABLES.largo.map((o) => {
+                        const active = simLargo === o.valor;
+                        return (
+                          <button
+                            key={o.valor}
+                            type="button"
+                            onClick={() => setSimLargo(o.valor)}
+                            className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
+                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                            }`}
+                          >
+                            {o.etiqueta}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                      Densidad
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CATALOGO_VARIABLES.densidad.map((o) => {
+                        const active = simDensidad === o.valor;
+                        return (
+                          <button
+                            key={o.valor}
+                            type="button"
+                            onClick={() => setSimDensidad(o.valor)}
+                            className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
+                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                            }`}
+                          >
+                            {o.etiqueta}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                      Estado de la fibra
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CATALOGO_VARIABLES.estado.map((o) => {
+                        const active = simEstado === o.valor;
+                        return (
+                          <button
+                            key={o.valor}
+                            type="button"
+                            onClick={() => setSimEstado(o.valor)}
+                            className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
+                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                            }`}
+                          >
+                            {o.etiqueta}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                      Porcentaje de canas
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CATALOGO_VARIABLES.canas.map((o) => {
+                        const active = simCanas === o.valor;
+                        return (
+                          <button
+                            key={o.valor}
+                            type="button"
+                            onClick={() => setSimCanas(o.valor)}
+                            className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
+                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                            }`}
+                          >
+                            {o.etiqueta}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
+              )}
 
-                <div>
-                  <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
-                    Densidad
-                  </span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {CATALOGO_VARIABLES.densidad.map((o) => {
-                      const active = simDensidad === o.valor;
-                      return (
-                        <button
-                          key={o.valor}
-                          type="button"
-                          onClick={() => setSimDensidad(o.valor)}
-                          className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                              : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
-                          }`}
-                        >
-                          {o.etiqueta}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
-                    Estado de la fibra
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {CATALOGO_VARIABLES.estado.map((o) => {
-                      const active = simEstado === o.valor;
-                      return (
-                        <button
-                          key={o.valor}
-                          type="button"
-                          onClick={() => setSimEstado(o.valor)}
-                          className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                              : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
-                          }`}
-                        >
-                          {o.etiqueta}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
-                    Porcentaje de canas
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {CATALOGO_VARIABLES.canas.map((o) => {
-                      const active = simCanas === o.valor;
-                      return (
-                        <button
-                          key={o.valor}
-                          type="button"
-                          onClick={() => setSimCanas(o.valor)}
-                          className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                              : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
-                          }`}
-                        >
-                          {o.etiqueta}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Tarjetas financieras del simulador */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
                 <div className="p-3.5 rounded-xl bg-white/10 border border-white/15">
                   <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
@@ -1953,12 +2132,12 @@ export default function ConfiguracionPreciosPage() {
 
                 <div className="p-3.5 rounded-xl bg-white/10 border border-white/15">
                   <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
-                    Química estimada
+                    {mostrarControlesCapilares ? 'Química estimada' : 'Insumos estimados'}
                   </div>
                   <div className="font-display text-xl md:text-2xl font-bold text-white tabular-nums tracking-tight mt-1">
                     {formatearPrecioCop(simulacion.resCosto.costoTotal)}
                   </div>
-                  {simulacion.resCosto.gramosTinte > 0 && (
+                  {mostrarControlesCapilares && simulacion.resCosto.gramosTinte > 0 && (
                     <div className="font-mono text-[11px] font-semibold text-[#E4E4E7] tabular-nums mt-1">
                       {simulacion.resCosto.gramosTinte}g
                       {simulacion.usaOx
@@ -1985,7 +2164,7 @@ export default function ConfiguracionPreciosPage() {
                   }`}
                 >
                   <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                    Utilidad neta salón
+                    Utilidad neta estudio
                   </div>
                   <div className="font-display text-xl md:text-2xl font-bold text-white tabular-nums tracking-tight mt-1">
                     {formatearPrecioCop(simulacion.resComision.margenSalon)}
@@ -2011,7 +2190,7 @@ export default function ConfiguracionPreciosPage() {
                     </div>
                   )}
                   <div>
-                    • Si liquidas la comisión descontando primero la química, al salón le quedarían{' '}
+                    • Si liquidas la comisión descontando primero los insumos, al estudio le quedarían{' '}
                     <strong className="tabular-nums text-[#111111]">
                       {formatearPrecioCop(simulacion.resComision.margenConComisionNeta)}
                     </strong>
@@ -2020,7 +2199,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               )}
 
-              {simulacion.avisos.length > 0 && (
+              {mostrarControlesCapilares && simulacion.avisos.length > 0 && (
                 <div className="text-xs text-[#E4E4E7] leading-relaxed">
                   {simulacion.avisos.map((a) => a.mensaje).join(' · ')}
                 </div>

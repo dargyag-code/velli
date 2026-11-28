@@ -22,8 +22,12 @@ import {
   Palette,
   Calculator,
   ShoppingBag,
+  Store,
 } from 'lucide-react';
-import VelvetTopHeader, { VeliLogoMark } from '@/components/v2/VelvetTopHeader';
+import VelvetTopHeader, {
+  VeliLogoMark,
+  actualizarCacheOrganizacionHeader,
+} from '@/components/v2/VelvetTopHeader';
 import VelvetImageUploader from '@/components/v2/VelvetImageUploader';
 import {
   getAllClientas,
@@ -38,8 +42,10 @@ import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscrip
 import { PLANES } from '@/lib/subscription/plans';
 import EditorMarca from '@/components/marca/EditorMarca';
 import {
+  actualizarContextoOrganizacionCliente,
   actualizarLogoBrandSettings,
   obtenerBrandSettingsOrganizacion,
+  obtenerEtiquetaWorkspacePorVertical,
 } from '@/lib/organizations';
 import { createClient } from '@/lib/supabase/client';
 import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
@@ -48,7 +54,7 @@ import { showToast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { getInitials } from '@/lib/utils';
 import { enlaceSoporte } from '@/lib/sitio';
-import { flagsActivos } from '@/lib/flags';
+import { flagsActivos, VERTICALES, type VerticalSalon } from '@/lib/flags';
 
 const MAILTO_SOPORTE = enlaceSoporte('Soporte Veli');
 
@@ -83,6 +89,7 @@ export default function ConfiguracionPage() {
 
   const [sub, setSub] = useState<SuscripcionEfectiva | null>(null);
   const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
+  const [savingVertical, setSavingVertical] = useState(false);
 
   useEffect(() => {
     getSuscripcionEfectiva().then(setSub).catch(() => {});
@@ -177,11 +184,19 @@ export default function ConfiguracionPage() {
     setSaving(true);
     try {
       const p = await updateProfile({
-        nombre: nombre.trim() || 'Estilista',
+        nombre: nombre.trim() || 'Especialista',
         nombreSalon: nombreSalon.trim(),
         telefono: telefono.trim(),
         ciudad: ciudad.trim(),
       });
+      if (orgActiva && orgActiva.role === 'owner') {
+        await actualizarContextoOrganizacionCliente(createClient(), {
+          organizationId: orgActiva.id,
+          city: ciudad.trim() || null,
+          ...(nombreSalon.trim() ? { name: nombreSalon.trim() } : {}),
+          ...(telefono.trim() ? { whatsappPhone: telefono.trim() } : {}),
+        }).catch(() => {});
+      }
       setProfile(p);
       setSaveOk(true);
       showToast('Perfil actualizado', 'success');
@@ -289,6 +304,35 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const cambiarVerticalEstudio = async (nuevaVertical: VerticalSalon) => {
+    if (!orgActiva || orgActiva.role !== 'owner' || savingVertical) return;
+    if (orgActiva.vertical === nuevaVertical) return;
+
+    setSavingVertical(true);
+    try {
+      const resultado = await actualizarContextoOrganizacionCliente(createClient(), {
+        organizationId: orgActiva.id,
+        vertical: nuevaVertical,
+      });
+      setOrgActiva((prev) =>
+        prev ? { ...prev, vertical: resultado.vertical } : prev
+      );
+      actualizarCacheOrganizacionHeader({ vertical: resultado.vertical });
+      const info = obtenerEtiquetaWorkspacePorVertical(resultado.vertical);
+      showToast(`Especialidad actualizada a ${info.nombreGiro}`, 'success');
+    } catch (e) {
+      console.error('[configuracion.vertical]', e);
+      showToast(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo actualizar la especialidad del estudio',
+        'error'
+      );
+    } finally {
+      setSavingVertical(false);
+    }
+  };
+
   const profileName = profile?.nombre || 'Tu nombre';
   const profileSub = profile?.nombreSalon || 'Veli';
   const initials = profile?.nombre ? getInitials(profile.nombre) : '?';
@@ -296,6 +340,8 @@ export default function ConfiguracionPage() {
   const headerCiudad = profile?.ciudad?.trim() || undefined;
 
   const esSpecialist = orgActiva?.role === 'specialist';
+  const esOwner = orgActiva?.role === 'owner';
+  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(orgActiva?.vertical);
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-16">
@@ -303,14 +349,15 @@ export default function ConfiguracionPage() {
         nombreSalon={headerSalon}
         ciudadSalon={headerCiudad}
         rolOrganizacion={orgActiva?.role ?? null}
+        verticalOrganizacion={orgActiva?.vertical ?? null}
       />
 
-      {/* Sub-header Velvet Studio */}
+      {/* Sub-header Base Neutra Veli */}
       <div className="border-b border-[#E4E4E7]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-3">
           <div>
             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Ajustes · Administración del Salón
+              Ajustes · Administración del Estudio
             </span>
             <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111]">
               Tu cuenta
@@ -322,7 +369,7 @@ export default function ConfiguracionPage() {
             className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] text-xs font-bold text-[#111111] no-underline transition-colors shrink-0"
           >
             <ArrowLeft size={14} />
-            <span>Ir a Silla</span>
+            <span>Ir a {etiquetaWorkspace.shortLabel}</span>
           </Link>
         </div>
       </div>
@@ -508,11 +555,60 @@ export default function ConfiguracionPage() {
               />
             ))}
 
+          {esOwner && orgActiva && (
+            <div className="p-5 border-t border-[#F4F4F5] space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0">
+                  <Store size={16} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-sans text-sm font-bold text-[#111111]">
+                    Especialidad principal del estudio
+                  </div>
+                  <p className="m-0 mt-0.5 text-xs text-[#52525B] leading-relaxed">
+                    Adapta el espacio de trabajo ({etiquetaWorkspace.shortLabel}), los insumos, el directorio de clientes y las plantillas de reactivación a tu giro real.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {VERTICALES.map((v) => {
+                  const info = obtenerEtiquetaWorkspacePorVertical(v);
+                  const activa = orgActiva.vertical === v;
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      disabled={savingVertical}
+                      onClick={() => cambiarVerticalEstudio(v)}
+                      className={`min-h-[44px] px-3.5 py-2.5 rounded-lg border text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                        activa
+                          ? 'bg-[#111111] text-white border-[#111111]'
+                          : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5]'
+                      }`}
+                    >
+                      <span>{info.nombreGiro}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md font-mono text-[10px] ${
+                          activa
+                            ? 'bg-white/15 text-white'
+                            : 'bg-white border border-[#E4E4E7] text-[#52525B]'
+                        }`}
+                      >
+                        {info.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {!esSpecialist && (flagsActivos(profile?.featureFlags).cotizador || true) && (
             <RowVelvet
               icon={<Calculator size={16} />}
-              title="Menú de servicios, química y comisiones"
-              sub="Tarifas por servicio, costos de química ($/g y $/ml) y liquidación"
+              title="Menú de servicios, insumos y comisiones"
+              sub="Tarifas por servicio, costos de insumos y reglas de liquidación"
               onClick={() => router.push('/configuracion/precios')}
             />
           )}

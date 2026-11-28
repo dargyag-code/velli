@@ -11,7 +11,7 @@ Este documento define las reglas innegociables de arquitectura, calidad, diseño
 - **`lib/`**:
   - `lib/supabase/` (`server.ts`, `client.ts`, `admin.ts`): Clientes Supabase SSR, navegador y `service_role` (exclusivo de servidor).
   - `lib/api/` (`auth.ts`, `rateLimit.ts`): Guardarraíles `requireUser()` / `requireOrgAccess()` y limitadores deslizantes con `@upstash/ratelimit` + `@upstash/redis`.
-  - Motores de dominio puros y datos: `lib/cotizador/` (variables, precio, costo químico, comisión, WhatsApp, DB), `lib/color/`, `lib/cortes/`, `lib/kb/`, `lib/agenda/`, `lib/flags/`, `lib/ia/`, `lib/organizations/`, `lib/vitrina/`, `lib/storage/`, `lib/payments/` (Bold), `lib/subscription/` y `lib/sitio.ts` (fuente única de `APP_URL` y `SOPORTE_EMAIL`).
+  - Motores de dominio puros y datos: `lib/cotizador/` (variables, precio, costo químico, comisión, WhatsApp, DB), `lib/color/`, `lib/cortes/`, `lib/kb/`, `lib/agenda/`, `lib/flags/`, `lib/organizations/`, `lib/vitrina/`, `lib/storage/`, `lib/payments/` (Bold), `lib/subscription/` y `lib/sitio.ts` (fuente única de `APP_URL` y `SOPORTE_EMAIL`).
 - **`supabase/`**: Esquema y migraciones SQL idempotentes con RLS, funciones RPC acotadas y tablas de eventos append-only.
 - **`tests/`**: Suite automatizada en **Vitest** (`vitest.config.mts`, `tests/**/*.test.ts`, **>= 390 tests en verde**).
 
@@ -67,8 +67,9 @@ La interfaz interna de **Veli** opera sobre una arquitectura **100% blanca, neut
   - **Nunca confiar en filtros del frontend** como barrera de seguridad o aislamiento entre organizaciones/salones.
   - `createAdminClient()` (`service_role`, `lib/supabase/admin.ts`) jamás puede importarse en componentes cliente (`'use client'`) ni retornar registros completos sin seleccionar explícitamente las columnas permitidas.
   - Proteger Route Handlers autenticados con `requireUser()` / `requireOrgAccess()` (`lib/api/auth.ts`) y rutas expuestas o costosas con `checkRateLimit()` (`lib/api/rateLimit.ts`).
-- **Política estricta de IA**:
-  - Proveedor exclusivo **Anthropic** sin adaptadores de respaldo ni fallback a terceros.
+- **Enfoque operativo y política de IA**:
+  - El antiguo módulo de análisis fotográfico capilar con IA (`CameraCapture`, `/api/analyze-hair`, `/api/validate-hair-photo`, `lib/ia/`) fue retirado por decisión de producto para enfocar **Veli** 100% en operación multi-vertical y rentabilidad financiera.
+  - Si en el futuro se incorpora alguna capacidad asistida por IA, el proveedor exclusivo permitido es **Anthropic** sin adaptadores de respaldo ni fallback a terceros.
 - **Inmutabilidad financiera y de inventario (Ledger / Append-Only)**:
   - **Todo movimiento de dinero** (cobros, pagos, anticipos, cierres de caja, liquidaciones, ajustes) **y todo movimiento de inventario** (compras/entradas, consumos por servicio o fórmula, mermas, ajustes de stock) **debe ser inmutable**.
   - Se modela mediante registro de eventos/movimientos append-only con trazabilidad (fecha, autor, motivo, referencia); **NUNCA sobrescribir ni mutar saldos, costos históricos, versiones de precios ni cobros manualmente**. Cualquier corrección se registra como un nuevo evento compensatorio.

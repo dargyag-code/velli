@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import type { Clienta } from '@/lib/types';
 import { getAllClientas } from '@/lib/db';
-import type { OrgRole } from '@/lib/organizations';
+import type { VerticalSalon } from '@/lib/flags/verticales';
+import {
+  obtenerEtiquetaWorkspacePorVertical,
+  type OrgRole,
+} from '@/lib/organizations';
 import { showToast } from '@/lib/toast';
 import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
 import {
@@ -40,6 +44,7 @@ import {
   type ConsumoPlantillaInput,
 } from '@/lib/cotizador';
 import {
+  esModoSinBasculaServicio,
   obtenerSemillaServicio,
 } from '@/lib/semilla-financiera';
 
@@ -50,6 +55,7 @@ export interface ListaPorCobrarProps {
   estilistas?: EstilistaSalon[];
   organizationId?: string;
   rolOrganizacion?: OrgRole | null;
+  verticalOrganizacion?: VerticalSalon | null;
   refreshKey?: number;
   mostrarVacio?: boolean;
   onIrACotizar?: () => void;
@@ -64,6 +70,7 @@ export default function ListaPorCobrar({
   estilistas: estilistasProp,
   organizationId: orgIdProp,
   rolOrganizacion: rolProp,
+  verticalOrganizacion: verticalProp,
   refreshKey = 0,
   mostrarVacio = false,
   onIrACotizar,
@@ -72,6 +79,9 @@ export default function ListaPorCobrar({
 }: ListaPorCobrarProps) {
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
   const [rolEfectivo, setRolEfectivo] = useState<OrgRole | null>(rolProp ?? null);
+  const [verticalEfectiva, setVerticalEfectiva] = useState<VerticalSalon>(
+    verticalProp ?? 'hair_studio'
+  );
   const [estilistas, setEstilistas] = useState<EstilistaSalon[]>(estilistasProp ?? []);
   const [serviciosMap, setServiciosMap] = useState<Record<string, ServicioSalon>>({});
   const [plantillasMap, setPlantillasMap] = useState<Record<string, PlantillaPrecio>>({});
@@ -81,7 +91,6 @@ export default function ListaPorCobrar({
   const [cargando, setCargando] = useState(true);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
 
-  // Selección directa por tarjeta cuando cot.estilistaId viene vacío + panel expandible «Ajustar»
   const [estilistaPorCotizacion, setEstilistaPorCotizacion] = useState<Record<string, string>>({});
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [otroValorTexto, setOtroValorTexto] = useState<string>('');
@@ -92,14 +101,18 @@ export default function ListaPorCobrar({
     try {
       let orgId = orgIdProp;
       let rolActual = rolProp;
-      if (rolActual === undefined || !orgId) {
+      let vertActual: VerticalSalon = verticalProp ?? 'hair_studio';
+
+      if (rolActual === undefined || !orgId || !verticalProp) {
         const orgResuelta = await obtenerOrganizacionActivaPanel().catch(() => null);
         if (orgResuelta) {
           orgId = orgId ?? orgResuelta.id;
           rolActual = rolActual ?? orgResuelta.role;
+          vertActual = verticalProp ?? orgResuelta.vertical;
         }
       }
       setRolEfectivo(rolActual ?? null);
+      setVerticalEfectiva(vertActual);
       const esSpecialist = rolActual === 'specialist';
 
       if (esSpecialist && orgId) {
@@ -147,10 +160,15 @@ export default function ListaPorCobrar({
       let ests = estsRemotas;
       let prods = prodsRemotos;
       let coms = comsRemotas;
-      if (prods.length === 0 || ests.length === 0 || coms.length === 0) {
-        const sembrados = await sembrarBaseFinancieraSalon().catch(() => null);
+      const requiereSembrar =
+        ests.length === 0 ||
+        coms.length === 0 ||
+        (vertActual === 'hair_studio' && prods.length === 0);
+
+      if (requiereSembrar) {
+        const sembrados = await sembrarBaseFinancieraSalon(vertActual).catch(() => null);
         if (sembrados) {
-          if (prods.length === 0) prods = sembrados.productos;
+          if (prods.length === 0 && vertActual === 'hair_studio') prods = sembrados.productos;
           if (ests.length === 0) ests = sembrados.estilistas;
           if (coms.length === 0) coms = sembrados.comisiones;
         }
@@ -176,7 +194,9 @@ export default function ListaPorCobrar({
       for (const s of svcs) sMap[s.id] = s;
       setServiciosMap(sMap);
       const pMap: Record<string, PlantillaPrecio> = {};
-      for (const p of plants) pMap[p.servicioId] = p;
+      for (const p of plants) {
+        if (!p.vigenteHasta) pMap[p.servicioId] = p;
+      }
       setPlantillasMap(pMap);
       setProductos(prods);
       setReglasComision(coms);
@@ -196,7 +216,16 @@ export default function ListaPorCobrar({
     } finally {
       setCargando(false);
     }
-  }, [clientaId, clientaNombre, clientasProp, estilistasProp, orgIdProp, rolProp, onCountChange]);
+  }, [
+    clientaId,
+    clientaNombre,
+    clientasProp,
+    estilistasProp,
+    orgIdProp,
+    rolProp,
+    verticalProp,
+    onCountChange,
+  ]);
 
   useEffect(() => {
     cargar();
@@ -209,18 +238,62 @@ export default function ListaPorCobrar({
   ) => {
     const srv = cot.servicioId ? serviciosMap[cot.servicioId] : undefined;
     const plant = cot.servicioId ? plantillasMap[cot.servicioId] : undefined;
-    const semilla = obtenerSemillaServicio({
-      nombre: srv?.nombre ?? cot.servicioNombre,
-      categoria: srv?.categoria,
-    });
-    const tintePrincipal = productos.find((p) => p.unidad === 'g');
-    const oxidantePrincipal = productos.find((p) => p.unidad === 'ml');
-    const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
-
     const gramosGuardados =
       typeof cot.formula?.['gramosTinte'] === 'number' && cot.formula['gramosTinte'] > 0
         ? (cot.formula['gramosTinte'] as number)
         : null;
+
+    const usaSinBascula =
+      gramosGuardados !== null ||
+      esModoSinBasculaServicio(
+        srv ?? {
+          nombre: cot.servicioNombre,
+          perfilExtendido: cot.perfilExtendido ?? null,
+        },
+        plant ?? null,
+        verticalEfectiva
+      );
+
+    if (!usaSinBascula) {
+      const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
+      const insumosGuardados =
+        typeof cot.costoProductoEstimado === 'number' && cot.costoProductoEstimado >= 0
+          ? cot.costoProductoEstimado
+          : Math.max(0, Math.round(consumoPlantilla.insumosFijos ?? 0));
+
+      const resCosto = calcularCostoProducto({
+        variables: {},
+        consumo: {
+          usaFormulaColor: false,
+          gramosTinteBase: 0,
+          proporcionOxidante: 0,
+          insumosFijos: insumosGuardados,
+        },
+      });
+      const resComision = calcularComisionYMargen({
+        precio: precioCobrado,
+        costoProducto: resCosto.costoTotal,
+        reglas: reglasComision,
+        estilistaId: estilistaFinalId,
+        servicioId: cot.servicioId ?? null,
+      });
+      return {
+        usaSinBascula: false,
+        costoProductoEstimado: resCosto.costoTotal,
+        costoDetalle: resCosto.detalle,
+        comisionEstimada: resComision.comision,
+        comisionDetalle: resComision.detalle,
+      };
+    }
+
+    const semilla = obtenerSemillaServicio({
+      nombre: srv?.nombre ?? cot.servicioNombre,
+      categoria: srv?.categoria,
+      perfilExtendido: srv?.perfilExtendido ?? null,
+    });
+    const tintePrincipal = productos.find((p) => p.unidad === 'g');
+    const oxidantePrincipal = productos.find((p) => p.unidad === 'ml');
+    const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
 
     const resCosto = calcularCostoProducto({
       variables: cot.variables,
@@ -231,7 +304,7 @@ export default function ListaPorCobrar({
           typeof consumoPlantilla.insumosFijos === 'number' && consumoPlantilla.insumosFijos > 0
             ? consumoPlantilla.insumosFijos
             : semilla.insumosFijosCop,
-        usaFormulaColor: srv?.usaFormulaColor ?? consumoPlantilla.usaFormulaColor ?? true,
+        usaFormulaColor: true,
       },
       formulaFinal:
         gramosGuardados !== null
@@ -240,7 +313,7 @@ export default function ListaPorCobrar({
               proporcion: consumoPlantilla.proporcionOxidante ?? semilla.ratioPeroxido,
             }
           : null,
-      aplicarFactoresAFormula: gramosGuardados !== null ? false : true,
+      aplicarFactoresAFormula: gramosGuardados === null,
       productoTinte: tintePrincipal
         ? { ...tintePrincipal, precioUnitario: semilla.costoGramoBaseCop }
         : {
@@ -258,6 +331,7 @@ export default function ListaPorCobrar({
       servicioId: cot.servicioId ?? null,
     });
     return {
+      usaSinBascula: true,
       costoProductoEstimado: resCosto.costoTotal,
       costoDetalle: resCosto.detalle,
       comisionEstimada: resComision.comision,
@@ -278,7 +352,7 @@ export default function ListaPorCobrar({
         : cot.estilistaId || estilistaPorCotizacion[cot.id]) || null;
 
     if (!estilistaFinalId && estilistas.length > 0) {
-      showToast('Selecciona la especialista asignada para liquidar su comisión', 'error');
+      showToast('Selecciona el especialista para liquidar su comisión', 'error');
       return;
     }
 
@@ -331,10 +405,12 @@ export default function ListaPorCobrar({
     }
   };
 
+  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
+
   if (cargando) {
     if (!mostrarVacio) return null;
     return (
-      <section className="bg-white rounded-xl p-8 border border-[#E4E4E7] text-center ">
+      <section className="bg-white rounded-xl p-8 border border-[#E4E4E7] text-center">
         <p className="font-sans text-sm text-[#52525B]">Cargando servicios por cobrar…</p>
       </section>
     );
@@ -343,7 +419,7 @@ export default function ListaPorCobrar({
   if (cotizaciones.length === 0) {
     if (!mostrarVacio) return null;
     return (
-      <section className="bg-white rounded-xl p-10 border border-[#E4E4E7] text-center ">
+      <section className="bg-white rounded-xl p-10 border border-[#E4E4E7] text-center">
         <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
           <Sparkles size={22} />
         </div>
@@ -356,15 +432,15 @@ export default function ListaPorCobrar({
         <p className="font-sans text-sm text-[#52525B] mt-2 max-w-md mx-auto">
           {rolEfectivo === 'specialist'
             ? 'No hay servicios pendientes de cierre en este momento.'
-            : 'No hay cotizaciones pendientes por cobrar en este momento. Crea una cotización en silla para congelar gramos, comisión y utilidad neta en 1 toque.'}
+            : `No hay cotizaciones pendientes por cobrar en este momento. Crea una cotización en ${etiquetaWorkspace.enMinuscula} para registrar insumos, comisión y utilidad neta en 1 toque.`}
         </p>
         {onIrACotizar && (
           <button
             type="button"
             onClick={onIrACotizar}
-            className="mt-6 min-h-[46px] px-6 py-3 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold tracking-wide transition-all cursor-pointer "
+            className="mt-6 min-h-[46px] px-6 py-3 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold tracking-wide transition-all cursor-pointer"
           >
-            Nueva Cotización en Silla
+            Nueva cotización en {etiquetaWorkspace.shortLabel}
           </button>
         )}
       </section>
@@ -373,12 +449,11 @@ export default function ListaPorCobrar({
 
   return (
     <section className="mb-8">
-      {/* Encabezado de la Pestaña / Bloque de Cierre */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
             {rolEfectivo === 'specialist'
-              ? 'Cola Operativa de Silla'
+              ? `Cola Operativa de ${etiquetaWorkspace.shortLabel}`
               : 'Cierre Financiero en 1 Toque'}
           </span>
           <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] mt-0.5 tabular-nums">
@@ -402,7 +477,7 @@ export default function ListaPorCobrar({
             (cot.clientaId ? nombresClientas[cot.clientaId] : undefined) ||
             nombreFormula ||
             clientaNombre ||
-            'Clienta en salón';
+            'Cliente en estudio';
           const enEdicion = editandoId === cot.id;
           const ocupado = procesandoId === cot.id;
 
@@ -434,16 +509,15 @@ export default function ListaPorCobrar({
           const enviadaPorWhatsApp =
             cot.formula?.['enviadaPorWhatsApp'] === true || consentimientoAceptado;
           const gramosEstimados =
-            snapPreview.costoDetalle.gramosTinte > 0
+            snapPreview.usaSinBascula && snapPreview.costoDetalle.gramosTinte > 0
               ? Math.round(snapPreview.costoDetalle.gramosTinte)
               : null;
 
           return (
             <article
               key={cot.id}
-              className="bg-white rounded-xl p-5 border border-[#E4E4E7]  flex flex-col justify-between gap-4"
+              className="bg-white rounded-xl p-5 border border-[#E4E4E7] flex flex-col justify-between gap-4"
             >
-              {/* Cabecera de la Cotización */}
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -481,7 +555,6 @@ export default function ListaPorCobrar({
                     </div>
                   </div>
 
-                  {/* Badge No Punitivo de Rentabilidad (oculto para specialist) */}
                   {rolEfectivo !== 'specialist' ? (
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 tabular-nums ${
@@ -499,12 +572,11 @@ export default function ListaPorCobrar({
                   )}
                 </div>
 
-                {/* Resumen BI antes de cerrar (estrictamente oculto para specialist) */}
                 {rolEfectivo !== 'specialist' && (
                   <div className="mt-4 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] grid grid-cols-3 gap-2 text-xs tabular-nums">
                     <div>
                       <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                        Química
+                        {snapPreview.usaSinBascula ? 'Química' : 'Insumos'}
                       </span>
                       <span className="font-bold text-[#111111] mt-0.5 block">
                         {formatearPrecioCop(snapPreview.costoProductoEstimado)}
@@ -533,43 +605,44 @@ export default function ListaPorCobrar({
                   </div>
                 )}
 
-                {/* Píldoras táctiles cuando la cotización no trae especialista asignada */}
                 {rolEfectivo !== 'specialist' &&
                   !enEdicion &&
                   !cot.estilistaId &&
                   estilistas.length > 0 && (
-                  <div className="mt-3.5">
-                    <label className="flex items-center gap-1.5 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
-                      <UserCheck size={13} className="text-[#111111]" />
-                      Especialista asignada para liquidación
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {estilistas.map((e) => {
-                        const activa = seleccionTarjeta === e.id;
-                        return (
-                          <button
-                            key={e.id}
-                            type="button"
-                            onClick={() => {
-                              setEstilistaPorCotizacion((prev) => ({ ...prev, [cot.id]: e.id }));
-                              setEstilistaOverrideId(e.id);
-                            }}
-                            className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer capitalize ${
-                              activa
-                                ? 'bg-[#F4F4F5] border-[#111111] text-[#111111]'
-                                : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:text-[#111111]'
-                            }`}
-                          >
-                            {e.nombre}
-                          </button>
-                        );
-                      })}
+                    <div className="mt-3.5">
+                      <label className="flex items-center gap-1.5 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
+                        <UserCheck size={13} className="text-[#111111]" />
+                        Especialista para liquidación
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {estilistas.map((e) => {
+                          const activa = seleccionTarjeta === e.id;
+                          return (
+                            <button
+                              key={e.id}
+                              type="button"
+                              onClick={() => {
+                                setEstilistaPorCotizacion((prev) => ({
+                                  ...prev,
+                                  [cot.id]: e.id,
+                                }));
+                                setEstilistaOverrideId(e.id);
+                              }}
+                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer capitalize ${
+                                activa
+                                  ? 'bg-[#F4F4F5] border-[#111111] text-[#111111]'
+                                  : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:text-[#111111]'
+                              }`}
+                            >
+                              {e.nombre}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
               </div>
 
-              {/* Acciones de Cierre en 1 Toque o Vista Operativa de Specialist */}
               {rolEfectivo === 'specialist' ? (
                 <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2 text-xs text-[#52525B]">
                   <span>En espera de cierre en recepción</span>
@@ -583,7 +656,7 @@ export default function ListaPorCobrar({
                     type="button"
                     disabled={ocupado}
                     onClick={() => handleConfirmarCobro(cot)}
-                    className="flex-1 min-h-[46px] py-3 px-4 rounded-xl bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(59,13,30,0.22)] transition-all cursor-pointer tabular-nums"
+                    className="flex-1 min-h-[46px] py-3 px-4 rounded-xl bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer tabular-nums"
                   >
                     {ocupado ? <Sparkles size={16} /> : <Check size={16} />}
                     <span>Cobrado {formatearPrecioCop(cot.precioCotizado)}</span>
@@ -622,7 +695,7 @@ export default function ListaPorCobrar({
                   {estilistas.length > 0 && (
                     <div>
                       <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                        Especialista asignada
+                        Especialista para liquidación
                       </label>
                       <div className="flex flex-wrap gap-2">
                         {estilistas.map((e) => {
@@ -633,7 +706,10 @@ export default function ListaPorCobrar({
                               type="button"
                               onClick={() => {
                                 setEstilistaOverrideId(e.id);
-                                setEstilistaPorCotizacion((prev) => ({ ...prev, [cot.id]: e.id }));
+                                setEstilistaPorCotizacion((prev) => ({
+                                  ...prev,
+                                  [cot.id]: e.id,
+                                }));
                               }}
                               className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer capitalize ${
                                 activa

@@ -35,8 +35,9 @@ import {
   type ComisionSalon,
 } from '@/lib/cotizador';
 import { createClient } from '@/lib/supabase/client';
-import type { VerticalSalon } from '@/lib/flags/verticales';
+import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
 import { obtenerContextoOrganizacionActivaCliente } from '@/lib/organizations';
+import { esModoSinBasculaServicio } from '@/lib/semilla-financiera';
 import {
   calcularMadurezDatosNegocio,
   type ClienteMadurezSnapshot,
@@ -144,14 +145,19 @@ export default function ReportesBIPage() {
           .then((r) => r.count ?? 0, () => 0),
       ]);
 
-      if (orgCtx?.vertical) setVerticalOrg(orgCtx.vertical);
+      const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
+      setVerticalOrg(verticalActiva);
 
-      if (prof?.nombreSalon?.trim()) {
+      if (orgCtx?.name?.trim()) {
+        setNombreSalon(orgCtx.name.trim());
+      } else if (prof?.nombreSalon?.trim()) {
         setNombreSalon(prof.nombreSalon.trim());
       } else if (prof?.nombre?.trim()) {
         setNombreSalon(prof.nombre.trim());
       }
-      if (prof?.ciudad?.trim()) {
+      if (orgCtx?.city?.trim()) {
+        setCiudadSalon(orgCtx.city.trim());
+      } else if (prof?.ciudad?.trim()) {
         setCiudadSalon(prof.ciudad.trim());
       }
 
@@ -169,7 +175,9 @@ export default function ReportesBIPage() {
           id: String(cl.id ?? ''),
           tieneContacto: Boolean(typeof cl.telefono === 'string' && cl.telefono.trim().length >= 7),
           tieneFichaONotasTecnicas: Boolean(
-            (typeof cl.tipo_cabello_principal === 'string' && cl.tipo_cabello_principal.trim()) ||
+            (verticalActiva === 'hair_studio' &&
+              typeof cl.tipo_cabello_principal === 'string' &&
+              cl.tipo_cabello_principal.trim()) ||
               (typeof cl.alergias === 'string' && cl.alergias.trim()) ||
               Number(cl.total_visitas ?? 0) > 0
           ),
@@ -405,6 +413,19 @@ export default function ReportesBIPage() {
     [rankingServicios]
   );
 
+  const { hairClinical, etiquetaWorkspace } = useVerticalPacks({ vertical: verticalOrg });
+
+  const tieneServiciosSinBascula = useMemo(() => {
+    if (serviciosConGramos.length > 0) return true;
+    const plantMap = new Map<string, PlantillaPrecio>();
+    for (const p of plantillasSalon) {
+      if (!p.vigenteHasta) plantMap.set(p.servicioId, p);
+    }
+    return serviciosSalon.some((s) =>
+      esModoSinBasculaServicio(s, plantMap.get(s.id) ?? null, verticalOrg)
+    );
+  }, [serviciosConGramos.length, plantillasSalon, serviciosSalon, verticalOrg]);
+
   const madurezDatos = useMemo(() => {
     const plantMap = new Map<string, PlantillaPrecio>();
     for (const p of plantillasSalon) {
@@ -412,6 +433,7 @@ export default function ReportesBIPage() {
     }
 
     return calcularMadurezDatosNegocio({
+      vertical: verticalOrg,
       servicios: serviciosSalon.map((s) => {
         const pl = plantMap.get(s.id);
         return {
@@ -420,7 +442,7 @@ export default function ReportesBIPage() {
           duracionMinutos: s.duracionMinutos ?? null,
           tienePlantillaPrecio: Boolean(pl),
           precioBaseCop: pl?.precioBase ?? 0,
-          usaQuimicaOSinBascula: s.usaFormulaColor,
+          usaQuimicaOSinBascula: esModoSinBasculaServicio(s, pl ?? null, verticalOrg),
         };
       }),
       productos: productosSalon.map((p) => ({
@@ -458,11 +480,16 @@ export default function ReportesBIPage() {
     citasCompletadasRecientes,
     clientesMadurez,
     comisionesSalon,
+    verticalOrg,
   ]);
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-32 lg:pb-12">
-      <VelvetTopHeader nombreSalon={nombreSalon} ciudadSalon={ciudadSalon} />
+      <VelvetTopHeader
+        nombreSalon={nombreSalon}
+        ciudadSalon={ciudadSalon}
+        verticalOrganizacion={verticalOrg}
+      />
       {/* ── Sub-header Ejecutivo Velvet Studio ─────────────────────────── */}
       <div className="border-b border-[#E4E4E7]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3">
@@ -548,11 +575,11 @@ export default function ReportesBIPage() {
             </div>
           </article>
 
-          {/* Tarjeta 2: Costo Químico + Nómina */}
-          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7]  flex flex-col justify-between gap-4">
+          {/* Tarjeta 2: Costo de Insumos / Química + Nómina */}
+          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between">
               <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                02 · Costo Químico + Nómina
+                {tieneServiciosSinBascula ? '02 · Costo Químico + Nómina' : '02 · Insumos + Nómina'}
               </span>
               <span className="w-9 h-9 rounded-xl bg-[#F4F4F5] text-[#111111] flex items-center justify-center">
                 <FlaskConical size={18} />
@@ -566,7 +593,9 @@ export default function ReportesBIPage() {
 
               <div className="mt-3 pt-3 border-t border-[#E4E4E7] grid grid-cols-2 gap-2 text-xs tabular-nums">
                 <div>
-                  <span className="text-[11px] text-[#52525B] block">Química ({kpis.pctQuimicaSobreVentas}%)</span>
+                  <span className="text-[11px] text-[#52525B] block">
+                    {tieneServiciosSinBascula ? 'Química' : 'Insumos'} ({kpis.pctQuimicaSobreVentas}%)
+                  </span>
                   <span className="font-bold text-[#111111]">
                     {formatearPrecioCop(kpis.inversionQuimica)}
                   </span>
@@ -582,7 +611,7 @@ export default function ReportesBIPage() {
           </article>
 
           {/* Tarjeta 3 (Protagonista): Utilidad Neta Real */}
-          <article className="bg-[#111111] rounded-xl p-6 text-white shadow-[0_16px_40px_-8px_rgba(59,13,30,0.22)] flex flex-col justify-between gap-4">
+          <article className="bg-[#111111] rounded-xl p-6 text-white flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between gap-2">
               <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
                 03 · Utilidad Neta Real
@@ -603,7 +632,9 @@ export default function ReportesBIPage() {
                 {cargando ? '…' : formatearPrecioCop(kpis.utilidadNetaSalon)}
               </div>
               <p className="font-sans text-xs text-[#E4E4E7] mt-2 leading-relaxed">
-                Capital libre para el salón tras descontar insumos químicos sin báscula y liquidación de especialistas (meta saludable ≥ 30%).
+                {tieneServiciosSinBascula
+                  ? 'Capital libre para el estudio tras descontar insumos químicos sin báscula y liquidación de especialistas (meta saludable ≥ 30%).'
+                  : 'Capital libre para el estudio tras descontar insumos del servicio y liquidación de especialistas (meta saludable ≥ 30%).'}
               </p>
             </div>
           </article>
@@ -623,14 +654,14 @@ export default function ReportesBIPage() {
               Aún no hay servicios cerrados en este periodo
             </h2>
             <p className="font-sans text-sm text-[#52525B] mt-2 max-w-md mx-auto">
-              Cuando confirmes un cobro en 1 toque desde «Por Cobrar», aquí verás al instante la calibración de gramos en silla, la liquidación por especialista y el ranking de rentabilidad.
+              Cuando confirmes un cobro en 1 toque desde «Por Cobrar», aquí verás al instante la liquidación por especialista y el ranking de rentabilidad de tu estudio.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 href="/"
                 className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold tracking-wide no-underline transition-colors"
               >
-                Ir al Cotizador en Silla
+                Ir a {etiquetaWorkspace.label}
               </Link>
               {kpis.cantidadPorCobrar > 0 && (
                 <Link
@@ -644,8 +675,9 @@ export default function ReportesBIPage() {
           </section>
         ) : (
           <>
-            {/* ── 2. Calibración en Silla (Gramos Teóricos vs. Gramos Reales) ── */}
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-6  space-y-5">
+            {/* ── 2. Calibración en Silla (solo si la cuenta opera mezclas sin báscula) ── */}
+            {(hairClinical.packActivo || tieneServiciosSinBascula) && (
+              <section className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
@@ -767,6 +799,7 @@ export default function ReportesBIPage() {
                 </div>
               )}
             </section>
+            )}
 
             {/* ── 3. Liquidación por Especialista (Tarjetas Ejecutivas) ─── */}
             <section className="space-y-4">
@@ -794,8 +827,8 @@ export default function ReportesBIPage() {
                     ``,
                     `Especialista: *${item.nombre}*`,
                     `Servicios cerrados: ${item.serviciosCerrados}`,
-                    `Total facturado en silla: ${formatearPrecioCop(item.totalFacturado)} COP`,
-                    `Química capilar empleada: ${formatearPrecioCop(item.quimicaUtilizada)} COP`,
+                    `Total facturado: ${formatearPrecioCop(item.totalFacturado)} COP`,
+                    `${tieneServiciosSinBascula ? 'Química empleada' : 'Insumos del servicio'}: ${formatearPrecioCop(item.quimicaUtilizada)} COP`,
                     `*Total comisión a liquidar: ${formatearPrecioCop(item.comisionPagar)} COP*`,
                     ``,
                     `_Resumen generado con Veli_`,
@@ -880,7 +913,7 @@ export default function ReportesBIPage() {
                           </div>
                           <div className="p-2.5 rounded-xl bg-[#F4F4F5]/60 border border-[#E4E4E7]">
                             <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] block">
-                              Química
+                              {tieneServiciosSinBascula ? 'Química' : 'Insumos'}
                             </span>
                             <span className="font-bold text-[#111111] mt-0.5 block">
                               {formatearPrecioCop(item.quimicaUtilizada)}

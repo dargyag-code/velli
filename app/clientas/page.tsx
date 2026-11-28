@@ -28,11 +28,12 @@ import {
   type TramoInactividadDias,
 } from '@/lib/clientas/reactivacion';
 import { getAllClientas, registrarContactoReactivacion } from '@/lib/db';
+import { useVerticalPacks } from '@/lib/flags';
 import { getProfile } from '@/lib/profile';
 import { showToast } from '@/lib/toast';
 import { Clienta } from '@/lib/types';
 import { formatDate, getRizoLabel } from '@/lib/utils';
-import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
+import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
 
 type SortKey = 'nombre' | 'ultima' | 'visitas';
 type FilterRizo = 'todas' | '1' | '2' | '3' | '4';
@@ -41,15 +42,18 @@ type TabCRM = 'directorio' | 'reactivar';
 export default function ClientasPage() {
   const [clientas, setClientas] = useState<Clienta[]>([]);
   const [loading, setLoading] = useState(true);
+  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
   const [tabCrm, setTabCrm] = useState<TabCRM>('directorio');
   const [umbralDias, setUmbralDias] = useState<TramoInactividadDias>(30);
-  const [salonNombre, setSalonNombre] = useState<string>('Tu Salón');
+  const [salonNombre, setSalonNombre] = useState<string>('Tu Estudio');
   const [vitrinaSlug, setVitrinaSlug] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('ultima');
   const [filterRizo, setFilterRizo] = useState<FilterRizo>('todas');
   const [showFilters, setShowFilters] = useState(false);
+
+  const { verticalEfectiva, hairClinical } = useVerticalPacks(orgActiva);
 
   const load = useCallback(async () => {
     try {
@@ -59,13 +63,17 @@ export default function ClientasPage() {
         obtenerOrganizacionActivaPanel().catch(() => null),
       ]);
       setClientas(all);
-      if (org?.name) {
-        setSalonNombre(org.name);
-        setVitrinaSlug(org.slug);
-      } else if (prof?.nombreSalon?.trim()) {
-        setSalonNombre(prof.nombreSalon.trim());
-      } else if (prof?.nombre?.trim()) {
-        setSalonNombre(prof.nombre.trim());
+      if (org) {
+        setOrgActiva(org);
+        if (org.name) setSalonNombre(org.name);
+        setVitrinaSlug(org.slug || null);
+      }
+      if (!org?.name) {
+        if (prof?.nombreSalon?.trim()) {
+          setSalonNombre(prof.nombreSalon.trim());
+        } else if (prof?.nombre?.trim()) {
+          setSalonNombre(prof.nombre.trim());
+        }
       }
     } finally {
       setLoading(false);
@@ -79,7 +87,7 @@ export default function ClientasPage() {
   const filtered = clientas
     .filter((c) => {
       if (search && !c.nombre.toLowerCase().includes(search.toLowerCase())) return false;
-      if (filterRizo !== 'todas') {
+      if (hairClinical.packActivo && filterRizo !== 'todas') {
         if (!c.tipoRizoPrincipal?.startsWith(filterRizo)) return false;
       }
       return true;
@@ -93,7 +101,6 @@ export default function ClientasPage() {
       return 0;
     });
 
-  // Segmentación automática del Motor de Reactivación (30 / 45 / 60+ días)
   const todasInactivas30 = useMemo(
     () => segmentarClientasPorReactivar(clientas, { umbralMinimoDias: 30 }),
     [clientas]
@@ -126,7 +133,7 @@ export default function ClientasPage() {
 
   const enviarMensajeReactivacion = async (item: ClientaPorReactivar) => {
     if (item.contactadaEstaSemana) {
-      showToast('Ya escribiste a esta clienta durante los últimos 7 días', 'info');
+      showToast('Ya escribiste a este cliente durante los últimos 7 días', 'info');
       return;
     }
 
@@ -135,10 +142,11 @@ export default function ClientasPage() {
       salonNombre,
       diasInactiva: item.diasInactiva,
       vitrinaSlug,
+      vertical: verticalEfectiva,
     });
 
     if (!whatsappUrl) {
-      showToast('Esta clienta no tiene un número de WhatsApp válido', 'error');
+      showToast('Este cliente no tiene un número de WhatsApp válido', 'error');
       return;
     }
 
@@ -162,18 +170,22 @@ export default function ClientasPage() {
   };
 
   const filterPills: { key: FilterRizo; label: string; count: number }[] = [
-    { key: 'todas', label: 'Todas', count: counts.todas },
+    { key: 'todas', label: 'Todos', count: counts.todas },
     { key: '1', label: 'Liso', count: counts['1'] },
     { key: '2', label: 'Ondulado', count: counts['2'] },
     { key: '3', label: 'Rizado', count: counts['3'] },
     { key: '4', label: 'Coily', count: counts['4'] },
   ];
 
+  const filtroRizoActivo = hairClinical.packActivo && filterRizo !== 'todas';
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans relative pb-24 lg:pb-12">
-      <VelvetTopHeader />
+      <VelvetTopHeader
+        rolOrganizacion={orgActiva?.role ?? null}
+        verticalOrganizacion={orgActiva?.vertical ?? null}
+      />
 
-      {/* Sub-header CRM */}
       <div className="border-b border-[#E4E4E7] pt-6 pb-4 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-end justify-between gap-3 mb-4">
@@ -182,7 +194,7 @@ export default function ClientasPage() {
                 Directorio CRM · Retención BI
               </span>
               <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight">
-                Clientas{' '}
+                Clientes{' '}
                 {!loading && (
                   <span className="text-[#52525B] font-normal tabular-nums">
                     · {clientas.length}
@@ -193,14 +205,13 @@ export default function ClientasPage() {
             <div className="flex items-center gap-2 shrink-0">
               <Link href="/clientas/nueva" className="no-underline">
                 <Btn size="md" variant="primary" icon={<Plus size={14} />}>
-                  Nueva
+                  Nuevo
                 </Btn>
               </Link>
               <SettingsIconButton />
             </div>
           </div>
 
-          {/* Selector de Pestañas: Directorio / Por reactivar */}
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] mb-3.5">
             <button
               type="button"
@@ -240,20 +251,19 @@ export default function ClientasPage() {
             </button>
           </div>
 
-          {/* Search bar */}
           <div className="min-h-[48px] flex items-center gap-2.5 px-4 bg-white border border-[#E4E4E7] rounded-xl">
             <Search size={16} className="text-[#71717A] shrink-0" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar clienta por nombre…"
+              placeholder="Buscar cliente por nombre…"
               className="flex-1 min-w-0 py-2 border-none bg-transparent outline-none text-sm font-sans text-[#111111] placeholder-[#71717A]"
             />
             {tabCrm === 'directorio' && (
               <button
                 type="button"
                 onClick={() => setShowFilters((v) => !v)}
-                aria-label="Filtros"
+                aria-label="Ordenar"
                 className={`min-h-[38px] px-3 rounded-xl border-none flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
                   showFilters || sort !== 'ultima'
                     ? 'bg-[#F4F4F5] text-[#111111]'
@@ -261,34 +271,36 @@ export default function ClientasPage() {
                 }`}
               >
                 <Filter size={13} />
-                Filtros
+                Ordenar
               </button>
             )}
           </div>
 
           {tabCrm === 'directorio' ? (
-            <div className="v-noscroll flex gap-2 mt-3 overflow-x-auto pb-1">
-              {filterPills.map((p) => {
-                const active = filterRizo === p.key;
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() => setFilterRizo(p.key)}
-                    className={`min-h-[44px] shrink-0 px-4 py-2 rounded-xl text-xs font-bold tabular-nums border transition-all whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                    }`}
-                  >
-                    {p.label}{' '}
-                    <span className={active ? 'text-[#E4E4E7]' : 'text-[#71717A]'}>
-                      · {p.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            hairClinical.packActivo ? (
+              <div className="v-noscroll flex gap-2 mt-3 overflow-x-auto pb-1">
+                {filterPills.map((p) => {
+                  const active = filterRizo === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => setFilterRizo(p.key)}
+                      className={`min-h-[44px] shrink-0 px-4 py-2 rounded-xl text-xs font-bold tabular-nums border transition-all whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#111111] text-white border-[#111111]'
+                          : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
+                      }`}
+                    >
+                      {p.label}{' '}
+                      <span className={active ? 'text-[#E4E4E7]' : 'text-[#71717A]'}>
+                        · {p.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null
           ) : (
             <div className="v-noscroll flex gap-2 mt-3 overflow-x-auto pb-1">
               {(
@@ -322,7 +334,6 @@ export default function ClientasPage() {
         </div>
       </div>
 
-      {/* Filter drawer */}
       {tabCrm === 'directorio' && showFilters && (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-3.5">
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-4">
@@ -356,7 +367,6 @@ export default function ClientasPage() {
         </div>
       )}
 
-      {/* Main Content */}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
         {tabCrm === 'reactivar' ? (
           loading ? (
@@ -371,10 +381,10 @@ export default function ClientasPage() {
                 <Check size={24} />
               </div>
               <h2 className="m-0 font-display text-xl font-semibold text-[#111111]">
-                Sin clientas inactivas en el tramo de {umbralDias}+ días
+                Sin clientes inactivos en el tramo de {umbralDias}+ días
               </h2>
               <p className="mt-1.5 mb-0 max-w-sm mx-auto text-xs text-[#52525B] leading-relaxed">
-                Tus clientas habituales están al día con su frecuencia de visita en este segmento.
+                Tus clientes habituales están al día con su frecuencia de visita en este segmento.
               </p>
             </section>
           ) : (
@@ -382,7 +392,7 @@ export default function ClientasPage() {
               {listaReactivacion.map((item) => {
                 const { clienta: c, diasInactiva, tramo, contactadaEstaSemana, tieneTelefonoValido } =
                   item;
-                const tone = toneFromTipoRizo(c.tipoRizoPrincipal);
+                const tone = hairClinical.packActivo ? toneFromTipoRizo(c.tipoRizoPrincipal) : '1';
 
                 return (
                   <article
@@ -423,7 +433,7 @@ export default function ClientasPage() {
                       {contactadaEstaSemana ? (
                         <span className="min-h-[42px] px-4 py-2 rounded-xl bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] font-sans text-xs font-bold inline-flex items-center gap-1.5">
                           <Check size={14} />
-                          <span>Contactada esta semana</span>
+                          <span>Contactado esta semana</span>
                         </span>
                       ) : (
                         <button
@@ -446,9 +456,9 @@ export default function ClientasPage() {
           <>
             <div className="flex justify-between items-center mb-3">
               <span className="font-mono text-xs font-semibold text-[#71717A] tabular-nums">
-                {filtered.length} {filtered.length === 1 ? 'clienta' : 'clientas'}
+                {filtered.length} {filtered.length === 1 ? 'cliente' : 'clientes'}
                 {sort === 'ultima'
-                  ? ' · ordenadas por última visita'
+                  ? ' · por última visita'
                   : sort === 'nombre'
                     ? ' · A–Z'
                     : ' · más visitas'}
@@ -474,20 +484,20 @@ export default function ClientasPage() {
                   <Users size={24} className="text-[#111111]" />
                 </div>
                 <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                  {search || filterRizo !== 'todas'
+                  {search || filtroRizoActivo
                     ? 'Sin resultados para este filtro'
-                    : 'Aún no tienes clientas registradas'}
+                    : 'Aún no tienes clientes registrados'}
                 </h2>
                 <p className="mt-1.5 mb-5 max-w-sm mx-auto text-xs text-[#52525B] leading-relaxed">
-                  {search || filterRizo !== 'todas'
-                    ? 'Prueba ajustando el nombre buscado o seleccionando otra textura capilar.'
-                    : 'Cada clienta conserva sus cotizaciones, cierres en silla, diagnósticos y consentimientos digitales.'}
+                  {search || filtroRizoActivo
+                    ? 'Prueba ajustando el nombre buscado.'
+                    : 'Cada cliente conserva sus cotizaciones, cierres, notas de servicio y confirmaciones digitales.'}
                 </p>
-                {!search && filterRizo === 'todas' && (
+                {!search && !filtroRizoActivo && (
                   <div className="flex flex-wrap justify-center gap-2.5">
                     <Link href="/clientas/nueva" className="no-underline">
                       <Btn variant="primary" size="md" icon={<Plus size={14} />}>
-                        Registrar clienta
+                        Registrar cliente
                       </Btn>
                     </Link>
                     <Link href="/" className="no-underline">
@@ -501,7 +511,9 @@ export default function ClientasPage() {
             ) : (
               <div className="space-y-2.5">
                 {filtered.map((c) => {
-                  const tone = toneFromTipoRizo(c.tipoRizoPrincipal);
+                  const tone = hairClinical.packActivo
+                    ? toneFromTipoRizo(c.tipoRizoPrincipal)
+                    : '1';
                   return (
                     <Link
                       key={c.id}
@@ -522,7 +534,7 @@ export default function ClientasPage() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                            {c.tipoRizoPrincipal && (
+                            {hairClinical.packActivo && c.tipoRizoPrincipal && (
                               <span className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold">
                                 {getRizoLabel(c.tipoRizoPrincipal)}
                               </span>

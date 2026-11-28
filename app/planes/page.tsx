@@ -87,10 +87,10 @@ export default function PlanesPage() {
             Planes & Rentabilidad
           </span>
           <h1 className="m-0 mt-1 font-display text-2xl md:text-3xl font-semibold text-[#111111] tracking-tight">
-            Elige el plan para tu salón
+            Elige el plan para tu estudio
           </h1>
           <p className="text-sm text-[#52525B] mt-2 max-w-2xl leading-relaxed">
-            Elimina el cálculo al ojo en silla, protege tu margen neto por servicio y cobra con transparencia en un solo toque.
+            Elimina el cálculo al ojo, protege tu margen neto real en cada atención y liquida comisiones sin errores.
           </p>
         </div>
 
@@ -128,27 +128,27 @@ export default function PlanesPage() {
           )}
         </div>
 
-        {/* Recordatorio ejecutivo de retorno de inversión (ROI en 1 servicio) */}
+        {/* Recordatorio ejecutivo de retorno de inversión (ROI operativo) */}
         <div className="mb-7 rounded-xl bg-[#F0FDF4] border border-[#15803D]/25 p-4 sm:p-5 flex items-start gap-3.5 ">
           <div className="w-11 h-11 rounded-xl bg-white border border-[#15803D]/20 text-[#15803D] flex items-center justify-center shrink-0">
             <TrendingUp size={20} />
           </div>
           <div className="min-w-0">
             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#15803D] block">
-              Retorno desde la primera silla
+              Retorno desde tus primeros cierres
             </span>
             <p className="m-0 text-sm sm:text-[15px] font-bold text-[#111111] mt-0.5 leading-snug">
-              Un solo servicio de color bien cotizado recupera el 100% de tu inversión mensual en{' '}
+              Evitar fugas de insumos, descuentos sin registro y errores de liquidación recupera el 100% de tu inversión mensual en{' '}
               <span className="text-[#15803D] tabular-nums">Plan Studio BI ($89.000 COP/mes)</span> o{' '}
-              <span className="text-[#15803D] tabular-nums">Salón Pro + IA ($149.000 COP/mes)</span>.
+              <span className="text-[#15803D] tabular-nums">Plan Estudio Pro+ ($149.000 COP/mes)</span>.
             </p>
             <p className="m-0 text-xs text-[#52525B] mt-1 leading-relaxed">
-              Dejar de absorber gramos extra de decolorante y revelador en cabellos largos o de alta densidad paga todo tu mes desde el primer cierre.
+              Controla tarifas, insumos reales, agenda online y comisiones por especialista desde un solo sistema operativo.
             </p>
           </div>
         </div>
 
-        {/* Grid de los 2 planes oficiales: Studio BI ($89.000) y Salón Pro + IA ($149.000) */}
+        {/* Grid de los 2 planes comerciales */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {PLAN_IDS_COMERCIALES.map((id) => {
             const def = PLANES[id];
@@ -161,14 +161,14 @@ export default function PlanesPage() {
                 key={id}
                 className={`rounded-xl p-6 sm:p-7 flex flex-col justify-between relative transition-all ${
                   esDestacado
-                    ? 'bg-[#111111] text-white border-2 border-[#111111] shadow-[0_24px_55px_-14px_rgba(59,13,30,0.28)]'
-                    : 'bg-white text-[#111111] border border-[#E4E4E7] '
+                    ? 'bg-[#111111] text-white border-2 border-[#111111]'
+                    : 'bg-white text-[#111111] border border-[#E4E4E7]'
                 }`}
               >
                 {esDestacado && (
-                  <span className="absolute -top-3.5 right-6 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#E4E4E7] text-[#111111] text-[10px] font-bold uppercase tracking-[0.08em] shadow-xs">
+                  <span className="absolute -top-3.5 right-6 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#E4E4E7] text-[#111111] text-[10px] font-bold uppercase tracking-[0.08em]">
                     <Sparkles size={11} />
-                    Más elegido por salones
+                    Más elegido por estudios
                   </span>
                 )}
 
@@ -255,8 +255,8 @@ export default function PlanesPage() {
                   onClick={() => pagar(id)}
                   className={`w-full min-h-[48px] py-3.5 px-5 rounded-xl font-bold text-sm transition-all cursor-pointer disabled:opacity-50 border-none ${
                     esDestacado
-                      ? 'bg-[#E4E4E7] hover:bg-[#FAFAFA] text-[#111111] shadow-md'
-                      : 'bg-[#111111] hover:bg-[#27272A] text-white shadow-[0_10px_24px_-6px_rgba(59,13,30,0.22)]'
+                      ? 'bg-[#E4E4E7] hover:bg-[#FAFAFA] text-[#111111]'
+                      : 'bg-[#111111] hover:bg-[#27272A] text-white'
                   }`}
                 >
                   {payingPlan === id
@@ -274,7 +274,7 @@ export default function PlanesPage() {
         <div className="mt-7 flex items-start gap-2.5 text-xs text-[#52525B] leading-relaxed px-1">
           <ShieldCheck size={16} className="text-[#111111] shrink-0 mt-0.5" />
           <p className="m-0">
-            Pago seguro procesado por Bold (PSE, Nequi y tarjetas). Modelo prepago de 30 días sin débitos automáticos: tus plantillas de precios, clientas y métricas siempre permanecen resguardadas.
+            Pago seguro procesado por Bold (PSE, Nequi y tarjetas). Modelo prepago de 30 días sin débitos automáticos: tus plantillas de precios, clientes y métricas siempre permanecen resguardadas.
           </p>
         </div>
       </main>

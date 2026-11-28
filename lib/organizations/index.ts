@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { esOrgRole, type OrganizationMemberRecord } from './rbac';
+import {
+  esVerticalSalon,
+  normalizarVerticalSalon,
+  type VerticalSalon,
+} from '@/lib/flags/verticales';
+import { esOrgRole, type OrgRole, type OrganizationMemberRecord } from './rbac';
 import {
   resolverBrandSettings,
   type BrandSettingsResolved,
@@ -9,6 +14,12 @@ import {
 export * from './rbac';
 export * from './brand';
 export * from './navegacion';
+
+function esTablaInexistenteOrg(error: { code?: string } | null): boolean {
+  return Boolean(
+    error?.code === '42P01' || error?.code === 'PGRST205' || error?.code === 'PGRST202'
+  );
+}
 
 export async function obtenerMembresiaActiva(
   supabase: SupabaseClient,
@@ -26,7 +37,11 @@ export async function obtenerMembresiaActiva(
   }
 
   const { data, error } = await query.order('created_at', { ascending: true }).limit(1);
-  if (error || !Array.isArray(data) || data.length === 0) {
+  if (error) {
+    if (esTablaInexistenteOrg(error)) return null;
+    return null;
+  }
+  if (!Array.isArray(data) || data.length === 0) {
     return null;
   }
 
@@ -84,7 +99,7 @@ export async function actualizarLogoBrandSettings(
     logoUrl: string | null;
   }
 ): Promise<void> {
-  const nombreLimpio = params.displayName.trim().slice(0, 120) || 'Mi Salón';
+  const nombreLimpio = params.displayName.trim().slice(0, 120) || 'Mi Estudio';
   const { error } = await supabase.from('brand_settings').upsert(
     {
       organization_id: params.organizationId,
@@ -93,23 +108,35 @@ export async function actualizarLogoBrandSettings(
     },
     { onConflict: 'organization_id' }
   );
-  if (
-    error &&
-    error.code !== '42P01' &&
-    error.code !== 'PGRST205' &&
-    error.code !== 'PGRST202'
-  ) {
+  if (error && !esTablaInexistenteOrg(error)) {
     throw error;
   }
 }
 
 export interface ContextoOrganizacionCliente {
+  id: string;
   organizationId: string;
-  vertical: import('@/lib/flags/verticales').VerticalSalon;
+  slug: string;
+  name: string;
+  vertical: VerticalSalon;
+  featureFlags: Record<string, unknown>;
   city: string | null;
-  role: import('./rbac').OrgRole;
+  whatsappPhone: string | null;
+  role: OrgRole;
 }
 
+export function normalizarFeatureFlagsOrganizacion(valor: unknown): Record<string, unknown> {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) {
+    return {};
+  }
+  return { ...(valor as Record<string, unknown>) };
+}
+
+/**
+ * Fuente única de verdad en cliente para la organización activa:
+ * selecciona siempre `id, slug, name, vertical, city, whatsapp_phone, feature_flags`
+ * junto con el rol activo en `organization_members`.
+ */
 export async function obtenerContextoOrganizacionActivaCliente(
   supabase: SupabaseClient
 ): Promise<ContextoOrganizacionCliente | null> {
@@ -121,47 +148,99 @@ export async function obtenerContextoOrganizacionActivaCliente(
   const mem = await obtenerMembresiaActiva(supabase, user.id);
   if (!mem) return null;
 
-  const { normalizarVerticalSalon } = await import('@/lib/flags/verticales');
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('organizations')
-    .select('id, vertical, city')
+    .select('id, slug, name, vertical, city, whatsapp_phone, feature_flags')
     .eq('id', mem.organizationId)
     .maybeSingle();
 
-  const row = (data ?? {}) as Record<string, unknown>;
+  if (error) {
+    if (esTablaInexistenteOrg(error)) return null;
+    throw error;
+  }
+  if (!data) return null;
+
+  const row = data as Record<string, unknown>;
+  const resolvedId = String(row.id ?? mem.organizationId);
+
   return {
-    organizationId: mem.organizationId,
+    id: resolvedId,
+    organizationId: resolvedId,
+    slug: typeof row.slug === 'string' ? row.slug : '',
+    name: typeof row.name === 'string' ? row.name : '',
     vertical: normalizarVerticalSalon(typeof row.vertical === 'string' ? row.vertical : null),
+    featureFlags: normalizarFeatureFlagsOrganizacion(row.feature_flags),
     city: typeof row.city === 'string' ? row.city : null,
+    whatsappPhone: typeof row.whatsapp_phone === 'string' ? row.whatsapp_phone : null,
     role: mem.role,
   };
 }
 
+/**
+ * Actualiza el contexto operativo de la organización (`vertical`, `city`, `name`, `whatsapp_phone`)
+ * verificando que Supabase retorne al menos 1 fila afectada. Lanza error explícito si falla
+ * la escritura o si RLS/membresía impide afectar filas (0 filas actualizadas).
+ */
 export async function actualizarContextoOrganizacionCliente(
   supabase: SupabaseClient,
   params: {
     organizationId: string;
-    vertical?: import('@/lib/flags/verticales').VerticalSalon;
+    vertical?: VerticalSalon;
     city?: string | null;
+    name?: string;
+    whatsappPhone?: string | null;
   }
-): Promise<void> {
-  const patch: Record<string, unknown> = {};
-  if (params.vertical) patch.vertical = params.vertical;
-  if (params.city !== undefined) patch.city = params.city?.trim() || null;
-  if (Object.keys(patch).length === 0) return;
+): Promise<{ id: string; vertical: VerticalSalon; city: string | null }> {
+  const orgIdLimpio = params.organizationId?.trim();
+  if (!orgIdLimpio) {
+    throw new Error('ORG_ID_REQUERIDO: Se requiere organizationId para actualizar la organización.');
+  }
 
-  const { error } = await supabase
+  const patch: Record<string, unknown> = {};
+  if (params.vertical !== undefined) {
+    if (!esVerticalSalon(params.vertical)) {
+      throw new Error(`VERTICAL_INVALIDA: Vertical no reconocida (${String(params.vertical)}).`);
+    }
+    patch.vertical = params.vertical;
+  }
+  if (params.city !== undefined) {
+    patch.city = params.city?.trim() || null;
+  }
+  if (params.name !== undefined && params.name.trim()) {
+    patch.name = params.name.trim();
+  }
+  if (params.whatsappPhone !== undefined) {
+    patch.whatsapp_phone = params.whatsappPhone?.trim() || null;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    throw new Error('ORG_PATCH_VACIO: No se enviaron campos para actualizar.');
+  }
+
+  const { data, error } = await supabase
     .from('organizations')
     .update(patch)
-    .eq('id', params.organizationId);
+    .eq('id', orgIdLimpio)
+    .select('id, vertical, city');
 
-  if (
-    error &&
-    error.code !== '42P01' &&
-    error.code !== 'PGRST205' &&
-    error.code !== 'PGRST202'
-  ) {
-    // No bloquear onboarding si la columna o permiso falla en entorno local sin migración
-    console.warn('[organizations.updateContext]', error.message);
+  if (error) {
+    throw new Error(
+      `ORG_UPDATE_ERROR: No se pudo guardar el contexto del estudio (${error.code ?? 'ERR'}: ${error.message})`
+    );
   }
+
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error(
+      'ORG_UPDATE_ZERO_ROWS: La actualización afectó 0 filas. Verifica permisos de titular de la organización.'
+    );
+  }
+
+  const row = data[0] as Record<string, unknown>;
+  return {
+    id: String(row.id ?? orgIdLimpio),
+    vertical: normalizarVerticalSalon(
+      typeof row.vertical === 'string' ? row.vertical : (params.vertical ?? null)
+    ),
+    city: typeof row.city === 'string' ? row.city : null,
+  };
 }

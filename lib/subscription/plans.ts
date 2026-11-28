@@ -1,44 +1,39 @@
-// ── Planes y feature flags de Velli Pro ────────────────────────────────────
-// Fuente de verdad de precios/límites en el código. Las constantes de días
+// ── Planes y feature flags de Veli ─────────────────────────────────────────
+// Fuente de verdad de precios y límites en código. Las constantes de días
 // (trial 14, periodo 30, gracia 3) se espejan en
-// supabase/migration-suscripciones.sql — cambiar ambos lados a la vez.
+// supabase/migration-suscripciones.sql — mantener sincronizados ambos lados.
 
 import { flagsActivos } from '@/lib/flags';
 
 export type PlanId = 'basico' | 'pro' | 'pro_ia';
 
 export interface PlanFeatures {
-  /** null = ilimitadas */
+  /** null = ilimitados */
   maxClientas: number | null;
   reportes: boolean;
-  /** Exportación a Excel (Pro+). El backup JSON de Configuración NO se
-   *  paywallea: los datos siempre son de la estilista. */
+  /** Exportación a Excel (Pro+). El respaldo JSON de Configuración nunca se bloquea. */
   exportacionExcel: boolean;
   marcaPersonalizada: boolean;
-  /** Calculadora de colorimetría (Pro+). La colorimetría MANUAL entra en Pro;
-   *  el análisis de color por foto queda para Pro+IA bajo iaFacial. */
   calculadoraColor: boolean;
-  /** IA facial (Pro+IA). Llega después: además del plan, exige el feature
-   *  flag global NEXT_PUBLIC_FEATURE_IA_FACIAL=true para encenderse. */
   iaFacial: boolean;
-  /** Cotizador en 3 toques y plantillas de precio (todos los planes). */
+  /** Cotizador ágil y plantillas de precio inmutables (todos los planes). */
   cotizador: boolean;
-  /** Rentabilidad: costos de producto, comisiones y margen por servicio (Pro+). */
+  /** Rentabilidad: costos de insumos, comisiones y margen por servicio (Pro+). */
   rentabilidad: boolean;
-  /** Diagnóstico capilar con IA por foto (Pro+IA, hasta 150/mes; 20 en prueba gratis). */
+  /** Propiedad conservada en `false` por compatibilidad tras retiro del módulo de cámara IA. */
   diagnosticoIA: boolean;
-  /** Tope mensual de análisis con IA en plan pagado (150 en Pro+IA). */
+  /** Tope conservado en `0` por compatibilidad de esquema. */
   topeAnalisisIAMensual: number;
-  /** Cotización pública (/c/[token]) sin sello de marca Velli (Pro+IA). */
+  /** Comprobante público (/c/[token]) sin sello de marca Veli (Estudio Pro+). */
   cotizacionSinMarca: boolean;
 }
 
 export interface PlanDef {
   id: PlanId;
   nombre: string;
-  precioCop: number;       // por periodo de 30 días, sin decimales
+  precioCop: number; // por periodo de 30 días, sin decimales
   tagline: string;
-  beneficios: string[];    // bullets de la página de planes
+  beneficios: string[];
   destacado?: boolean;
   features: PlanFeatures;
 }
@@ -53,13 +48,13 @@ export const PLANES: Record<PlanId, PlanDef> = {
     id: 'basico',
     nombre: 'Básico',
     precioCop: 25_000,
-    tagline: 'Para empezar con tus primeras clientas',
+    tagline: 'Para iniciar la operación digital de tu estudio',
     beneficios: [
-      'Hasta 50 clientas',
-      'Cotizador en 3 toques por WhatsApp',
-      'Diagnóstico capilar guiado (manual)',
-      'Agenda e historial por clienta',
-      'PDF de resultados para tus clientas',
+      'Hasta 50 clientes registrados',
+      'Cotizador ágil con enlace por WhatsApp',
+      'Agenda e historial de visitas por cliente',
+      'Ficha de sensibilidades y notas del servicio',
+      'Respaldo completo de tus datos',
     ],
     features: {
       maxClientas: LIMITE_CLIENTAS_BASICO,
@@ -79,13 +74,13 @@ export const PLANES: Record<PlanId, PlanDef> = {
     id: 'pro',
     nombre: 'Studio BI',
     precioCop: 89_000,
-    tagline: 'Control de precios, costos sin báscula y rentabilidad por servicio',
+    tagline: 'Control de precios, costos de insumos y rentabilidad real por servicio',
     beneficios: [
-      'Cotizador ilimitado sin báscula',
-      'Cierre en 1 toque («Por Cobrar»)',
-      'Comprobantes por WhatsApp (/c/[token])',
+      'Cotizador ilimitado adaptado a tu giro',
+      'Cierre financiero en 1 toque («Por Cobrar»)',
+      'Comprobantes digitales por WhatsApp (/c/[token])',
       'Dashboard BI de Utilidad Neta y Liquidación de Especialistas',
-      'Clientas ilimitadas y respaldo de datos',
+      'Clientes ilimitados, vitrina pública /s/[slug] y agenda online',
     ],
     features: {
       maxClientas: null,
@@ -103,16 +98,16 @@ export const PLANES: Record<PlanId, PlanDef> = {
   },
   pro_ia: {
     id: 'pro_ia',
-    nombre: 'Salón Pro + IA',
+    nombre: 'Estudio Pro+',
     precioCop: 149_000,
-    tagline: 'Inteligencia Artificial capilar, múltiples especialistas y marca blanca',
+    tagline: 'Operación multi-especialista, marca blanca total y atención prioritaria',
     destacado: true,
     beneficios: [
-      'Todo lo de Plan Studio BI',
-      'Diagnóstico fotográfico con IA (hasta 150 análisis/mes)',
-      'Asistente visual IA de porosidad, densidad y canas',
-      'Comprobante público sin marca Veli',
-      'Soporte prioritario',
+      'Todo lo incluido en Plan Studio BI',
+      'Comprobante público (/c/[token]) 100% marca blanca sin sello Veli',
+      'Múltiples especialistas con reglas avanzadas de comisión',
+      'Reactivación inteligente de clientes (30, 45 y 60 días) por WhatsApp',
+      'Acompañamiento de calibración inicial y soporte prioritario',
     ],
     features: {
       maxClientas: null,
@@ -120,11 +115,11 @@ export const PLANES: Record<PlanId, PlanDef> = {
       exportacionExcel: true,
       marcaPersonalizada: true,
       calculadoraColor: true,
-      iaFacial: true,
+      iaFacial: false,
       cotizador: true,
       rentabilidad: true,
-      diagnosticoIA: true,
-      topeAnalisisIAMensual: 150,
+      diagnosticoIA: false,
+      topeAnalisisIAMensual: 0,
       cotizacionSinMarca: true,
     },
   },
@@ -132,16 +127,13 @@ export const PLANES: Record<PlanId, PlanDef> = {
 
 export const PLAN_IDS = Object.keys(PLANES) as PlanId[];
 
-/** Planes activos comercialmente en Velli Business Intelligence (sin plan básico legado). */
+/** Planes activos comercialmente en Veli (sin plan básico legado). */
 export const PLAN_IDS_COMERCIALES: readonly PlanId[] = ['pro', 'pro_ia'];
 
 export function esPlanId(v: unknown): v is PlanId {
   return typeof v === 'string' && v in PLANES;
 }
 
-/** Flag global de IA facial ("llega después"). Encender requiere plan
- *  pro_ia Y el flag `ia_facial` del entorno (lib/flags; acepta todavía
- *  NEXT_PUBLIC_FEATURE_IA_FACIAL=true) — el rollout es un cambio de env. */
 export function iaFacialHabilitada(): boolean {
   return flagsActivos().ia_facial;
 }

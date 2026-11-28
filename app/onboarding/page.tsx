@@ -45,6 +45,7 @@ import {
   type SegmentoMercadoColombia,
 } from '@/lib/catalogos/referenciasMercadoColombia';
 import {
+  GUIA_MEDICION_POR_VERTICAL,
   LEMA_CULTURA_DATOS_VELI,
   NIVELES_PRECISION_VELI,
 } from '@/lib/datos/culturaDatos';
@@ -151,7 +152,32 @@ export default function OnboardingExpressPage() {
     }
   }, []);
 
-  const persistirMenuCalibrado = async (items: ItemCatalogoSeleccionado[]) => {
+  const persistirOrganizacionVerificada = async (patch: {
+    vertical?: VerticalSalon;
+    city?: string | null;
+    name?: string;
+    whatsappPhone?: string | null;
+  }) => {
+    const supabase = createClient();
+    let targetOrgId = orgId;
+    if (!targetOrgId) {
+      const orgCtx = await obtenerContextoOrganizacionActivaCliente(supabase).catch(() => null);
+      if (orgCtx?.organizationId) {
+        targetOrgId = orgCtx.organizationId;
+        setOrgId(orgCtx.organizationId);
+      }
+    }
+    if (!targetOrgId) return;
+    await actualizarContextoOrganizacionCliente(supabase, {
+      organizationId: targetOrgId,
+      ...patch,
+    });
+  };
+
+  const persistirMenuCalibrado = async (
+    items: ItemCatalogoSeleccionado[],
+    verticalActiva: VerticalSalon
+  ) => {
     const existentes = await listarServiciosSalon({ soloActivos: false }).catch(() => []);
     const plantillasVigentes = await listarPlantillasVigentes().catch(() => []);
     const conPlantilla = new Set(plantillasVigentes.map((p) => p.servicioId));
@@ -162,12 +188,13 @@ export default function OnboardingExpressPage() {
     await Promise.allSettled(
       items.map(async (item, idx) => {
         const clave = item.nombre.trim().toLowerCase();
+        const esSinBascula = item.costTrackingMode === 'sin_bascula_mezcla';
         let srv = mapaExistentes.get(clave);
         if (!srv) {
           srv = await crearServicioSalon({
             nombre: item.nombre,
             categoria: item.categoriaDb,
-            usaFormulaColor: item.usaSinBascula,
+            usaFormulaColor: esSinBascula,
             duracionMinutos: item.duracionMin,
             orden: existentes.length + idx,
             activo: true,
@@ -182,6 +209,25 @@ export default function OnboardingExpressPage() {
         }
 
         if (!conPlantilla.has(srv.id)) {
+          if (!esSinBascula) {
+            await publicarPlantillaPrecio({
+              servicioId: srv.id,
+              precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
+              ajustes: {},
+              consumo: {
+                usaFormulaColor: false,
+                gramosTinteBase: 0,
+                unidadBase: item.unidadBase ?? 'unidad',
+                factores: FACTORES_CONSUMO_DEFECTO,
+                proporcionOxidante: 0,
+                insumosFijos: 0,
+              },
+              redondeo: 1000,
+              vigenciaDias: 15,
+            });
+            return;
+          }
+
           const semillaSrv = obtenerSemillaServicio(srv);
           const gramosBase =
             item.gramosBase && item.gramosBase > 0
@@ -198,9 +244,9 @@ export default function OnboardingExpressPage() {
           await publicarPlantillaPrecio({
             servicioId: srv.id,
             precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
-            ajustes: AJUSTES_VELVET_STUDIO_DEFECTO,
+            ajustes: verticalActiva === 'hair_studio' ? AJUSTES_VELVET_STUDIO_DEFECTO : {},
             consumo: {
-              usaFormulaColor: item.usaSinBascula,
+              usaFormulaColor: true,
               gramosTinteBase: gramosBase,
               unidadBase: item.unidadBase ?? 'g',
               factores: FACTORES_CONSUMO_DEFECTO,
@@ -232,13 +278,11 @@ export default function OnboardingExpressPage() {
         telefono: whatsapp.trim(),
         colorPrimario: COLOR_VELLI,
       });
-      if (orgId) {
-        const supabase = createClient();
-        await actualizarContextoOrganizacionCliente(supabase, {
-          organizationId: orgId,
-          city: ciudad.trim() || null,
-        });
-      }
+      await persistirOrganizacionVerificada({
+        name: nombreSalon.trim(),
+        city: ciudad.trim() || null,
+        whatsappPhone: whatsapp.trim() || null,
+      });
       setPaso(2);
     } catch (err) {
       console.error('[onboarding.paso1]', err);
@@ -260,14 +304,10 @@ export default function OnboardingExpressPage() {
         servicios: serviciosSeleccionados.map((s) => s.nombre),
         colorPrimario: COLOR_VELLI,
       });
-      if (orgId) {
-        const supabase = createClient();
-        await actualizarContextoOrganizacionCliente(supabase, {
-          organizationId: orgId,
-          vertical,
-          city: ciudad.trim() || null,
-        });
-      }
+      await persistirOrganizacionVerificada({
+        vertical,
+        city: ciudad.trim() || null,
+      });
       setPaso(3);
     } catch (err) {
       console.error('[onboarding.paso2]', err);
@@ -294,18 +334,16 @@ export default function OnboardingExpressPage() {
         onboardingCompleted: true,
       });
 
-      if (orgId) {
-        const supabase = createClient();
-        await actualizarContextoOrganizacionCliente(supabase, {
-          organizationId: orgId,
-          vertical,
-          city: ciudad.trim() || null,
-        });
-      }
+      await persistirOrganizacionVerificada({
+        vertical,
+        city: ciudad.trim() || null,
+        ...(nombreSalon.trim() ? { name: nombreSalon.trim() } : {}),
+        ...(whatsapp.trim() ? { whatsappPhone: whatsapp.trim() } : {}),
+      });
 
       await Promise.all([
-        persistirMenuCalibrado(activos),
-        sembrarBaseFinancieraSalon().catch(() => null),
+        persistirMenuCalibrado(activos, vertical),
+        sembrarBaseFinancieraSalon(vertical).catch(() => null),
       ]);
 
       registrarEvento('onboarding_completado');
@@ -325,14 +363,18 @@ export default function OnboardingExpressPage() {
 
     setSaving(true);
     try {
+      await persistirOrganizacionVerificada({
+        vertical,
+        ...(ciudad.trim() ? { city: ciudad.trim() } : {}),
+      });
       await updateProfile({
         colorPrimario: COLOR_VELLI,
         servicios: respaldo.map((s) => s.nombre),
         onboardingCompleted: true,
       });
       await Promise.all([
-        persistirMenuCalibrado(respaldo),
-        sembrarBaseFinancieraSalon().catch(() => null),
+        persistirMenuCalibrado(respaldo, vertical),
+        sembrarBaseFinancieraSalon(vertical).catch(() => null),
       ]);
       registrarEvento('onboarding_completado');
       router.replace('/');
@@ -588,22 +630,24 @@ export default function OnboardingExpressPage() {
                 </div>
               </div>
 
-              {/* Resumen de lo que se siembra */}
+              {/* Guía operativa de medición según la vertical elegida */}
               <div className="space-y-3 text-xs">
                 <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-start gap-3">
                   <div className="w-8 h-8 rounded-lg bg-white border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0">
                     <FlaskConical size={16} />
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 space-y-1.5">
                     <p className="m-0 font-bold text-[#111111] text-sm">
-                      Base de Insumos Colombia 2026 + Escala 1.0x Corto
+                      {GUIA_MEDICION_POR_VERTICAL[vertical].titulo}
                     </p>
-                    <p className="m-0 text-[#52525B] mt-0.5 leading-relaxed">
-                      Dejamos listos costos semilla editables (<span className="font-mono">$320/g</span>{' '}
-                      decolorante, <span className="font-mono">$465/g</span> tinte,{' '}
-                      <span className="font-mono">$32/ml</span> peróxido,{' '}
-                      <span className="font-mono">$280/ml</span> aminoácidos) para no mostrar márgenes falsos del 100%.
+                    <p className="m-0 text-[#52525B] leading-relaxed">
+                      {GUIA_MEDICION_POR_VERTICAL[vertical].beneficioNegocio}
                     </p>
+                    <ul className="m-0 pl-4 space-y-1 text-[11px] text-[#52525B]">
+                      {GUIA_MEDICION_POR_VERTICAL[vertical].queMedir.map((punto, idx) => (
+                        <li key={idx}>{punto}</li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
 
@@ -617,7 +661,7 @@ export default function OnboardingExpressPage() {
                     </p>
                     <p className="m-0 text-[#52525B] mt-0.5 leading-relaxed">
                       Activamos tu <strong className="text-[#111111]">Especialista Principal</strong>{' '}
-                      descontando el insumo químico antes de liquidar comisión.
+                      descontando el costo de insumos del servicio antes de liquidar comisión.
                     </p>
                   </div>
                 </div>

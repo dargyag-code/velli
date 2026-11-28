@@ -1,12 +1,15 @@
 // ══════════════════════════════════════════════════════════════════════════
-// Motor Puro de «Madurez de Datos del Negocio» (v1)
+// Motor Puro de «Madurez de Datos del Negocio» (v1.1 Multi-Vertical)
 //
 // Evalúa 5 dimensiones operativas reales premiando COMPLETITUD, CONSISTENCIA,
 // ACTUALIDAD (<= 45 días) y VERIFICACIÓN REAL frente a valores semilla por
-// defecto — nunca premiando simplemente volumen bruto de registros vacíos.
+// defecto — adaptando métricas y recomendaciones según si el estudio opera
+// mezclas sin báscula (`usaQuimicaOSinBascula`) o costos por servicio/kit.
 // Exclusivo para vistas administrativas (`owner` / `manager`); jamás se expone
 // en `/s/[slug]`, `/c/[token]` ni al rol `specialist`.
 // ══════════════════════════════════════════════════════════════════════════
+
+import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
 
 export type NivelMadurezDatos = 'inicial' | 'en_progreso' | 'calibrado' | 'avanzado';
 
@@ -52,6 +55,7 @@ export interface ClienteMadurezSnapshot {
 }
 
 export interface InputMadurezDatosNegocio {
+  readonly vertical?: VerticalSalon | string | null;
   readonly servicios: readonly ServicioMadurezSnapshot[];
   readonly productos: readonly ProductoMadurezSnapshot[];
   readonly cotizacionesCobradas: readonly CotizacionCerradaMadurezSnapshot[];
@@ -117,7 +121,12 @@ export function calcularMadurezDatosNegocio(
   input: InputMadurezDatosNegocio
 ): ResultadoMadurezDatosNegocio {
   const ahora = input.ahora ?? new Date();
+  const verticalEfectiva = normalizarVerticalSalon(input.vertical);
   const serviciosActivos = input.servicios.filter((s) => s.activo);
+  const usaSinBasculaEnMenu = serviciosActivos.some((s) => s.usaQuimicaOSinBascula);
+  const esModoQuimicoSinBascula =
+    usaSinBasculaEnMenu || (serviciosActivos.length === 0 && verticalEfectiva === 'hair_studio');
+
   const productosActivos = input.productos.filter(
     (p) => p.activo && p.presentacionCantidad > 0 && p.precioCompraCop > 0
   );
@@ -125,7 +134,7 @@ export function calcularMadurezDatosNegocio(
     esFechaReciente(c.cobradoAt, ahora)
   );
 
-  // 1. Costos de productos e insumos (peso 0.25): completitud + verificación propia + vigencia <=45d
+  // 1. Costos de productos e insumos (peso 0.25)
   let scoreCostos = 0;
   if (productosActivos.length > 0) {
     const conPrecioVigente = productosActivos.filter((p) =>
@@ -134,21 +143,28 @@ export function calcularMadurezDatosNegocio(
     const verificadosPorSalon = productosActivos.filter((p) => !p.esSemillaSinRevisar).length;
     const ratioVigencia = conPrecioVigente / productosActivos.length;
     const ratioVerificados = verificadosPorSalon / productosActivos.length;
-    const baseCobertura = Math.min(1, productosActivos.length / 4);
+    const metaEnvases = esModoQuimicoSinBascula ? 4 : 2;
+    const baseCobertura = Math.min(1, productosActivos.length / metaEnvases);
     scoreCostos = clamp100(baseCobertura * 30 + ratioVigencia * 35 + ratioVerificados * 35);
+  } else if (!esModoQuimicoSinBascula) {
+    // Negocios sin mezcla química (barbería, uñas, spa, beauty lounge) no se penalizan
+    // a 0 por no cargar 4 botes de colorimetría: parten de base operativa si tienen tarifas/insumos fijos.
+    const tieneCierresConInsumos = cobradasRecientes.some((c) => c.costoProductoCop > 0);
+    const tieneTarifasActivas = serviciosActivos.some((s) => s.tienePlantillaPrecio && s.precioBaseCop > 0);
+    scoreCostos = tieneCierresConInsumos ? 70 : tieneTarifasActivas ? 45 : 0;
   }
 
-  // 2. Consumo real en silla (peso 0.20): proporción de cierres recientes con consumo verificado/ajustado
+  // 2. Consumo real / trazabilidad de atención (peso 0.20)
   let scoreConsumo = 0;
   if (cobradasRecientes.length > 0) {
-    const conConsumo = cobradasRecientes.filter(
-      (c) => c.registroConsumoEnSilla || c.costoProductoCop > 0
-    ).length;
+    const conConsumo = esModoQuimicoSinBascula
+      ? cobradasRecientes.filter((c) => c.registroConsumoEnSilla || c.costoProductoCop > 0).length
+      : cobradasRecientes.filter((c) => c.precioCobradoCop > 0).length;
     const ratioConsumo = conConsumo / cobradasRecientes.length;
     const madurezMuestra = Math.min(1, cobradasRecientes.length / 5);
     scoreConsumo = clamp100(ratioConsumo * 75 + madurezMuestra * 25);
   } else if (serviciosActivos.some((s) => s.tienePlantillaPrecio)) {
-    scoreConsumo = 20; // Base teórica configurada, pendiente cierres reales
+    scoreConsumo = esModoQuimicoSinBascula ? 20 : 35;
   }
 
   // 3. Tiempos de ejecución (peso 0.15): servicios con duración realista (>=15m) + citas completadas recientes
@@ -162,7 +178,7 @@ export function calcularMadurezDatosNegocio(
     scoreTiempos = clamp100(ratioDuracion * 65 + factorAgendaViva * 35);
   }
 
-  // 4. Historial y fichas de clientes (peso 0.15): contacto + ficha técnica + visita reciente <=45d
+  // 4. Historial y fichas de clientes (peso 0.15): contacto + notas/alergias/visitas + visita reciente <=45d
   let scoreClientes = 0;
   if (input.clientes.length > 0) {
     const conContacto = input.clientes.filter((c) => c.tieneContacto).length / input.clientes.length;
@@ -191,6 +207,38 @@ export function calcularMadurezDatosNegocio(
     scoreRentabilidad = clamp100(ratioConTarifa * 40 + puntosComision + puntosCierresSanos);
   }
 
+  const accionCostos = esModoQuimicoSinBascula
+    ? {
+        titulo: 'Actualiza el costo real de tus envases principales',
+        descripcion:
+          'Confirma cuánto pagas hoy por tus insumos principales en factura de proveedor para que el cálculo por gramo o mililitro sea exacto.',
+        accionHref: '/configuracion/precios',
+        accionLabel: 'Revisar insumos ($/g y $/ml)',
+      }
+    : {
+        titulo: 'Registra el costo de tus insumos o kits por servicio',
+        descripcion:
+          'Define el costo fijo de materiales desechables o los envases clave de tu estudio para medir tu utilidad neta real en cada atención.',
+        accionHref: '/configuracion/precios',
+        accionLabel: 'Revisar insumos y costos',
+      };
+
+  const accionConsumo = esModoQuimicoSinBascula
+    ? {
+        titulo: 'Registra tus próximos servicios desde el Workspace Silla',
+        descripcion:
+          'Ajusta ±5 g en silla antes de cerrar el cobro para detectar desvíos reales frente a la receta base del procedimiento.',
+        accionHref: '/',
+        accionLabel: 'Abrir Workspace Silla',
+      }
+    : {
+        titulo: 'Registra y cierra tus próximas atenciones en 1 toque',
+        descripcion:
+          'Confirma cada servicio cobrado desde tu estación de trabajo para consolidar ingresos, insumos aplicados y comisión real del equipo.',
+        accionHref: '/',
+        accionLabel: 'Abrir estación de trabajo',
+      };
+
   const dimensiones: DimensionMadurezResultado[] = [
     {
       clave: 'costos_productos',
@@ -199,15 +247,11 @@ export function calcularMadurezDatosNegocio(
       peso: 0.25,
       resumenEstado:
         productosActivos.length === 0
-          ? 'Sin insumos activos en el catálogo del estudio'
+          ? esModoQuimicoSinBascula
+            ? 'Sin insumos activos en el catálogo del estudio'
+            : 'Operando con costos fijos por servicio (puedes sumar envases cuando quieras)'
           : `${productosActivos.filter((p) => !p.esSemillaSinRevisar && esFechaReciente(p.precioActualizadoAt, ahora)).length}/${productosActivos.length} insumos verificados (≤45 días)`,
-      accionSugerida: {
-        titulo: 'Actualiza el costo real de tus envases principales',
-        descripcion:
-          'Confirma cuánto pagas hoy por tu decolorante, tinte, peróxido o geles en tu factura de distribuidor para que el cálculo $/g y $/ml sea exacto.',
-        accionHref: '/configuracion/precios',
-        accionLabel: 'Revisar insumos ($/g y $/ml)',
-      },
+      accionSugerida: accionCostos,
     },
     {
       clave: 'rentabilidad_servicio',
@@ -225,20 +269,16 @@ export function calcularMadurezDatosNegocio(
     },
     {
       clave: 'consumo_real',
-      etiqueta: 'Consumo medido en silla',
+      etiqueta: esModoQuimicoSinBascula
+        ? 'Consumo medido en silla'
+        : 'Cierres e insumos por atención',
       puntaje: scoreConsumo,
       peso: 0.2,
       resumenEstado:
         cobradasRecientes.length === 0
           ? 'Pendiente de primeros cierres en los últimos 45 días'
-          : `${cobradasRecientes.length} cierre(s) recientes alimentando calibración`,
-      accionSugerida: {
-        titulo: 'Registra tus próximos servicios desde el Workspace Silla',
-        descripcion:
-          'Ajusta ±5 g en silla (o valida con una gramera sencilla opcional) antes de cerrar el cobro para detectar desvíos reales frente a la receta teórica.',
-        accionHref: '/',
-        accionLabel: 'Abrir Workspace Silla',
-      },
+          : `${cobradasRecientes.length} cierre(s) recientes registrados`,
+      accionSugerida: accionConsumo,
     },
     {
       clave: 'tiempos_ejecucion',
@@ -256,17 +296,17 @@ export function calcularMadurezDatosNegocio(
     },
     {
       clave: 'historial_clientes',
-      etiqueta: 'Fichas técnicas y retorno de clientes',
+      etiqueta: 'Fichas y retorno de clientes',
       puntaje: scoreClientes,
       peso: 0.15,
       resumenEstado:
         input.clientes.length === 0
           ? 'Aún sin fichas de clientes registradas'
-          : `${input.clientes.filter((c) => c.tieneFichaONotasTecnicas).length}/${input.clientes.length} clientes con diagnóstico/notas`,
+          : `${input.clientes.filter((c) => c.tieneFichaONotasTecnicas).length}/${input.clientes.length} clientes con notas o historial`,
       accionSugerida: {
-        titulo: 'Registra diagnóstico y WhatsApp de tus clientes frecuentes',
+        titulo: 'Registra notas de servicio y WhatsApp de tus clientes frecuentes',
         descripcion:
-          'Guardar historial técnico y teléfono permite anticipar fórmulas antes de sentarse en silla y reactivar visitas a los 30, 45 o 60 días.',
+          'Guardar preferencias, sensibilidades y teléfono permite personalizar cada visita y reactivar clientes a los 30, 45 o 60 días.',
         accionHref: '/clientas',
         accionLabel: 'Abrir directorio de Clientes',
       },
@@ -278,7 +318,6 @@ export function calcularMadurezDatosNegocio(
   );
   const { nivel, etiquetaNivel } = resolverNivel(puntajeGlobal);
 
-  // Elegir la única recomendación prioritaria por brecha ponderada `(100 - puntaje) * peso`
   const candidata = [...dimensiones].sort(
     (a, b) => (100 - b.puntaje) * b.peso - (100 - a.puntaje) * a.peso
   )[0];

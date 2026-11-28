@@ -1,6 +1,7 @@
 // ══════════════════════════════════════════════════════════════════════════
 // Página pública de cotización `/c/[token]` · Base Blanca Neutra Veli
 // Conectada dinámicamente a `brand_settings.primary_color` con fallback #111111.
+// Privacidad estricta: jamás expone variables capilares, fórmulas ni costos.
 // ══════════════════════════════════════════════════════════════════════════
 
 import { cache } from 'react';
@@ -14,7 +15,6 @@ import { normalizarHexVelvet } from '@/lib/organizations/brand';
 import { APP_HOST, APP_URL } from '@/lib/sitio';
 import ConfirmacionPublicaCotizacion from '@/components/cotizador/ConfirmacionPublicaCotizacion';
 import {
-  CATALOGO_VARIABLES,
   TEXTO_LEGAL_COTIZACION_PUBLICA,
   construirMetadataCotizacion,
   esUuidValido,
@@ -22,8 +22,8 @@ import {
   formatearFechaVigencia,
   formatearPrecioCop,
   obtenerCotizacionPublica,
+  obtenerPasosIncluidosPublicos,
   type CotizacionPublica,
-  type VariablesCotizacion,
 } from '@/lib/cotizador';
 
 export const dynamic = 'force-dynamic';
@@ -34,41 +34,10 @@ interface ResultadoCargaCotizacionPublica {
   cotizacion: CotizacionPublica | null;
   salonWhatsapp: string | null;
   estilistaNombre: string | null;
-  pildorasDiagnostico: string[];
   confirmado: boolean;
   esPlanProIA: boolean;
   brandPrimaryColor: string;
   brandLegalFooter: string | null;
-}
-
-function extraerPildorasDiagnosticoPublico(variables?: VariablesCotizacion | null): string[] {
-  if (!variables || typeof variables !== 'object') {
-    return ['Longitud: Evaluada en silla', 'Densidad: Calibrada', 'Fibra: Diagnóstico técnico'];
-  }
-  const vLargo =
-    typeof variables.largo === 'object'
-      ? variables.largo?.valor
-      : (variables.largo as string | undefined);
-  const vDensidad =
-    typeof variables.densidad === 'object'
-      ? variables.densidad?.valor
-      : (variables.densidad as string | undefined);
-  const vEstado =
-    typeof variables.estado === 'object'
-      ? variables.estado?.valor
-      : (variables.estado as string | undefined);
-
-  const etqLargo = CATALOGO_VARIABLES.largo.find((o) => o.valor === vLargo)?.etiqueta;
-  const etqDensidad = CATALOGO_VARIABLES.densidad.find((o) => o.valor === vDensidad)?.etiqueta;
-  const etqEstado = CATALOGO_VARIABLES.estado.find((o) => o.valor === vEstado)?.etiqueta;
-
-  const pildoras: string[] = [];
-  if (etqLargo) pildoras.push(`Longitud: ${etqLargo}`);
-  if (etqDensidad) pildoras.push(`Densidad: ${etqDensidad}`);
-  if (etqEstado) pildoras.push(`Fibra: ${etqEstado}`);
-  return pildoras.length > 0
-    ? pildoras
-    : ['Longitud: Evaluada en silla', 'Densidad: Calibrada', 'Fibra: Diagnóstico técnico'];
 }
 
 const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCotizacionPublica> => {
@@ -79,7 +48,6 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
     cotizacion: null,
     salonWhatsapp: null,
     estilistaNombre: null,
-    pildorasDiagnostico: [],
     confirmado: false,
     esPlanProIA: false,
     brandPrimaryColor: '#111111',
@@ -105,7 +73,6 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
 
     let salonWhatsapp: string | null = null;
     let estilistaNombre: string | null = null;
-    let pildorasDiagnostico = extraerPildorasDiagnosticoPublico(null);
     let confirmado = false;
     let esPlanProIA = !cotizacion.conMarcaVelli;
     let brandPrimaryColor = normalizarHexVelvet(cotizacion.colorSalon, '#111111');
@@ -115,7 +82,7 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
       const admin = createAdminClient();
       const { data: cotRow } = await admin
         .from('cotizaciones')
-        .select('user_id, organization_id, estilista_nombre, variables, perfil_extendido, estado')
+        .select('user_id, organization_id, estilista_nombre, perfil_extendido, estado')
         .eq('token_publico', token.trim())
         .maybeSingle();
 
@@ -123,14 +90,12 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
         user_id?: string;
         organization_id?: string | null;
         estilista_nombre?: string | null;
-        variables?: VariablesCotizacion | null;
         perfil_extendido?: Record<string, unknown> | null;
         estado?: string | null;
       } | null;
 
       if (fila) {
         estilistaNombre = (fila.estilista_nombre ?? '').trim() || null;
-        pildorasDiagnostico = extraerPildorasDiagnosticoPublico(fila.variables);
         confirmado =
           fila.perfil_extendido?.['consentimientoAceptado'] === true ||
           fila.estado === 'cobrada';
@@ -191,7 +156,6 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
       cotizacion,
       salonWhatsapp,
       estilistaNombre,
-      pildorasDiagnostico,
       confirmado,
       esPlanProIA,
       brandPrimaryColor,
@@ -213,46 +177,6 @@ export async function generateMetadata({
   return construirMetadataCotizacion(cotizacion);
 }
 
-function obtenerPasosIncluidos(servicioNombre: string): string[] {
-  const s = servicioNombre.toLowerCase();
-  if (
-    s.includes('balayage') ||
-    s.includes('babylight') ||
-    s.includes('decolor') ||
-    s.includes('mecha') ||
-    s.includes('correcci')
-  ) {
-    return [
-      'Evaluación presencial de longitud, densidad y resistencia de la fibra',
-      'Fórmula de aclaración y matiz calibrada a medida',
-      'Protección y sellado técnico post-coloración en lavacabezas',
-      'Finalización profesional y guía de mantenimiento en casa',
-    ];
-  }
-  if (s.includes('color') || s.includes('tinte') || s.includes('cubrimiento') || s.includes('retoque')) {
-    return [
-      'Diagnóstico de tono base, porosidad y porcentaje de saturación',
-      'Aplicación de fórmula de color calibrada según masa capilar',
-      'Lavado técnico con sellante de cutícula y balance de pH',
-      'Secado y verificación final de reflejo en luz natural',
-    ];
-  }
-  if (s.includes('alisado') || s.includes('keratina') || s.includes('amino')) {
-    return [
-      'Diagnóstico previo de elasticidad e historial de la fibra',
-      'Preparación profunda y aplicación uniforme por secciones',
-      'Sellado térmico controlado según grosor de la hebra',
-      'Protocolo de cierre y recomendaciones de cuidado',
-    ];
-  }
-  return [
-    'Valoración personalizada en silla antes de iniciar',
-    'Insumos profesionales dosificados según diagnóstico',
-    'Ejecución técnica por tu especialista del estudio',
-    'Acabado profesional y recomendaciones de mantenimiento',
-  ];
-}
-
 export default async function CotizacionPublicaPage({
   params,
 }: {
@@ -264,7 +188,6 @@ export default async function CotizacionPublicaPage({
     cotizacion,
     salonWhatsapp,
     estilistaNombre,
-    pildorasDiagnostico,
     confirmado,
     esPlanProIA,
     brandPrimaryColor,
@@ -303,7 +226,7 @@ export default async function CotizacionPublicaPage({
 
   const precioFormateado = formatearPrecioCop(cotizacion.precio);
   const fechaFormateada = formatearFechaVigencia(cotizacion.vigenciaHasta);
-  const pasosIncluidos = obtenerPasosIncluidos(cotizacion.servicio);
+  const pasosIncluidos = obtenerPasosIncluidosPublicos(cotizacion.servicio);
   const codigoReferencia = token.trim().slice(0, 8).toUpperCase();
   const mostrarMarcaVeli = cotizacion.conMarcaVelli && !esPlanProIA;
   const inicialesEstudio = cotizacion.salon
@@ -398,19 +321,8 @@ export default async function CotizacionPublicaPage({
                 {cotizacion.servicio}
               </h2>
 
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {pildorasDiagnostico.map((pildora) => (
-                  <span
-                    key={pildora}
-                    className="px-2.5 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#52525B]"
-                  >
-                    {pildora}
-                  </span>
-                ))}
-              </div>
-
               <p className="font-sans text-xs sm:text-sm text-[#52525B] leading-relaxed">
-                Valor calculado de forma transparente según el diagnóstico presencial evaluado en silla.
+                Valor calculado de forma transparente según la valoración personalizada en el estudio.
               </p>
             </div>
 

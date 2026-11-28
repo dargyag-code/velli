@@ -2,14 +2,17 @@ import { headers } from 'next/headers';
 import { checkRateLimit, cotizacionPublicaLimiter } from '@/lib/api/rateLimit';
 import { CONSENTIMIENTO_VERSIONES } from '@/lib/legal';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { esUuidValido, extraerIpDesdeHeaders } from '@/lib/cotizador';
+import {
+  esUuidValido,
+  extraerIpDesdeHeaders,
+  requiereConsentimientoQuimicoCotizacion,
+} from '@/lib/cotizador';
 
 // ── POST /api/cotizaciones/[token]/aceptar ─────────────────────────────────
 // Registra la aceptación digital de condiciones desde `/c/[token]` dentro de
 // `cotizaciones.perfil_extendido` (ignorando cualquier payload del cliente) y,
-// si la cotización está vinculada a una clienta (`clienta_id`), sincroniza el
-// consentimiento químico vigente en `public.consentimientos_clienta` para que
-// `SeguridadLegal.tsx` en `/clientas/[id]` lo refleje automáticamente.
+// únicamente cuando el servicio cotizado requiere química capilar real,
+// sincroniza `consentimiento_quimico` en `public.consentimientos_clienta`.
 
 function fechaBogotaIso(): string {
   try {
@@ -45,11 +48,12 @@ export async function POST(
   }
 
   try {
-    // Se ignora deliberadamente cualquier body enviado por el cliente.
     const admin = createAdminClient();
     const { data: fila, error: selectErr } = await admin
       .from('cotizaciones')
-      .select('id, user_id, organization_id, clienta_id, estado, vigencia_hasta, perfil_extendido')
+      .select(
+        'id, user_id, organization_id, clienta_id, servicio_id, servicio_nombre, formula, estado, vigencia_hasta, perfil_extendido'
+      )
       .eq('token_publico', token.trim())
       .maybeSingle();
 
@@ -62,6 +66,9 @@ export async function POST(
       user_id: string;
       organization_id?: string | null;
       clienta_id: string | null;
+      servicio_id?: string | null;
+      servicio_nombre?: string | null;
+      formula?: Record<string, unknown> | null;
       estado: string;
       vigencia_hasta: string;
       perfil_extendido: Record<string, unknown> | null;
@@ -104,56 +111,100 @@ export async function POST(
       return Response.json({ error: 'No se pudo registrar la aceptación' }, { status: 500 });
     }
 
-    // Sincronizar con `consentimientos_clienta` si la cotización tiene `clienta_id`
+    // Sincronizar `consentimiento_quimico` SOLO si la cotización corresponde a un servicio químico real
     if (row.clienta_id) {
       try {
         const orgIdEfectivo = row.organization_id || row.user_id;
-        const versionQuimico = CONSENTIMIENTO_VERSIONES.consentimiento_quimico;
-        const { data: existente } = await admin
-          .from('consentimientos_clienta')
-          .select('id')
-          .eq('clienta_id', row.clienta_id)
-          .eq('tipo', 'consentimiento_quimico')
-          .eq('version_aceptada', versionQuimico)
-          .eq('aceptado', true)
-          .limit(1)
-          .maybeSingle();
 
-        if (!existente) {
-          const { data: clientaRow } = await admin
-            .from('clientas')
-            .select('nombre, user_id, organization_id')
-            .eq('id', row.clienta_id)
-            .or(`organization_id.eq.${orgIdEfectivo},user_id.eq.${orgIdEfectivo}`)
+        const [{ data: srvRow }, { data: orgRow }] = await Promise.all([
+          row.servicio_id
+            ? admin
+                .from('servicios_salon')
+                .select('categoria, usa_formula_color, perfil_extendido')
+                .eq('id', row.servicio_id)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+          orgIdEfectivo
+            ? admin
+                .from('organizations')
+                .select('vertical')
+                .eq('id', orgIdEfectivo)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+        ]);
+
+        const srvTyped = srvRow as {
+          categoria?: string | null;
+          usa_formula_color?: boolean | null;
+          perfil_extendido?: Record<string, unknown> | null;
+        } | null;
+        const orgTyped = orgRow as { vertical?: string | null } | null;
+
+        const gramosFormula =
+          typeof row.formula?.['gramosTinte'] === 'number'
+            ? (row.formula['gramosTinte'] as number)
+            : null;
+        const costTrackingMode =
+          typeof srvTyped?.perfil_extendido?.['costTrackingMode'] === 'string'
+            ? (srvTyped.perfil_extendido['costTrackingMode'] as string)
+            : null;
+
+        const aplicaConsentimientoQuimico = requiereConsentimientoQuimicoCotizacion({
+          servicioNombre: row.servicio_nombre,
+          servicioCategoria: srvTyped?.categoria ?? null,
+          usaFormulaColor: srvTyped?.usa_formula_color ?? null,
+          costTrackingMode,
+          gramosFormula,
+          verticalOrganizacion: orgTyped?.vertical ?? null,
+        });
+
+        if (aplicaConsentimientoQuimico) {
+          const versionQuimico = CONSENTIMIENTO_VERSIONES.consentimiento_quimico;
+          const { data: existente } = await admin
+            .from('consentimientos_clienta')
+            .select('id')
+            .eq('clienta_id', row.clienta_id)
+            .eq('tipo', 'consentimiento_quimico')
+            .eq('version_aceptada', versionQuimico)
+            .eq('aceptado', true)
+            .limit(1)
             .maybeSingle();
 
-          const clientaTyped = clientaRow as {
-            nombre?: string | null;
-            user_id?: string;
-            organization_id?: string | null;
-          } | null;
+          if (!existente) {
+            const { data: clientaRow } = await admin
+              .from('clientas')
+              .select('nombre, user_id, organization_id')
+              .eq('id', row.clienta_id)
+              .or(`organization_id.eq.${orgIdEfectivo},user_id.eq.${orgIdEfectivo}`)
+              .maybeSingle();
 
-          if (clientaTyped) {
-            const nombreBase = (clientaTyped.nombre ?? '').trim();
-            // Cumple el CHECK `char_length(btrim(nombre_firmante)) >= 5`
-            const nombreFirmante =
-              nombreBase.length >= 5
-                ? `${nombreBase} (Aceptación digital)`
-                : `${nombreBase || 'Clienta'} · Aceptación digital`;
+            const clientaTyped = clientaRow as {
+              nombre?: string | null;
+              user_id?: string;
+              organization_id?: string | null;
+            } | null;
 
-            const { error: consErr } = await admin.from('consentimientos_clienta').insert({
-              user_id: clientaTyped.user_id || row.user_id,
-              organization_id: clientaTyped.organization_id || orgIdEfectivo,
-              clienta_id: row.clienta_id,
-              tipo: 'consentimiento_quimico',
-              version_aceptada: versionQuimico,
-              nombre_firmante: nombreFirmante,
-              aceptado: true,
-              firmado_at: aceptadoAt,
-            });
+            if (clientaTyped) {
+              const nombreBase = (clientaTyped.nombre ?? '').trim();
+              const nombreFirmante =
+                nombreBase.length >= 5
+                  ? `${nombreBase} (Aceptación digital)`
+                  : `${nombreBase || 'Cliente'} · Aceptación digital`;
 
-            if (consErr && consErr.code !== '42P01') {
-              console.warn('[cotizacion.aceptar.consentimiento_clienta]', consErr);
+              const { error: consErr } = await admin.from('consentimientos_clienta').insert({
+                user_id: clientaTyped.user_id || row.user_id,
+                organization_id: clientaTyped.organization_id || orgIdEfectivo,
+                clienta_id: row.clienta_id,
+                tipo: 'consentimiento_quimico',
+                version_aceptada: versionQuimico,
+                nombre_firmante: nombreFirmante,
+                aceptado: true,
+                firmado_at: aceptadoAt,
+              });
+
+              if (consErr && consErr.code !== '42P01') {
+                console.warn('[cotizacion.aceptar.consentimiento_clienta]', consErr);
+              }
             }
           }
         }
