@@ -8,6 +8,7 @@ import {
   armarMensajeWhatsAppCita,
   bogotaLocalToUtcDate,
   calcularSlotsDisponiblesBogota,
+  construirPatronTelefonoSql,
   diaSemanaBogota,
   esFechaYmdValida,
   haySolapamientoCitas,
@@ -321,21 +322,25 @@ export async function POST(req: Request) {
 
     const admin = createAdminClient();
 
-    // Vincula automáticamente `clienta_id` si el teléfono ya pertenece a una clienta del salón
+    // Vincula automáticamente `clienta_id` filtrando por teléfono en SQL sin tope de 200 filas (M11)
     let clientaIdMatch: string | null = null;
     const telNormalizado = numeroWhatsApp(customerPhone);
-    const { data: candidatas } = await admin
-      .from('clientas')
-      .select('id, telefono')
-      .or(`organization_id.eq.${ctx.orgId},user_id.eq.${ctx.orgId}`)
-      .limit(200);
+    const patronTelefonoSql = construirPatronTelefonoSql(customerPhone);
 
-    if (telNormalizado && Array.isArray(candidatas)) {
-      const encontrada = candidatas.find((c) => {
-        const t = (c as { telefono?: string | null }).telefono;
-        return t ? numeroWhatsApp(t) === telNormalizado : false;
-      }) as { id: string } | undefined;
-      if (encontrada) clientaIdMatch = encontrada.id;
+    if (telNormalizado && patronTelefonoSql) {
+      const { data: candidatas } = await admin
+        .from('clientas')
+        .select('id, telefono')
+        .or(`organization_id.eq.${ctx.orgId},user_id.eq.${ctx.orgId}`)
+        .ilike('telefono', patronTelefonoSql);
+
+      if (Array.isArray(candidatas)) {
+        const encontrada = candidatas.find((c) => {
+          const t = (c as { telefono?: string | null }).telefono;
+          return t ? numeroWhatsApp(t) === telNormalizado : false;
+        }) as { id: string } | undefined;
+        if (encontrada) clientaIdMatch = encontrada.id;
+      }
     }
 
     const { data: insertada, error: insertErr } = await admin

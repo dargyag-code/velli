@@ -24,6 +24,7 @@ export interface ItemCatalogoSeleccionado {
   id: string;
   nombre: string;
   categoriaDb: CategoriaServicioDB;
+  categoriaVitrina?: string;
   precioBaseCop: number;
   duracionMin: number;
   usaSinBascula: boolean;
@@ -48,6 +49,44 @@ export function mapearCategoriaCatalogoADb(
 ): CategoriaServicioDB {
   const cat = normalizarTextoBusqueda(proc.categoria);
   const id = proc.id;
+
+  if (proc.vertical === 'barber_studio') {
+    if (cat.includes('color') || cat.includes('camuflaje') || id.includes('platinado')) {
+      return 'color';
+    }
+    if (cat.includes('corte') || cat.includes('fade')) return 'corte';
+    if (cat.includes('facial') || cat.includes('capilar') || cat.includes('ritual')) {
+      return 'tratamiento';
+    }
+    if (cat.includes('ceja')) return 'peinado';
+    return 'otro';
+  }
+
+  if (proc.vertical === 'nail_bar') {
+    if (cat.includes('sistema') || cat.includes('artificial') || cat.includes('pestana')) {
+      return 'tratamiento';
+    }
+    if (cat.includes('pedicura') || cat.includes('ceja')) return 'peinado';
+    if (id.includes('retiro') || id.includes('mantenimiento')) return 'corte';
+    return 'otro';
+  }
+
+  if (proc.vertical === 'spa_estetica') {
+    if (cat.includes('facial')) return 'tratamiento';
+    if (cat.includes('depilacion')) return 'peinado';
+    if (cat.includes('corporal')) return 'corte';
+    return 'otro';
+  }
+
+  if (proc.vertical === 'beauty_lounge') {
+    if (cat.includes('pestana')) return 'tratamiento';
+    if (cat.includes('peinado') || cat.includes('styling') || cat.includes('ceja')) {
+      return 'peinado';
+    }
+    if (cat.includes('paquete') || cat.includes('novia')) return 'corte';
+    return 'otro';
+  }
+
   if (cat.includes('decoloracion') || id.includes('balayage') || id.includes('platinado')) {
     return 'decoloracion';
   }
@@ -177,6 +216,7 @@ export default function SelectorCatalogoColombia({
         id: proc.id,
         nombre: proc.nombre,
         categoriaDb: mapearCategoriaCatalogoADb(proc),
+        categoriaVitrina: proc.categoria,
         precioBaseCop: precioEfectivo,
         duracionMin: proc.duracion_min,
         usaSinBascula: proc.usa_sin_bascula,

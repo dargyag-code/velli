@@ -1,21 +1,62 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { obtenerSemillaServicio } from '@/lib/semilla-financiera';
+import {
+  CATALOGO_MAESTRO_COLOMBIA,
+  normalizarTextoBusqueda,
+} from '@/lib/catalogos/catalogoMaestroColombia';
+import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import { tieneMarcaBlancaPlan } from '@/lib/subscription/plans';
 import {
   esSlugVitrinaValido,
   sanitizarPayloadVitrinaPublica,
   sanitizarVariantesProducto,
 } from './motor';
-import type { PublicStorefrontData } from './tipos';
+import type { PublicServiceItem, PublicStorefrontData } from './tipos';
 
 export interface VitrinaConContactoServidor {
   storefront: PublicStorefrontData;
   whatsappPhone: string | null;
 }
 
+function enriquecerServicioPublico(
+  srv: PublicServiceItem,
+  vertical: VerticalSalon,
+  perfilExtendido?: Record<string, unknown> | null
+): PublicServiceItem {
+  const procId =
+    typeof perfilExtendido?.['marketProcedureId'] === 'string'
+      ? perfilExtendido['marketProcedureId']
+      : null;
+  const matchCatalogo = procId
+    ? CATALOGO_MAESTRO_COLOMBIA.find((p) => p.id === procId)
+    : CATALOGO_MAESTRO_COLOMBIA.find(
+        (p) =>
+          p.vertical === vertical &&
+          normalizarTextoBusqueda(p.nombre) === normalizarTextoBusqueda(srv.name)
+      );
+
+  const esPrecioDesde =
+    typeof perfilExtendido?.['esPrecioDesde'] === 'boolean'
+      ? Boolean(perfilExtendido['esPrecioDesde'])
+      : Boolean(matchCatalogo?.es_precio_desde ?? false);
+
+  const categoriaVitrina =
+    typeof perfilExtendido?.['categoriaVitrina'] === 'string' &&
+    perfilExtendido['categoriaVitrina'].trim()
+      ? perfilExtendido['categoriaVitrina'].trim()
+      : matchCatalogo?.categoria ?? srv.category;
+
+  return {
+    ...srv,
+    category: categoriaVitrina,
+    priceCop: srv.priceCop > 0 ? Math.round(srv.priceCop) : 0,
+    esPrecioDesde,
+  };
+}
+
 /**
  * Carga la vitrina pública de una organización exclusivamente en el servidor.
  * Selecciona únicamente columnas públicas permitidas (nunca `productos_salon`,
- * ni costos químicos, ni fórmulas, ni comisiones).
+ * ni costos químicos, ni fórmulas, ni comisiones) y jamás inventa precios de respaldo ($120.000).
  */
 export async function cargarVitrinaServidorPorSlug(
   slug: string
@@ -42,6 +83,7 @@ export async function cargarVitrinaServidorPorSlug(
     plan: string | null;
     whatsapp_phone: string | null;
   };
+  const verticalEfectiva = normalizarVerticalSalon(org.vertical ?? undefined);
 
   // Intenta primero la RPC dedicada `vitrina_publica_por_slug`
   const { data: rpcData, error: rpcErr } = await admin.rpc('vitrina_publica_por_slug', {
@@ -51,20 +93,33 @@ export async function cargarVitrinaServidorPorSlug(
   if (!rpcErr && rpcData) {
     const sanitizado = sanitizarPayloadVitrinaPublica(rpcData);
     if (sanitizado) {
-      // Si algún servicio activo aún no tenía plantilla publicada (precioCop === 0),
-      // aplica la tarifa pública sugerida por categoría sin tocar costos internos.
-      const serviciosConTarifa = sanitizado.services.map((s) => ({
-        ...s,
-        priceCop:
-          s.priceCop > 0
-            ? s.priceCop
-            : obtenerSemillaServicio({ nombre: s.name, categoria: s.category }).tarifaBaseCop,
-      }));
+      const perfilesMap = new Map<string, Record<string, unknown>>();
+      if (sanitizado.services.length > 0) {
+        const ids = sanitizado.services.map((s) => s.id);
+        const { data: metaRows } = await admin
+          .from('servicios_salon')
+          .select('id, perfil_extendido')
+          .in('id', ids);
+        for (const r of metaRows ?? []) {
+          const row = r as { id?: string; perfil_extendido?: Record<string, unknown> | null };
+          if (row.id && row.perfil_extendido && typeof row.perfil_extendido === 'object') {
+            perfilesMap.set(row.id, row.perfil_extendido);
+          }
+        }
+      }
+
+      const serviciosReales = sanitizado.services.map((s) =>
+        enriquecerServicioPublico(s, verticalEfectiva, perfilesMap.get(s.id) ?? null)
+      );
 
       return {
         storefront: {
           ...sanitizado,
-          services: serviciosConTarifa,
+          organization: {
+            ...sanitizado.organization,
+            conMarcaVelli: !tieneMarcaBlancaPlan(org.plan),
+          },
+          services: serviciosReales,
         },
         whatsappPhone: org.whatsapp_phone?.trim() || null,
       };
@@ -82,7 +137,7 @@ export async function cargarVitrinaServidorPorSlug(
       .maybeSingle(),
     admin
       .from('servicios_salon')
-      .select('id, nombre, categoria, duracion_minutos, orden')
+      .select('id, nombre, categoria, duracion_minutos, orden, perfil_extendido')
       .or(`organization_id.eq.${org.id},user_id.eq.${org.id}`)
       .eq('activo', true)
       .order('orden', { ascending: true }),
@@ -126,7 +181,7 @@ export async function cargarVitrinaServidorPorSlug(
       name: org.name,
       city: org.city,
       vertical: org.vertical,
-      conMarcaVelli: org.plan !== 'pro_ia',
+      conMarcaVelli: !tieneMarcaBlancaPlan(org.plan),
     },
     brand: {
       displayName: brand.display_name ?? org.name,
@@ -142,16 +197,22 @@ export async function cargarVitrinaServidorPorSlug(
       const name = String(sr.nombre ?? '');
       const category = String(sr.categoria ?? 'otro');
       const plantPrecio = preciosMap.get(id);
-      const fallbackPrecio = obtenerSemillaServicio({ nombre: name, categoria: category })
-        .tarifaBaseCop;
-      return {
-        id,
-        name,
-        category,
-        durationMinutes: sr.duracion_minutos,
-        priceCop: plantPrecio && plantPrecio > 0 ? plantPrecio : fallbackPrecio,
-        sortOrder: sr.orden ?? 0,
-      };
+      const perfilExt =
+        sr.perfil_extendido && typeof sr.perfil_extendido === 'object'
+          ? (sr.perfil_extendido as Record<string, unknown>)
+          : null;
+      return enriquecerServicioPublico(
+        {
+          id,
+          name,
+          category,
+          durationMinutes: typeof sr.duracion_minutos === 'number' ? sr.duracion_minutos : null,
+          priceCop: plantPrecio && plantPrecio > 0 ? plantPrecio : 0,
+          sortOrder: typeof sr.orden === 'number' ? sr.orden : 0,
+        },
+        verticalEfectiva,
+        perfilExt
+      );
     }),
     products: (prodRows ?? []).map((p) => {
       const pr = p as Record<string, unknown>;
