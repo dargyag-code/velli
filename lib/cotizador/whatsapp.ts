@@ -14,7 +14,7 @@ import { enlaceWhatsApp } from '@/lib/whatsapp';
 import type { CotizacionPublica } from './db';
 
 export const TEXTO_LEGAL_COTIZACION_PUBLICA =
-  'Precio para el servicio descrito, válido hasta la fecha indicada. Puede cambiar si al momento del servicio el cabello requiere un trabajo distinto.';
+  'Precio para el servicio descrito, válido hasta la fecha indicada. Puede variar si al momento de la atención el procedimiento requiere alcance o insumos adicionales.';
 
 const ROBOTS_NOINDEX: Metadata['robots'] = {
   index: false,
@@ -88,9 +88,9 @@ export function urlPublicaCotizacion(tokenPublico: string, appUrl: string = APP_
  * `Hola {nombre}, te comparto la cotización de *{servicio}* en {salón}: *{precio}*. Válida hasta el {fecha}. {link}`
  */
 export function armarMensajeWhatsAppCotizacion(datos: DatosMensajeCotizacion): string {
-  const nombre = datos.nombreClienta?.trim() || 'clienta';
+  const nombre = datos.nombreClienta?.trim() || 'cliente';
   const servicio = datos.servicioNombre.trim();
-  const salon = datos.salonNombre?.trim() || 'Tu salón';
+  const salon = datos.salonNombre?.trim() || 'Tu estudio';
   const precioTexto =
     typeof datos.precio === 'number' ? formatearPrecioCop(datos.precio) : datos.precio.trim();
   const fechaTexto = formatearFechaVigencia(datos.vigenciaHasta);
@@ -175,4 +175,127 @@ export function construirMetadataCotizacion(cotizacion: CotizacionPublica | null
       description: descripcion,
     },
   };
+}
+
+export function obtenerPasosIncluidosPublicos(servicioNombre: string): string[] {
+  const s = servicioNombre
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const esNoCapilar =
+    s.includes('manicura') ||
+    s.includes('pedicura') ||
+    s.includes('una') ||
+    s.includes('acrilic') ||
+    s.includes('esmalte') ||
+    s.includes('barba') ||
+    s.includes('fade') ||
+    s.includes('facial') ||
+    s.includes('corporal') ||
+    s.includes('masaje') ||
+    s.includes('ceja') ||
+    s.includes('pestana') ||
+    s.includes('maquillaje');
+
+  if (!esNoCapilar) {
+    if (
+      s.includes('balayage') ||
+      s.includes('babylight') ||
+      s.includes('decolor') ||
+      s.includes('mecha')
+    ) {
+      return [
+        'Valoración presencial personalizada antes de iniciar',
+        'Preparación técnica y aplicación a medida',
+        'Sellado y cuidado post-procedimiento',
+        'Finalización profesional y guía de mantenimiento',
+      ];
+    }
+  }
+
+  return [
+    'Valoración personalizada en el estudio antes de iniciar',
+    'Insumos profesionales seleccionados para tu servicio',
+    'Ejecución técnica por especialista del estudio',
+    'Acabado profesional y recomendaciones de cuidado posterior',
+  ];
+}
+
+export interface CriterioConsentimientoQuimicoInput {
+  servicioNombre?: string | null;
+  servicioCategoria?: string | null;
+  usaFormulaColor?: boolean | null;
+  costTrackingMode?: string | null;
+  gramosFormula?: number | null;
+  verticalOrganizacion?: string | null;
+}
+
+export function requiereConsentimientoQuimicoCotizacion(
+  input: CriterioConsentimientoQuimicoInput
+): boolean {
+  if (
+    input.verticalOrganizacion &&
+    input.verticalOrganizacion !== 'hair_studio' &&
+    input.costTrackingMode !== 'sin_bascula_mezcla'
+  ) {
+    return false;
+  }
+
+  if (input.costTrackingMode && input.costTrackingMode !== 'sin_bascula_mezcla') {
+    return false;
+  }
+
+  const nombreNorm = (input.servicioNombre ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const esProcedimientoNoCapilar =
+    nombreNorm.includes('manicura') ||
+    nombreNorm.includes('pedicura') ||
+    nombreNorm.includes('una') ||
+    nombreNorm.includes('acrilic') ||
+    nombreNorm.includes('polygel') ||
+    nombreNorm.includes('esmalte') ||
+    nombreNorm.includes('semipermanente') ||
+    nombreNorm.includes('barba') ||
+    nombreNorm.includes('fade') ||
+    nombreNorm.includes('afeitado') ||
+    nombreNorm.includes('facial') ||
+    nombreNorm.includes('corporal') ||
+    nombreNorm.includes('masaje') ||
+    nombreNorm.includes('ceja') ||
+    nombreNorm.includes('pestana') ||
+    nombreNorm.includes('lifting') ||
+    nombreNorm.includes('maquillaje');
+
+  if (esProcedimientoNoCapilar) {
+    return false;
+  }
+
+  if (input.usaFormulaColor === true || input.costTrackingMode === 'sin_bascula_mezcla') {
+    return true;
+  }
+
+  const cat = (input.servicioCategoria ?? '').toLowerCase();
+  if (cat === 'color' || cat === 'decoloracion' || cat === 'alisado') {
+    return true;
+  }
+
+  if (typeof input.gramosFormula === 'number' && input.gramosFormula > 0) {
+    return true;
+  }
+
+  return (
+    nombreNorm.includes('balayage') ||
+    nombreNorm.includes('babylight') ||
+    nombreNorm.includes('decolor') ||
+    nombreNorm.includes('mecha') ||
+    nombreNorm.includes('tinte') ||
+    nombreNorm.includes('color global') ||
+    nombreNorm.includes('cubrimiento') ||
+    nombreNorm.includes('alisado') ||
+    nombreNorm.includes('keratina')
+  );
 }

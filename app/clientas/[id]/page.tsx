@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   UserCheck,
   Clock,
+  FileText,
 } from 'lucide-react';
 import { Btn, Chip, VelvetTopHeader } from '@/components/v2';
 import Modal from '@/components/ui/Modal';
@@ -26,6 +27,7 @@ import HistorialTimeline from '@/components/clienta/HistorialTimeline';
 import SeguridadLegal from '@/components/clienta/SeguridadLegal';
 import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
 import { getClientaById, getConsultasByClienta, deleteClienta, updateClienta } from '@/lib/db';
+import { useVerticalPacks } from '@/lib/flags';
 import {
   CATALOGO_VARIABLES,
   formatearPrecioCop,
@@ -37,6 +39,7 @@ import { Clienta, Consulta } from '@/lib/types';
 import { formatDate, getRizoLabel } from '@/lib/utils';
 import { showToast } from '@/lib/toast';
 import { resolveFotoUrl, resolveFotoUrls } from '@/lib/storage';
+import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
 import { enlaceWhatsApp } from '@/lib/whatsapp';
 
 type Tab = 'info' | 'historial' | 'galeria';
@@ -64,15 +67,18 @@ function chipsVariablesCapilares(variables?: VariablesCotizacion): string[] {
   return res;
 }
 
-// ── Sección de Cotizaciones y Cierres de la Clienta ───────────────────────
 function SeccionCotizacionesClienta({
   cotizaciones,
   clientaId,
+  mostrarChipsCapilares,
+  etiquetaShortWorkspace,
   limite,
   onVerTodas,
 }: {
   cotizaciones: Cotizacion[];
   clientaId: string;
+  mostrarChipsCapilares: boolean;
+  etiquetaShortWorkspace: string;
   limite?: number;
   onVerTodas?: () => void;
 }) {
@@ -80,7 +86,7 @@ function SeccionCotizacionesClienta({
 
   if (cotizaciones.length === 0) {
     return (
-      <article className="bg-white rounded-xl border border-[#E4E4E7] p-6 text-center ">
+      <article className="bg-white rounded-xl border border-[#E4E4E7] p-6 text-center">
         <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] mx-auto mb-3 flex items-center justify-center">
           <Sparkles size={20} />
         </div>
@@ -88,24 +94,24 @@ function SeccionCotizacionesClienta({
           Sin cotizaciones ni cierres aún
         </h3>
         <p className="text-xs text-[#52525B] mt-1 mb-4 max-w-xs mx-auto leading-relaxed">
-          Cotiza en silla para registrar el diagnóstico capilar, consumo químico sin báscula y cierre financiero de esta clienta.
+          Genera una cotización para registrar tarifas, insumos y cierres financieros de este cliente.
         </p>
         <Link
           href={`/?clientaId=${clientaId}`}
           className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold no-underline transition-colors"
         >
-          <Sparkles size={14} /> Cotizar en silla
+          <Sparkles size={14} /> Cotizar en {etiquetaShortWorkspace}
         </Link>
       </article>
     );
   }
 
   return (
-    <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-3.5">
+    <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div>
           <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-            Trazabilidad Financiera & Capilar
+            Trazabilidad Financiera & Servicios
           </span>
           <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
             Cotizaciones y Cierres ({cotizaciones.length})
@@ -131,8 +137,10 @@ function SeccionCotizacionesClienta({
               ? (cot.precioCobrado ?? cot.precioCotizado)
               : cot.precioCotizado;
           const consentimientoDigital = cot.perfilExtendido?.['consentimientoAceptado'] === true;
-          const etiquetasVars = chipsVariablesCapilares(cot.variables);
-          const especialista = cot.estilistaNombre?.trim() || 'Especialista del salón';
+          const etiquetasVars = mostrarChipsCapilares
+            ? chipsVariablesCapilares(cot.variables)
+            : [];
+          const especialista = cot.estilistaNombre?.trim() || 'Especialista del estudio';
 
           return (
             <div
@@ -201,7 +209,7 @@ function SeccionCotizacionesClienta({
               {consentimientoDigital && (
                 <div className="pt-1">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F0FDF4] border border-[#15803D]/25 text-[11px] font-bold text-[#15803D]">
-                    <ShieldCheck size={12} /> Consentimiento digital aceptado
+                    <ShieldCheck size={12} /> Confirmación digital registrada
                   </span>
                 </div>
               )}
@@ -213,7 +221,6 @@ function SeccionCotizacionesClienta({
   );
 }
 
-// ── Galería de fotos por visita ────────────────────────────────────────────
 function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
   const [lightbox, setLightbox] = useState<string | null>(null);
 
@@ -231,7 +238,7 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
 
   if (visitasConFotos.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-[#E4E4E7] text-center py-12 px-5 ">
+      <div className="bg-white rounded-xl border border-[#E4E4E7] text-center py-12 px-5">
         <div className="w-14 h-14 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto mb-3.5 flex items-center justify-center">
           <ImageIcon size={24} className="text-[#111111]" />
         </div>
@@ -239,7 +246,7 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
           Aún no hay fotografías
         </h3>
         <p className="text-xs text-[#52525B] mt-1 mb-0">
-          Las fotos del diagnóstico IA y registros antes/después aparecerán aquí.
+          Los registros visuales de antes y después por visita aparecerán aquí.
         </p>
       </div>
     );
@@ -269,7 +276,7 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
                   alt={label}
                   className="w-full aspect-square object-cover rounded-xl border border-[#E4E4E7]/35"
                 />
-                <div className="absolute bottom-0 left-0 right-0 bg-[#111111]/75 backdrop-blur-sm rounded-b-2xl px-3 py-2 text-left">
+                <div className="absolute bottom-0 left-0 right-0 bg-[#111111]/75 backdrop-blur-sm rounded-b-xl px-3 py-2 text-left">
                   <p className="m-0 text-xs font-bold text-white">{label}</p>
                   <p className="m-0 font-mono text-[10px] text-[#E4E4E7] tabular-nums">
                     {sub}
@@ -292,7 +299,7 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
         return (
           <article
             key={c.id}
-            className="bg-white rounded-xl border border-[#E4E4E7] p-4 "
+            className="bg-white rounded-xl border border-[#E4E4E7] p-4"
           >
             <div className="flex items-center gap-2 mb-3">
               <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
@@ -350,11 +357,13 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
   );
 }
 
-// ═══ MAIN COMPONENT ═══════════════════════════════════════════════════════
 export default function ClientaPage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
+
+  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
+  const { hairClinical, etiquetaWorkspace } = useVerticalPacks(orgActiva);
 
   const [clienta, setClienta] = useState<Clienta | null>(null);
   const [consultas, setConsultas] = useState<Consulta[]>([]);
@@ -365,7 +374,6 @@ export default function ClientaPage() {
   const [deleting, setDeleting] = useState(false);
   const [cotizacionesRefresh, setCotizacionesRefresh] = useState(0);
 
-  // Edit mode
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState<Partial<Clienta>>({});
   const [saving, setSaving] = useState(false);
@@ -373,11 +381,13 @@ export default function ClientaPage() {
 
   const load = useCallback(async () => {
     try {
-      const [c, cs, cots] = await Promise.all([
+      const [c, cs, cots, org] = await Promise.all([
         getClientaById(id),
         getConsultasByClienta(id),
         listarCotizacionesPorClienta(id).catch(() => [] as Cotizacion[]),
+        obtenerOrganizacionActivaPanel().catch(() => null),
       ]);
+      if (org) setOrgActiva(org);
       const withSignedPhotos = await Promise.all(
         cs.map(async (consulta) => {
           const [fotoAntes, fotoDespues, fotoAnalisis] = await Promise.all([
@@ -405,7 +415,6 @@ export default function ClientaPage() {
     load();
   }, [load]);
 
-  // Refrescar cotizaciones de la clienta cuando se cobre o anule desde ListaPorCobrar
   useEffect(() => {
     if (cotizacionesRefresh === 0) return;
     listarCotizacionesPorClienta(id)
@@ -467,7 +476,7 @@ export default function ClientaPage() {
       await updateClienta(updated);
       setClienta(updated);
       setSaveOk(true);
-      showToast('Clienta actualizada', 'success');
+      showToast('Cliente actualizado', 'success');
       setTimeout(() => {
         setEditing(false);
         setSaveOk(false);
@@ -484,11 +493,11 @@ export default function ClientaPage() {
     setDeleting(true);
     try {
       await deleteClienta(id);
-      showToast(`${clienta?.nombre || 'Clienta'} eliminada`, 'success');
+      showToast(`${clienta?.nombre || 'Cliente'} eliminado`, 'success');
       router.push('/clientas');
     } catch (e) {
       console.error('[clientas.delete]', e);
-      showToast('No se pudo eliminar la clienta', 'error');
+      showToast('No se pudo eliminar el cliente', 'error');
       setDeleting(false);
     }
   };
@@ -503,7 +512,6 @@ export default function ClientaPage() {
     window.open(url, '_blank');
   };
 
-  // ═══ LOADING ════════════════════════════════════════════════════════════
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] font-sans">
@@ -521,7 +529,6 @@ export default function ClientaPage() {
     );
   }
 
-  // ═══ NOT FOUND ══════════════════════════════════════════════════════════
   if (!clienta) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] font-sans">
@@ -537,27 +544,31 @@ export default function ClientaPage() {
         </header>
         <main className="max-w-3xl mx-auto px-4 py-12 text-center">
           <h1 className="m-0 font-display text-2xl font-semibold text-[#111111]">
-            Clienta no encontrada
+            Cliente no encontrado
           </h1>
           <Link
             href="/clientas"
             className="inline-block mt-4 text-sm font-bold text-[#111111] underline"
           >
-            Volver a clientas
+            Volver a clientes
           </Link>
         </main>
       </div>
     );
   }
 
-  // ═══ MAIN RENDER ════════════════════════════════════════════════════════
   const ultimaConsulta = consultas.at(-1);
-  const totalEventosHistorial = cotizaciones.length + consultas.length;
+  const totalEventosHistorial = hairClinical.packActivo
+    ? cotizaciones.length + consultas.length
+    : cotizaciones.length;
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans relative pb-16">
-      <VelvetTopHeader />
-      {/* ── Cabecera Base Neutra Veli ────────────────────────────────────── */}
+      <VelvetTopHeader
+        rolOrganizacion={orgActiva?.role ?? null}
+        verticalOrganizacion={orgActiva?.vertical ?? null}
+      />
+
       <section className="bg-white border-b border-[#E4E4E7] relative pt-6 pb-6 px-4 sm:px-6 text-[#111111]">
         <div className="max-w-3xl mx-auto">
           <div className="flex items-center justify-between mb-4">
@@ -612,7 +623,7 @@ export default function ClientaPage() {
           </h1>
 
           <div className="flex flex-wrap gap-2">
-            {clienta.tipoRizoPrincipal && (
+            {hairClinical.packActivo && clienta.tipoRizoPrincipal && (
               <span className="px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold">
                 {getRizoLabel(clienta.tipoRizoPrincipal)}
               </span>
@@ -633,8 +644,7 @@ export default function ClientaPage() {
       </section>
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-5">
-        {/* ── KPIs de Retención y Ticket de la Clienta ─────────────────── */}
-        <div className="grid grid-cols-3 bg-white rounded-xl border border-[#E4E4E7]  overflow-hidden mb-5">
+        <div className="grid grid-cols-3 bg-white rounded-xl border border-[#E4E4E7] overflow-hidden mb-5">
           <div className="py-3.5 px-2.5 text-center border-r border-[#E4E4E7]">
             <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
               Cierres BI
@@ -654,7 +664,7 @@ export default function ClientaPage() {
             <div className="font-display text-base sm:text-xl font-bold text-[#15803D] tabular-nums mt-0.5 truncate">
               {formatearPrecioCop(resumenFinanciero.totalInvertido)}
             </div>
-            <div className="text-[11px] text-[#71717A]">en salón</div>
+            <div className="text-[11px] text-[#71717A]">en estudio</div>
           </div>
 
           <div className="py-3.5 px-2.5 text-center">
@@ -667,17 +677,19 @@ export default function ClientaPage() {
                 : '—'}
             </div>
             <div className="text-[11px] text-[#71717A] tabular-nums">
-              {consultas.length} {consultas.length === 1 ? 'consulta' : 'consultas'}
+              {clienta.totalVisitas || resumenFinanciero.cantidadCierres}{' '}
+              {(clienta.totalVisitas || resumenFinanciero.cantidadCierres) === 1
+                ? 'atención'
+                : 'atenciones'}
             </div>
           </div>
         </div>
 
-        {/* ── Acciones principales (CTA maestro siempre a /?clientaId=...) ── */}
         {!editing && (
           <div className="flex gap-2.5 flex-wrap mb-5">
             <Link href={`/?clientaId=${clienta.id}`} className="basis-full no-underline">
               <Btn variant="primary" size="lg" fullWidth icon={<Sparkles size={15} />}>
-                Cotizar en Silla
+                Cotizar en {etiquetaWorkspace.shortLabel}
               </Btn>
             </Link>
             {clienta.telefono && (
@@ -701,14 +713,13 @@ export default function ClientaPage() {
           </div>
         )}
 
-        {/* ── MODO EDITAR ───────────────────────────────────────────────── */}
         {editing ? (
-          <div className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6  space-y-4">
+          <div className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
             <Input
               label="Nombre completo *"
               value={String(editData.nombre ?? '')}
               onChange={(e) => setEditData((p) => ({ ...p, nombre: e.target.value }))}
-              placeholder="Nombre de la clienta"
+              placeholder="Nombre del cliente"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
@@ -733,86 +744,119 @@ export default function ClientaPage() {
               type="email"
               value={String(editData.email ?? '')}
               onChange={(e) => setEditData((p) => ({ ...p, email: e.target.value }))}
-              placeholder="valentina@ejemplo.co"
+              placeholder="cliente@ejemplo.co"
             />
 
-            <div>
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2">
-                Nivel de estrés
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {(['bajo', 'medio', 'alto'] as const).map((nivel) => {
-                  const active = editData.nivelEstres === nivel;
-                  return (
-                    <button
-                      key={nivel}
-                      type="button"
-                      onClick={() => setEditData((p) => ({ ...p, nivelEstres: nivel }))}
-                      className={`min-h-[46px] px-3 py-2 rounded-xl capitalize text-xs font-bold border transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
-                          : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                      }`}
-                    >
-                      {nivel}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="border-t border-[#E4E4E7] pt-4 space-y-4">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
-                Datos de salud capilar
-              </span>
-
-              <div>
-                <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2">
-                  ¿Embarazo o lactancia?
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { v: true, label: 'Sí' },
-                    { v: false, label: 'No' },
-                  ].map(({ v, label }) => {
-                    const active = (editData.embarazo ?? false) === v;
-                    return (
-                      <button
-                        key={String(v)}
-                        type="button"
-                        onClick={() => setEditData((p) => ({ ...p, embarazo: v }))}
-                        className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
+            {hairClinical.packActivo ? (
+              <>
+                <div>
+                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2">
+                    Nivel de estrés
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['bajo', 'medio', 'alto'] as const).map((nivel) => {
+                      const active = editData.nivelEstres === nivel;
+                      return (
+                        <button
+                          key={nivel}
+                          type="button"
+                          onClick={() => setEditData((p) => ({ ...p, nivelEstres: nivel }))}
+                          className={`min-h-[46px] px-3 py-2 rounded-xl capitalize text-xs font-bold border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
+                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
+                          }`}
+                        >
+                          {nivel}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              <Input
-                label="Alergias a productos capilares"
-                value={String(editData.alergias ?? '')}
-                onChange={(e) => setEditData((p) => ({ ...p, alergias: e.target.value }))}
-                placeholder="Opcional — ej. PPD, amoníaco…"
-              />
-              <Input
-                label="Condiciones médicas relevantes"
-                value={String(editData.condicionesMedicas ?? '')}
-                onChange={(e) => setEditData((p) => ({ ...p, condicionesMedicas: e.target.value }))}
-                placeholder="Tiroides, dermatitis, etc."
-              />
-              <Input
-                label="Medicamentos que afectan el cabello"
-                value={String(editData.medicamentos ?? '')}
-                onChange={(e) => setEditData((p) => ({ ...p, medicamentos: e.target.value }))}
-                placeholder="Opcional"
-              />
-            </div>
+                <div className="border-t border-[#E4E4E7] pt-4 space-y-4">
+                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
+                    Datos de salud capilar
+                  </span>
+
+                  <div>
+                    <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2">
+                      ¿Embarazo o lactancia?
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { v: true, label: 'Sí' },
+                        { v: false, label: 'No' },
+                      ].map(({ v, label }) => {
+                        const active = (editData.embarazo ?? false) === v;
+                        return (
+                          <button
+                            key={String(v)}
+                            type="button"
+                            onClick={() => setEditData((p) => ({ ...p, embarazo: v }))}
+                            className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <Input
+                    label="Alergias o sensibilidad química"
+                    value={String(editData.alergias ?? '')}
+                    onChange={(e) => setEditData((p) => ({ ...p, alergias: e.target.value }))}
+                    placeholder="Opcional — ej. PPD, amoníaco…"
+                  />
+                  <Input
+                    label="Condiciones médicas relevantes"
+                    value={String(editData.condicionesMedicas ?? '')}
+                    onChange={(e) =>
+                      setEditData((p) => ({ ...p, condicionesMedicas: e.target.value }))
+                    }
+                    placeholder="Tiroides, dermatitis, etc."
+                  />
+                  <Input
+                    label="Medicamentos o notas relevantes"
+                    value={String(editData.medicamentos ?? '')}
+                    onChange={(e) => setEditData((p) => ({ ...p, medicamentos: e.target.value }))}
+                    placeholder="Opcional"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="border-t border-[#E4E4E7] pt-4 space-y-4">
+                <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+                  Sensibilidades, alergias y notas del servicio
+                </span>
+
+                <Input
+                  label="Sensibilidades o alergias conocidas"
+                  value={String(editData.alergias ?? '')}
+                  onChange={(e) => setEditData((p) => ({ ...p, alergias: e.target.value }))}
+                  placeholder="Opcional — ej. acrilatos, látex, adhesivos…"
+                />
+                <Input
+                  label="Antecedentes o cuidados especiales"
+                  value={String(editData.condicionesMedicas ?? '')}
+                  onChange={(e) =>
+                    setEditData((p) => ({ ...p, condicionesMedicas: e.target.value }))
+                  }
+                  placeholder="Piel sensible, precauciones, etc."
+                />
+                <Input
+                  label="Preferencias y notas del servicio"
+                  value={String(editData.medicamentos ?? '')}
+                  onChange={(e) => setEditData((p) => ({ ...p, medicamentos: e.target.value }))}
+                  placeholder="Acabado preferido, tonos, observaciones…"
+                />
+              </div>
+            )}
 
             <Btn
               variant="primary"
@@ -827,20 +871,24 @@ export default function ClientaPage() {
           </div>
         ) : (
           <>
-            {/* ── Cotizaciones pendientes de cerrar en 1 toque ─────────── */}
             <div className="mb-4">
               <ListaPorCobrar
                 clientaId={clienta.id}
                 clientaNombre={clienta.nombre}
+                organizationId={orgActiva?.id}
+                rolOrganizacion={orgActiva?.role ?? null}
+                verticalOrganizacion={orgActiva?.vertical ?? null}
                 refreshKey={cotizacionesRefresh}
                 onCambio={() => setCotizacionesRefresh((k) => k + 1)}
               />
             </div>
 
-            {/* ── Segmented Control de la Ficha ────────────────────────── */}
             <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-white border border-[#E4E4E7] mb-5">
               {[
-                { key: 'info' as const, label: 'Resumen & Legal' },
+                {
+                  key: 'info' as const,
+                  label: hairClinical.packActivo ? 'Resumen & Legal' : 'Resumen & Notas',
+                },
                 { key: 'historial' as const, label: `Historial · ${totalEventosHistorial}` },
                 { key: 'galeria' as const, label: 'Galería' },
               ].map(({ key, label }) => {
@@ -862,20 +910,21 @@ export default function ClientaPage() {
               })}
             </div>
 
-            {/* ── Tab: Resumen & Legal ──────────────────────────────────── */}
             {tab === 'info' && (
               <div className="space-y-4">
                 <SeccionCotizacionesClienta
                   cotizaciones={cotizaciones}
                   clientaId={clienta.id}
+                  mostrarChipsCapilares={hairClinical.packActivo}
+                  etiquetaShortWorkspace={etiquetaWorkspace.shortLabel}
                   limite={4}
                   onVerTodas={() => setTab('historial')}
                 />
 
                 {ultimaConsulta?.notasEstilista && (
-                  <article className="p-5 bg-white rounded-xl border border-[#E4E4E7] border-l-4 border-l-[#111111] ">
+                  <article className="p-5 bg-white rounded-xl border border-[#E4E4E7] border-l-4 border-l-[#111111]">
                     <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                      Notas de la última consulta
+                      Notas de la última atención
                     </span>
                     <p className="m-0 mt-1.5 font-display italic text-sm leading-relaxed text-[#111111]">
                       «{ultimaConsulta.notasEstilista}»
@@ -886,10 +935,9 @@ export default function ClientaPage() {
                   </article>
                 )}
 
-                {/* Datos personales */}
-                <article className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 ">
+                <article className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6">
                   <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-3">
-                    Datos personales
+                    Datos de contacto
                   </span>
                   <div className="space-y-2.5">
                     {[
@@ -904,11 +952,15 @@ export default function ClientaPage() {
                         value: clienta.edad ? `${clienta.edad} años` : '—',
                         tabular: true,
                       },
-                      {
-                        label: 'Nivel de estrés',
-                        value: clienta.nivelEstres || '—',
-                        cap: !!clienta.nivelEstres,
-                      },
+                      ...(hairClinical.packActivo
+                        ? [
+                            {
+                              label: 'Nivel de estrés',
+                              value: clienta.nivelEstres || '—',
+                              cap: !!clienta.nivelEstres,
+                            },
+                          ]
+                        : []),
                       { label: 'Registro', value: formatDate(clienta.fechaRegistro), mono: true },
                     ].map(({ label, value, mono, cap, tabular }) => (
                       <div
@@ -928,88 +980,151 @@ export default function ClientaPage() {
                   </div>
                 </article>
 
-                {/* Salud capilar */}
-                {(clienta.alergias ||
-                  clienta.condicionesMedicas ||
-                  clienta.medicamentos ||
-                  clienta.embarazo) && (
-                  <article className="p-5 rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 space-y-2.5">
-                    <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
-                      Salud capilar y antecedentes
-                    </span>
-                    {clienta.alergias && (
-                      <div>
-                        <p className="m-0 text-[11px] font-bold text-[#B45309]">Alergias</p>
-                        <p className="m-0 mt-0.5 text-sm text-[#111111]">{clienta.alergias}</p>
-                      </div>
+                {hairClinical.packActivo ? (
+                  <>
+                    {(clienta.alergias ||
+                      clienta.condicionesMedicas ||
+                      clienta.medicamentos ||
+                      clienta.embarazo) && (
+                      <article className="p-5 rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 space-y-2.5">
+                        <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
+                          Salud capilar y antecedentes
+                        </span>
+                        {clienta.alergias && (
+                          <div>
+                            <p className="m-0 text-[11px] font-bold text-[#B45309]">Alergias</p>
+                            <p className="m-0 mt-0.5 text-sm text-[#111111]">{clienta.alergias}</p>
+                          </div>
+                        )}
+                        {clienta.condicionesMedicas && (
+                          <div>
+                            <p className="m-0 text-[11px] font-bold text-[#B45309]">
+                              Condiciones médicas
+                            </p>
+                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                              {clienta.condicionesMedicas}
+                            </p>
+                          </div>
+                        )}
+                        {clienta.medicamentos && (
+                          <div>
+                            <p className="m-0 text-[11px] font-bold text-[#B45309]">
+                              Medicamentos
+                            </p>
+                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                              {clienta.medicamentos}
+                            </p>
+                          </div>
+                        )}
+                        {clienta.embarazo && (
+                          <div className="pt-2 border-t border-[#B45309]/20">
+                            <Chip tone="amber" dot>
+                              Embarazo o lactancia
+                            </Chip>
+                          </div>
+                        )}
+                      </article>
                     )}
-                    {clienta.condicionesMedicas && (
-                      <div>
-                        <p className="m-0 text-[11px] font-bold text-[#B45309]">
-                          Condiciones médicas
-                        </p>
-                        <p className="m-0 mt-0.5 text-sm text-[#111111]">
-                          {clienta.condicionesMedicas}
-                        </p>
+
+                    <SeguridadLegal clienta={clienta} onClientaChange={setClienta} />
+                  </>
+                ) : (
+                  <article className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                        <FileText size={13} className="text-[#111111]" />
+                        Sensibilidades, alergias y notas del servicio
+                      </span>
+                      <button
+                        type="button"
+                        onClick={startEditing}
+                        className="text-xs font-bold text-[#111111] hover:underline bg-transparent border-none cursor-pointer p-0"
+                      >
+                        Editar notas
+                      </button>
+                    </div>
+
+                    {clienta.alergias || clienta.condicionesMedicas || clienta.medicamentos ? (
+                      <div className="space-y-2.5 pt-1">
+                        {clienta.alergias && (
+                          <div>
+                            <p className="m-0 text-[11px] font-bold text-[#52525B]">
+                              Sensibilidades o alergias
+                            </p>
+                            <p className="m-0 mt-0.5 text-sm text-[#111111]">{clienta.alergias}</p>
+                          </div>
+                        )}
+                        {clienta.condicionesMedicas && (
+                          <div>
+                            <p className="m-0 text-[11px] font-bold text-[#52525B]">
+                              Antecedentes o cuidados
+                            </p>
+                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                              {clienta.condicionesMedicas}
+                            </p>
+                          </div>
+                        )}
+                        {clienta.medicamentos && (
+                          <div>
+                            <p className="m-0 text-[11px] font-bold text-[#52525B]">
+                              Preferencias y notas del servicio
+                            </p>
+                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                              {clienta.medicamentos}
+                            </p>
+                          </div>
+                        )}
                       </div>
-                    )}
-                    {clienta.medicamentos && (
-                      <div>
-                        <p className="m-0 text-[11px] font-bold text-[#B45309]">Medicamentos</p>
-                        <p className="m-0 mt-0.5 text-sm text-[#111111]">{clienta.medicamentos}</p>
-                      </div>
-                    )}
-                    {clienta.embarazo && (
-                      <div className="pt-2 border-t border-[#B45309]/20">
-                        <Chip tone="amber" dot>
-                          Embarazo o lactancia
-                        </Chip>
-                      </div>
+                    ) : (
+                      <p className="m-0 text-xs text-[#71717A] leading-relaxed">
+                        Sin alergias, sensibilidades ni preferencias especiales registradas aún.
+                      </p>
                     )}
                   </article>
                 )}
-
-                {/* Consentimientos + seguridad química */}
-                <SeguridadLegal clienta={clienta} onClientaChange={setClienta} />
               </div>
             )}
 
-            {/* ── Tab: Historial completo (Cotizaciones + Diagnósticos) ── */}
             {tab === 'historial' && (
               <div className="space-y-6">
-                <SeccionCotizacionesClienta cotizaciones={cotizaciones} clientaId={clienta.id} />
+                <SeccionCotizacionesClienta
+                  cotizaciones={cotizaciones}
+                  clientaId={clienta.id}
+                  mostrarChipsCapilares={hairClinical.packActivo}
+                  etiquetaShortWorkspace={etiquetaWorkspace.shortLabel}
+                />
 
-                <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 ">
-                  <div className="mb-4">
-                    <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                      Fichas Técnicas Previas
-                    </span>
-                    <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
-                      Diagnósticos Capilares ({consultas.length})
-                    </h2>
-                  </div>
-                  <HistorialTimeline
-                    consultas={consultas}
-                    clienta={clienta}
-                    onCotizacionCreada={() => setCotizacionesRefresh((k) => k + 1)}
-                  />
-                </section>
+                {hairClinical.packActivo && (
+                  <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6">
+                    <div className="mb-4">
+                      <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+                        Fichas Técnicas Previas
+                      </span>
+                      <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
+                        Diagnósticos Capilares ({consultas.length})
+                      </h2>
+                    </div>
+                    <HistorialTimeline
+                      consultas={consultas}
+                      clienta={clienta}
+                      onCotizacionCreada={() => setCotizacionesRefresh((k) => k + 1)}
+                    />
+                  </section>
+                )}
               </div>
             )}
 
-            {/* ── Tab: Galería ──────────────────────────────────────────── */}
             {tab === 'galeria' && <GaleriaTab consultas={consultas} />}
           </>
         )}
       </main>
 
-      {/* Delete modal */}
-      <Modal open={showDelete} onClose={() => setShowDelete(false)} title="Eliminar clienta">
+      <Modal open={showDelete} onClose={() => setShowDelete(false)} title="Eliminar cliente">
         <p className="m-0 text-sm text-[#111111] leading-relaxed">
           Esto borrará toda la información de <strong>{clienta.nombre}</strong> y su historial.
         </p>
         <p className="mt-2.5 mb-5 text-xs text-[#52525B]">
-          La acción no se puede deshacer. ¿Estás segura?
+          La acción no se puede deshacer. ¿Deseas continuar?
         </p>
         <div className="flex gap-2.5">
           <Btn variant="outline" size="md" fullWidth onClick={() => setShowDelete(false)}>

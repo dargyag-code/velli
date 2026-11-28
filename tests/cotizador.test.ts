@@ -625,7 +625,7 @@ describe('lib/cotizador · 5. Mensaje de WhatsApp, ruta pública /c/[token], SW 
     );
     expect(terminos).toMatch(/estimaciones vigentes hasta la fecha indicada/i);
     expect(TEXTO_LEGAL_COTIZACION_PUBLICA).toBe(
-      'Precio para el servicio descrito, válido hasta la fecha indicada. Puede cambiar si al momento del servicio el cabello requiere un trabajo distinto.'
+      'Precio para el servicio descrito, válido hasta la fecha indicada. Puede variar si al momento de la atención el procedimiento requiere alcance o insumos adicionales.'
     );
   });
 
