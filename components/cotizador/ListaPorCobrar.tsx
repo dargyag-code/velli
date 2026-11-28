@@ -19,6 +19,7 @@ import {
   type OrgRole,
 } from '@/lib/organizations';
 import { showToast } from '@/lib/toast';
+import { esModoSinBasculaServicio } from '@/lib/semilla-financiera';
 import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
 import {
   listarCotizacionesPorCobrar,
@@ -30,23 +31,18 @@ import {
   listarProductosSalon,
   listarComisionesVigentes,
   sembrarBaseFinancieraSalon,
-  registrarCobroCotizacion,
+  ejecutarCierreOperativoCobro,
+  resolverInstantaneaCobroCotizacion,
+  obtenerAppointmentIdDeCotizacion,
   anularCotizacion,
   formatearPrecioCop,
-  calcularCostoProducto,
-  calcularComisionYMargen,
   type Cotizacion,
   type EstilistaSalon,
   type ServicioSalon,
   type PlantillaPrecio,
   type ProductoSalon,
   type ComisionSalon,
-  type ConsumoPlantillaInput,
 } from '@/lib/cotizador';
-import {
-  esModoSinBasculaServicio,
-  obtenerSemillaServicio,
-} from '@/lib/semilla-financiera';
 
 export interface ListaPorCobrarProps {
   clientaId?: string;
@@ -238,105 +234,16 @@ export default function ListaPorCobrar({
   ) => {
     const srv = cot.servicioId ? serviciosMap[cot.servicioId] : undefined;
     const plant = cot.servicioId ? plantillasMap[cot.servicioId] : undefined;
-    const gramosGuardados =
-      typeof cot.formula?.['gramosTinte'] === 'number' && cot.formula['gramosTinte'] > 0
-        ? (cot.formula['gramosTinte'] as number)
-        : null;
-
-    const usaSinBascula =
-      gramosGuardados !== null ||
-      esModoSinBasculaServicio(
-        srv ?? {
-          nombre: cot.servicioNombre,
-          perfilExtendido: cot.perfilExtendido ?? null,
-        },
-        plant ?? null,
-        verticalEfectiva
-      );
-
-    if (!usaSinBascula) {
-      const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
-      const insumosGuardados =
-        typeof cot.costoProductoEstimado === 'number' && cot.costoProductoEstimado >= 0
-          ? cot.costoProductoEstimado
-          : Math.max(0, Math.round(consumoPlantilla.insumosFijos ?? 0));
-
-      const resCosto = calcularCostoProducto({
-        variables: {},
-        consumo: {
-          usaFormulaColor: false,
-          gramosTinteBase: 0,
-          proporcionOxidante: 0,
-          insumosFijos: insumosGuardados,
-        },
-      });
-      const resComision = calcularComisionYMargen({
-        precio: precioCobrado,
-        costoProducto: resCosto.costoTotal,
-        reglas: reglasComision,
-        estilistaId: estilistaFinalId,
-        servicioId: cot.servicioId ?? null,
-      });
-      return {
-        usaSinBascula: false,
-        costoProductoEstimado: resCosto.costoTotal,
-        costoDetalle: resCosto.detalle,
-        comisionEstimada: resComision.comision,
-        comisionDetalle: resComision.detalle,
-      };
-    }
-
-    const semilla = obtenerSemillaServicio({
-      nombre: srv?.nombre ?? cot.servicioNombre,
-      categoria: srv?.categoria,
-      perfilExtendido: srv?.perfilExtendido ?? null,
+    return resolverInstantaneaCobroCotizacion({
+      cotizacion: cot,
+      precioCobrado,
+      estilistaFinalId,
+      servicio: srv ?? null,
+      plantilla: plant ?? null,
+      productos,
+      reglasComision,
+      vertical: verticalEfectiva,
     });
-    const tintePrincipal = productos.find((p) => p.unidad === 'g');
-    const oxidantePrincipal = productos.find((p) => p.unidad === 'ml');
-    const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
-
-    const resCosto = calcularCostoProducto({
-      variables: cot.variables,
-      consumo: {
-        gramosTinteBase: consumoPlantilla.gramosTinteBase ?? semilla.gramosBase,
-        proporcionOxidante: consumoPlantilla.proporcionOxidante ?? semilla.ratioPeroxido,
-        insumosFijos:
-          typeof consumoPlantilla.insumosFijos === 'number' && consumoPlantilla.insumosFijos > 0
-            ? consumoPlantilla.insumosFijos
-            : semilla.insumosFijosCop,
-        usaFormulaColor: true,
-      },
-      formulaFinal:
-        gramosGuardados !== null
-          ? {
-              componentes: [{ descripcion: cot.servicioNombre, gramos: gramosGuardados }],
-              proporcion: consumoPlantilla.proporcionOxidante ?? semilla.ratioPeroxido,
-            }
-          : null,
-      aplicarFactoresAFormula: gramosGuardados === null,
-      productoTinte: tintePrincipal
-        ? { ...tintePrincipal, precioUnitario: semilla.costoGramoBaseCop }
-        : {
-            nombre: cot.servicioNombre,
-            unidad: 'g',
-            precioUnitario: semilla.costoGramoBaseCop,
-          },
-      productoOxidante: oxidantePrincipal ?? null,
-    });
-    const resComision = calcularComisionYMargen({
-      precio: precioCobrado,
-      costoProducto: resCosto.costoTotal,
-      reglas: reglasComision,
-      estilistaId: estilistaFinalId,
-      servicioId: cot.servicioId ?? null,
-    });
-    return {
-      usaSinBascula: true,
-      costoProductoEstimado: resCosto.costoTotal,
-      costoDetalle: resCosto.detalle,
-      comisionEstimada: resComision.comision,
-      comisionDetalle: resComision.detalle,
-    };
   };
 
   const handleConfirmarCobro = async (cot: Cotizacion, valorCustom?: number) => {
@@ -360,7 +267,7 @@ export default function ListaPorCobrar({
     setProcesandoId(cot.id);
     try {
       const snap = calcularInstantaneaCostoYComision(cot, monto, estilistaFinalId);
-      await registrarCobroCotizacion(cot.id, {
+      const cierre = await ejecutarCierreOperativoCobro(cot, {
         precioCobrado: monto,
         estilistaId: estilistaFinalId,
         estilistaNombre: estObj?.nombre ?? cot.estilistaNombre ?? null,
@@ -375,7 +282,12 @@ export default function ListaPorCobrar({
         return next;
       });
       setEditandoId(null);
-      showToast(`Cobro confirmado: ${formatearPrecioCop(monto)}`, 'success');
+      showToast(
+        cierre.appointmentCompleted
+          ? `Cobro confirmado (${formatearPrecioCop(monto)}) y cita completada`
+          : `Cobro confirmado: ${formatearPrecioCop(monto)}`,
+        'success'
+      );
       onCambio?.();
     } catch (err) {
       console.error('[cotizador.cobrar]', err);
@@ -541,6 +453,11 @@ export default function ListaPorCobrar({
                           {gramosEstimados}g
                         </span>
                       )}
+                      {obtenerAppointmentIdDeCotizacion(cot) && (
+                        <span className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] font-sans text-[11px] font-semibold">
+                          Cita vinculada
+                        </span>
+                      )}
                       {consentimientoAceptado ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] text-[11px] font-bold">
                           <ShieldCheck size={12} />
@@ -576,7 +493,14 @@ export default function ListaPorCobrar({
                   <div className="mt-4 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] grid grid-cols-3 gap-2 text-xs tabular-nums">
                     <div>
                       <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                        {snapPreview.usaSinBascula ? 'Química' : 'Insumos'}
+                        {snapPreview.usaSinBascula ||
+                        esModoSinBasculaServicio(
+                          cot.servicioId ? serviciosMap[cot.servicioId] ?? null : null,
+                          cot.servicioId ? plantillasMap[cot.servicioId] ?? null : null,
+                          verticalEfectiva
+                        )
+                          ? 'Química'
+                          : 'Insumos'}
                       </span>
                       <span className="font-bold text-[#111111] mt-0.5 block">
                         {formatearPrecioCop(snapPreview.costoProductoEstimado)}

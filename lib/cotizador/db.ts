@@ -13,7 +13,20 @@ import type { VariablesCotizacion } from './variables';
 import type { CostoDetalleInmutable } from './costo';
 import type { BaseComision, ComisionDetalleInmutable, ReglaComision, TipoComision } from './comision';
 import { projectQuoteForRole } from '@/lib/organizations/rbac';
-import { CATALOGO_QUIMICO_SEMILLA } from '@/lib/semilla-financiera';
+import {
+  CATALOGO_QUIMICO_SEMILLA,
+  esModoSinBasculaServicio,
+  obtenerSemillaServicio,
+} from '@/lib/semilla-financiera';
+import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
+import {
+  calcularCostoProducto,
+  calcularPrecioUnitarioProducto,
+  type ConsumoPlantillaInput,
+  type ProductoSalonCostoInput,
+} from './costo';
+import { calcularComisionYMargen } from './comision';
+import type { VerticalSalon } from '@/lib/flags/verticales';
 
 // ── Tipos de dominio (camelCase) ───────────────────────────────────────────
 
@@ -434,6 +447,28 @@ export function inferirCategoriaServicio(nombre: string): {
   }
   if (n.includes('extension')) return { categoria: 'extensiones', usaFormulaColor: false };
   return { categoria: 'otro', usaFormulaColor: false };
+}
+
+/** Duraciones operativas recomendadas en múltiplos de 15 minutos para Agenda. */
+export const DURACIONES_SERVICIO_MINUTOS = [
+  15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360,
+] as const;
+
+export function esDuracionServicioValida(minutos: unknown): minutos is number {
+  return (
+    typeof minutos === 'number' &&
+    Number.isInteger(minutos) &&
+    minutos >= 15 &&
+    minutos <= 720 &&
+    minutos % 15 === 0
+  );
+}
+
+export function normalizarDuracionServicioMinutos(minutos: unknown, fallback = 60): number {
+  const num = typeof minutos === 'number' ? minutos : Number(minutos);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  const redondeado = Math.round(num / 15) * 15;
+  return Math.max(15, Math.min(720, redondeado));
 }
 
 export async function listarServiciosSalon(opciones?: {
@@ -957,6 +992,7 @@ export interface CrearCotizacionInput {
   comisionEstimada?: number | null;
   comisionDetalle?: ComisionDetalleInmutable | null;
   conMarcaVelli?: boolean;
+  perfilExtendido?: Record<string, unknown> | null;
 }
 
 export async function crearCotizacion(
@@ -1003,6 +1039,7 @@ export async function crearCotizacion(
         input.comisionEstimada != null ? Math.round(input.comisionEstimada) : null,
       comision_detalle: input.comisionDetalle ?? null,
       con_marca_velli: input.conMarcaVelli ?? true,
+      ...(input.perfilExtendido ? { perfil_extendido: input.perfilExtendido } : {}),
     })
     .select('*')
     .single();
@@ -1125,6 +1162,410 @@ export async function confirmarCobroCotizacion(
 }
 
 export const registrarCobroCotizacion = confirmarCobroCotizacion;
+
+const STORAGE_PUENTE_COTIZACION_CITA = 'velli_cotizacion_appointment_map_v1';
+
+export function vincularCotizacionACitaLocal(cotizacionId: string, appointmentId: string): void {
+  if (typeof window === 'undefined') return;
+  if (!esUuidValido(cotizacionId) || !esUuidValido(appointmentId)) return;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PUENTE_COTIZACION_CITA);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[cotizacionId] = appointmentId.trim();
+    window.localStorage.setItem(STORAGE_PUENTE_COTIZACION_CITA, JSON.stringify(map));
+  } catch {
+    // localStorage no disponible
+  }
+}
+
+export function limpiarVinculoCotizacionCitaLocal(cotizacionId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PUENTE_COTIZACION_CITA);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, string>;
+    if (!(cotizacionId in map)) return;
+    delete map[cotizacionId];
+    window.localStorage.setItem(STORAGE_PUENTE_COTIZACION_CITA, JSON.stringify(map));
+  } catch {
+    // localStorage no disponible
+  }
+}
+
+export function obtenerAppointmentIdDeCotizacion(
+  cot: Pick<Cotizacion, 'id' | 'formula' | 'perfilExtendido'>
+): string | null {
+  const desdePerfil = cot.perfilExtendido?.['appointmentId'];
+  if (typeof desdePerfil === 'string' && esUuidValido(desdePerfil)) return desdePerfil.trim();
+
+  const desdeFormula = cot.formula?.['appointmentId'];
+  if (typeof desdeFormula === 'string' && esUuidValido(desdeFormula)) return desdeFormula.trim();
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_PUENTE_COTIZACION_CITA);
+      if (raw) {
+        const map = JSON.parse(raw) as Record<string, string>;
+        const local = map[cot.id];
+        if (esUuidValido(local)) return local.trim();
+      }
+    } catch {
+      // localStorage no disponible
+    }
+  }
+  return null;
+}
+
+export interface InstantaneaCobroResuelta {
+  usaSinBascula: boolean;
+  costoProductoEstimado: number;
+  costoDetalle: CostoDetalleInmutable;
+  comisionEstimada: number;
+  comisionDetalle: ComisionDetalleInmutable;
+}
+
+/**
+ * Resuelve el costo y la comisión al cerrar una cotización en Por Cobrar:
+ * - Preserva SIEMPRE `costoProductoEstimado` y `costoDetalle` ya congelados al cotizar (A10).
+ * - Preserva `comisionEstimada` y `comisionDetalle` cuando no cambiaron ni el monto cobrado
+ *   ni el especialista asignado.
+ * - Solo calcula costos cuando la cotización no traía costo previo (ej. creada por `specialist`),
+ *   aplicando el mismo criterio de `costTrackingMode` de Silla y el 40% saludable por defecto.
+ */
+export function resolverInstantaneaCobroCotizacion(params: {
+  cotizacion: Pick<
+    Cotizacion,
+    | 'id'
+    | 'servicioId'
+    | 'servicioNombre'
+    | 'precioCotizado'
+    | 'estilistaId'
+    | 'variables'
+    | 'formula'
+    | 'perfilExtendido'
+    | 'costoProductoEstimado'
+    | 'costoDetalle'
+    | 'comisionEstimada'
+    | 'comisionDetalle'
+  >;
+  precioCobrado: number;
+  estilistaFinalId: string | null;
+  servicio?: ServicioSalon | null;
+  plantilla?: PlantillaPrecio | null;
+  productos?: readonly ProductoSalon[];
+  reglasComision?: readonly ReglaComision[];
+  vertical?: VerticalSalon;
+}): InstantaneaCobroResuelta {
+  const {
+    cotizacion: cot,
+    precioCobrado,
+    estilistaFinalId,
+    servicio: srv,
+    plantilla: plant,
+    productos = [],
+    reglasComision = [],
+    vertical = 'hair_studio',
+  } = params;
+
+  const gramosGuardados =
+    typeof cot.formula?.['gramosTinte'] === 'number' && cot.formula['gramosTinte'] > 0
+      ? (cot.formula['gramosTinte'] as number)
+      : null;
+
+  const usaSinBascula =
+    gramosGuardados !== null ||
+    Boolean(cot.costoDetalle && cot.costoDetalle.gramosTinte > 0) ||
+    esModoSinBasculaServicio(
+      srv ?? {
+        nombre: cot.servicioNombre,
+        perfilExtendido: cot.perfilExtendido ?? null,
+      },
+      plant ?? null,
+      vertical
+    );
+
+  let costoProductoEstimado: number;
+  let costoDetalle: CostoDetalleInmutable;
+
+  if (typeof cot.costoProductoEstimado === 'number' && cot.costoProductoEstimado >= 0) {
+    costoProductoEstimado = Math.round(cot.costoProductoEstimado);
+    costoDetalle =
+      cot.costoDetalle ??
+      calcularCostoProducto({
+        variables: {},
+        consumo: {
+          usaFormulaColor: false,
+          gramosTinteBase: 0,
+          proporcionOxidante: 0,
+          insumosFijos: costoProductoEstimado,
+        },
+      }).detalle;
+  } else if (!usaSinBascula) {
+    const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
+    const insumosFijos = Math.max(0, Math.round(consumoPlantilla.insumosFijos ?? 0));
+    const resCosto = calcularCostoProducto({
+      variables: {},
+      consumo: {
+        usaFormulaColor: false,
+        gramosTinteBase: 0,
+        proporcionOxidante: 0,
+        insumosFijos,
+      },
+    });
+    costoProductoEstimado = resCosto.costoTotal;
+    costoDetalle = resCosto.detalle;
+  } else {
+    const semilla = obtenerSemillaServicio({
+      nombre: srv?.nombre ?? cot.servicioNombre,
+      categoria: srv?.categoria,
+      perfilExtendido: srv?.perfilExtendido ?? cot.perfilExtendido ?? null,
+    });
+    const prodPrincipalReal = productos.find((p) => {
+      if (semilla.slug === 'balayage') return p.tipo === 'decolorante';
+      if (semilla.slug === 'tinte-global') {
+        return p.tipo === 'tinte' && !p.nombre.toLowerCase().includes('estándar');
+      }
+      if (semilla.slug === 'alisado-organico') {
+        return p.unidad === 'ml' && p.tipo === 'tratamiento';
+      }
+      if (semilla.slug === 'hidratacion') {
+        return p.unidad === 'g' && p.tipo === 'tratamiento';
+      }
+      return p.unidad === 'g';
+    });
+    const prodOxidanteReal = productos.find(
+      (p) => p.tipo === 'oxidante' && p.unidad === 'ml'
+    );
+    const productoTinteUsado: ProductoSalonCostoInput = prodPrincipalReal
+      ? {
+          ...prodPrincipalReal,
+          precioUnitario:
+            calcularPrecioUnitarioProducto(prodPrincipalReal) || semilla.costoGramoBaseCop,
+        }
+      : {
+          nombre: semilla.nombre || cot.servicioNombre,
+          precioUnitario: semilla.costoGramoBaseCop,
+        };
+    const productoOxidanteUsado: ProductoSalonCostoInput =
+      semilla.ratioPeroxido > 0
+        ? prodOxidanteReal ?? {
+            nombre: 'Loción Activadora / Peróxido',
+            precioUnitario: semilla.costoMlPeroxidoCop,
+          }
+        : { nombre: 'Sin peróxido', precioUnitario: 0 };
+
+    const consumoPlantilla = (plant?.consumo ?? {}) as ConsumoPlantillaInput;
+    const gramosBase =
+      typeof consumoPlantilla.gramosTinteBase === 'number'
+        ? consumoPlantilla.gramosTinteBase
+        : semilla.gramosBase;
+    const proporcionOx =
+      typeof consumoPlantilla.proporcionOxidante === 'number'
+        ? consumoPlantilla.proporcionOxidante
+        : semilla.ratioPeroxido;
+    const insumosFijos =
+      typeof consumoPlantilla.insumosFijos === 'number'
+        ? Math.max(0, consumoPlantilla.insumosFijos)
+        : semilla.insumosFijosCop;
+
+    const resCosto = calcularCostoProducto({
+      variables: cot.variables,
+      consumo: {
+        ...consumoPlantilla,
+        usaFormulaColor: true,
+        gramosTinteBase: gramosBase,
+        proporcionOxidante: proporcionOx,
+        insumosFijos,
+      },
+      formulaFinal:
+        gramosGuardados !== null
+          ? {
+              componentes: [{ descripcion: cot.servicioNombre, gramos: gramosGuardados }],
+              proporcion: proporcionOx,
+            }
+          : null,
+      aplicarFactoresAFormula: gramosGuardados === null,
+      productoTinte: productoTinteUsado,
+      productoOxidante: productoOxidanteUsado,
+    });
+    costoProductoEstimado = resCosto.costoTotal;
+    costoDetalle = resCosto.detalle;
+  }
+
+  const reglasEfectivas: readonly ReglaComision[] =
+    reglasComision.length > 0 ? reglasComision : [REGLA_COMISION_SALUDABLE_DEFECTO];
+
+  const mismoMonto = Math.round(precioCobrado) === Math.round(cot.precioCotizado);
+  const mismoEspecialista = (estilistaFinalId ?? null) === (cot.estilistaId ?? null);
+
+  let comisionEstimada: number;
+  let comisionDetalle: ComisionDetalleInmutable;
+
+  if (
+    mismoMonto &&
+    mismoEspecialista &&
+    typeof cot.comisionEstimada === 'number' &&
+    cot.comisionEstimada >= 0 &&
+    cot.comisionDetalle
+  ) {
+    comisionEstimada = Math.round(cot.comisionEstimada);
+    comisionDetalle = cot.comisionDetalle;
+  } else {
+    const resComision = calcularComisionYMargen({
+      precio: Math.max(0, Math.round(precioCobrado)),
+      costoProducto: costoProductoEstimado,
+      reglas: reglasEfectivas,
+      estilistaId: estilistaFinalId,
+      servicioId: cot.servicioId ?? null,
+      redondeo: plant?.redondeo ?? 1000,
+    });
+    comisionEstimada = resComision.comision;
+    comisionDetalle = resComision.detalle;
+  }
+
+  return {
+    usaSinBascula,
+    costoProductoEstimado,
+    costoDetalle,
+    comisionEstimada,
+    comisionDetalle,
+  };
+}
+
+/**
+ * Ejecuta el cierre operativo completo de una cotización (A1 + A10):
+ * 1. Marca la cotización como `'cobrada'` preservando costos/comisión.
+ * 2. Si está vinculada a una cita (`appointmentId`), marca la cita `'completed'` en `appointments`.
+ * 3. Actualiza `clientas.ultima_visita` y `total_visitas` cuando hay `clientaId` (sin duplicar si el trigger de cita ya lo aplicó).
+ */
+export async function ejecutarCierreOperativoCobro(
+  cot: Pick<Cotizacion, 'id' | 'clientaId' | 'formula' | 'perfilExtendido'>,
+  opciones: {
+    precioCobrado: number;
+    estilistaId?: string | null;
+    estilistaNombre?: string | null;
+    costoProductoEstimado?: number | null;
+    costoDetalle?: CostoDetalleInmutable | null;
+    comisionEstimada?: number | null;
+    comisionDetalle?: ComisionDetalleInmutable | null;
+    appointmentId?: string | null;
+  },
+  client?: SupabaseClient
+): Promise<{
+  cotizacion: Cotizacion;
+  appointmentCompleted: boolean;
+  clientaVisitaActualizada: boolean;
+}> {
+  const supabase = obtenerClienteAutenticado(client);
+  const cotizacionCobrada = await confirmarCobroCotizacion(
+    cot.id,
+    {
+      precioCobrado: opciones.precioCobrado,
+      estilistaId: opciones.estilistaId,
+      estilistaNombre: opciones.estilistaNombre,
+      costoProductoEstimado: opciones.costoProductoEstimado,
+      costoDetalle: opciones.costoDetalle,
+      comisionEstimada: opciones.comisionEstimada,
+      comisionDetalle: opciones.comisionDetalle,
+    },
+    supabase
+  );
+
+  const appointmentIdEfectivo = esUuidValido(opciones.appointmentId)
+    ? opciones.appointmentId.trim()
+    : obtenerAppointmentIdDeCotizacion(cot);
+
+  const clientaIdEfectiva = cotizacionCobrada.clientaId ?? cot.clientaId ?? null;
+  let appointmentCompleted = false;
+  let triggerCitaActualizoClienta = false;
+
+  if (appointmentIdEfectivo) {
+    try {
+      const { data: citaPrevia } = await supabase
+        .from('appointments')
+        .select('id, status, clienta_id')
+        .eq('id', appointmentIdEfectivo)
+        .maybeSingle();
+
+      const filaCita = citaPrevia as {
+        id?: string;
+        status?: string;
+        clienta_id?: string | null;
+      } | null;
+
+      if (filaCita && filaCita.status !== 'completed') {
+        const patchCita: Record<string, unknown> = { status: 'completed' };
+        if (!filaCita.clienta_id && esUuidValido(clientaIdEfectiva)) {
+          patchCita.clienta_id = clientaIdEfectiva;
+        }
+        const { error: errUpdateCita } = await supabase
+          .from('appointments')
+          .update(patchCita)
+          .eq('id', appointmentIdEfectivo);
+
+        if (!errUpdateCita) {
+          appointmentCompleted = true;
+          const clientaAsociadaEnCita = filaCita.clienta_id || patchCita.clienta_id;
+          if (clientaAsociadaEnCita && clientaAsociadaEnCita === clientaIdEfectiva) {
+            triggerCitaActualizoClienta = true;
+          }
+        }
+      } else if (filaCita?.status === 'completed') {
+        appointmentCompleted = true;
+      }
+    } catch {
+      // No interrumpir cierre financiero si la tabla appointments no está accesible
+    }
+  }
+
+  let clientaVisitaActualizada = triggerCitaActualizoClienta;
+  if (esUuidValido(clientaIdEfectiva) && !triggerCitaActualizoClienta) {
+    try {
+      const { data: cliRow } = await supabase
+        .from('clientas')
+        .select('id, ultima_visita, total_visitas')
+        .eq('id', clientaIdEfectiva)
+        .maybeSingle();
+
+      if (cliRow) {
+        const filaCli = cliRow as {
+          id: string;
+          ultima_visita?: string | null;
+          total_visitas?: number | null;
+        };
+        const ahoraIso = cotizacionCobrada.cobradoAt || new Date().toISOString();
+        const previaIso = filaCli.ultima_visita ?? null;
+        const ultimaVisitaNueva =
+          previaIso && new Date(previaIso).getTime() > new Date(ahoraIso).getTime()
+            ? previaIso
+            : ahoraIso;
+        const totalVisitasNuevo = Math.max(0, Number(filaCli.total_visitas ?? 0)) + 1;
+
+        const { error: errCli } = await supabase
+          .from('clientas')
+          .update({
+            ultima_visita: ultimaVisitaNueva,
+            total_visitas: totalVisitasNuevo,
+          })
+          .eq('id', clientaIdEfectiva);
+
+        if (!errCli) {
+          clientaVisitaActualizada = true;
+        }
+      }
+    } catch {
+      // Continuar sin revertir cobro ya asentado
+    }
+  }
+
+  limpiarVinculoCotizacionCitaLocal(cot.id);
+
+  return {
+    cotizacion: cotizacionCobrada,
+    appointmentCompleted,
+    clientaVisitaActualizada,
+  };
+}
 
 function rowOperativaToCotizacion(
   r: Record<string, unknown>,
