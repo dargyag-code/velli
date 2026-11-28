@@ -373,7 +373,7 @@ describe('3. Guardias reales de rol specialist y proyección operativa en Silla 
     expect(tabsSpecialist).not.toContain('/vitrina');
 
     expect(mostrarAccesoPlanesPorRol('specialist')).toBe(false);
-    expect(mostrarAccesoPlanesPorRol('manager')).toBe(true);
+    expect(mostrarAccesoPlanesPorRol('manager')).toBe(false);
     expect(mostrarAccesoPlanesPorRol('owner')).toBe(true);
 
     expect(mostrarAdministracionVitrinaPorRol('specialist')).toBe(false);

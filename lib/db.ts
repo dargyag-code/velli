@@ -386,10 +386,17 @@ export async function createClienta(clienta: Clienta): Promise<void> {
 
 export async function updateClienta(clienta: Clienta): Promise<void> {
   const supabase = createClient();
-  const userId = await currentUserId();
-  const { error } = await supabase
-    .from('clientas')
-    .upsert({ ...clientaToRow(clienta), user_id: userId });
+  await currentUserId();
+  const { obtenerContextoOrganizacionActivaCliente } = await import('@/lib/organizations');
+  const orgCtx = await obtenerContextoOrganizacionActivaCliente(supabase).catch(() => null);
+
+  // Actualizar en sitio sin sobrescribir jamás `user_id` cuando edita un manager o specialist (A14)
+  const { id: _ignoreId, ...camposEditables } = clientaToRow(clienta);
+  let query = supabase.from('clientas').update(camposEditables).eq('id', clienta.id);
+  if (orgCtx?.id) {
+    query = query.eq('organization_id', orgCtx.id);
+  }
+  const { error } = await query;
   if (error) throw error;
 }
 
@@ -840,7 +847,29 @@ export async function bulkUpsertConsultas(consultas: Consulta[]): Promise<void> 
 export async function clearAllData(): Promise<void> {
   const supabase = createClient();
   const userId = await currentUserId();
-  // consultas primero por si alguna RLS se evalúa en orden (clientas cascade también las borra).
+  const { obtenerContextoOrganizacionActivaCliente } = await import('@/lib/organizations');
+  const orgCtx = await obtenerContextoOrganizacionActivaCliente(supabase).catch(() => null);
+
+  // Borrado total reservado exclusivamente al titular `owner` y acotado por `organization_id` (A14)
+  if (orgCtx && orgCtx.role !== 'owner') {
+    throw new Error('FORBIDDEN_ROLE: Solo el titular del estudio puede borrar todos los datos.');
+  }
+
+  if (orgCtx?.id) {
+    const { error: errCons } = await supabase
+      .from('consultas')
+      .delete()
+      .eq('organization_id', orgCtx.id);
+    if (errCons) throw errCons;
+
+    const { error: errCli } = await supabase
+      .from('clientas')
+      .delete()
+      .eq('organization_id', orgCtx.id);
+    if (errCli) throw errCli;
+    return;
+  }
+
   await supabase.from('consultas').delete().eq('user_id', userId);
   await supabase.from('clientas').delete().eq('user_id', userId);
 }

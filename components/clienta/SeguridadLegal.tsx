@@ -29,17 +29,15 @@ import { TipoConsentimiento } from '@/lib/legal';
 import {
   ConsentimientoClienta,
   listarConsentimientos,
-  tieneConsentimientoVigente,
-} from '@/lib/consentimientos';
-import {
   listarPruebasSensibilidad,
   registrarPruebaSensibilidad,
-} from '@/lib/agenda/citas';
+  tieneConsentimientoVigente,
+} from '@/lib/consentimientos';
 import {
   PruebaSensibilidad,
   PARCHE_MIN_HORAS,
   PARCHE_VALIDEZ_DIAS,
-} from '@/lib/agenda/reglas';
+} from '@/lib/agenda/guardarrailesCapilares';
 import ModalFirmaConsentimiento, {
   TITULOS_CONSENTIMIENTO,
 } from '@/components/legal/ModalFirmaConsentimiento';

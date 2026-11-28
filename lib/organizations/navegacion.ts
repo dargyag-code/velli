@@ -119,7 +119,10 @@ export const SPECIALIST_RESTRICTED_PREFIXES = [
   '/vitrina',
 ] as const;
 
+export const MANAGER_RESTRICTED_PREFIXES = ['/planes'] as const;
+
 export const SPECIALIST_FALLBACK_ROUTE = '/agenda' as const;
+export const MANAGER_BILLING_FALLBACK_ROUTE = '/' as const;
 
 /**
  * Devuelve las pestañas visibles en `VelvetTopHeader` según el rol activo y,
@@ -149,8 +152,12 @@ export function obtenerTabsNavegacionPorRol(
   );
 }
 
+/**
+ * Facturación y cambio de plan (`/planes`) es exclusivo del titular `owner` (`rbac.ts` · A7).
+ */
 export function mostrarAccesoPlanesPorRol(role: OrgRole | null | undefined): boolean {
-  return role !== 'specialist';
+  if (!role) return true;
+  return role === 'owner';
 }
 
 export function mostrarAdministracionVitrinaPorRol(
@@ -167,12 +174,22 @@ export function esRutaRestringidaParaSpecialist(pathname: string): boolean {
   );
 }
 
+export function esRutaRestringidaParaManager(pathname: string): boolean {
+  const clean = pathname.trim() || '/';
+  return MANAGER_RESTRICTED_PREFIXES.some(
+    (prefix) => clean === prefix || clean.startsWith(`${prefix}/`)
+  );
+}
+
 export function resolverRedireccionPorRol(
   pathname: string,
   role: OrgRole | null | undefined
 ): string | null {
   if (role === 'specialist' && esRutaRestringidaParaSpecialist(pathname)) {
     return SPECIALIST_FALLBACK_ROUTE;
+  }
+  if (role === 'manager' && esRutaRestringidaParaManager(pathname)) {
+    return MANAGER_BILLING_FALLBACK_ROUTE;
   }
   return null;
 }

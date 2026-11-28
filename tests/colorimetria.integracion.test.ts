@@ -10,7 +10,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { calcularColor } from '../lib/color/calculadora';
 import { diagnosticoDesdeConsulta, PORCENTAJE_CANAS_POR_TRAMO } from '../lib/color/integracion';
-import { evaluarConfirmacionCita, traducirErrorAgenda } from '../lib/agenda/reglas';
+import {
+  evaluarConfirmacionCita,
+  traducirErrorAgenda,
+} from '../lib/agenda/guardarrailesCapilares';
 import { CO09_PROTOCOLO_VERBATIM, tramoCanas } from '../lib/color/reglas';
 import { REGLAS_COLORIMETRIA, ESQUEMA_CARTA_MARCA } from '../lib/kb/seed/colorimetria';
 import { TABLA_ALTURAS, OXIDANTES } from '../lib/color/tablas';
@@ -88,7 +91,7 @@ describe('paridad: la calculadora exige lo mismo que citas_guard_legal', () => {
   });
 
   it('los mensajes accionables salen de traducirErrorAgenda (uno solo)', () => {
-    expect(traducirErrorAgenda('PARCHE_SENSIBILIDAD_REQUERIDO')).toMatch(/ficha de la clienta/i);
+    expect(traducirErrorAgenda('PARCHE_SENSIBILIDAD_REQUERIDO')).toMatch(/ficha del cliente/i);
     expect(traducirErrorAgenda('CONSENTIMIENTO_QUIMICO_REQUERIDO')).toMatch(/firmarlo en su ficha/i);
   });
 });

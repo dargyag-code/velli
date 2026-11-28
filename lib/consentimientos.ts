@@ -12,8 +12,7 @@
 // fotográfico de servicios químicos son datos sensibles de salud. La cámara
 // NO se activa en esos contextos sin consentimiento_imagenes vigente de la
 // clienta. La confirmación de decoloraciones exige además
-// consentimiento_quimico vigente (eso lo refuerza el trigger
-// citas_guard_legal en la DB — ver lib/agenda/reglas.ts).
+// consentimiento_quimico vigente (ver lib/agenda/guardarrailesCapilares.ts).
 // ══════════════════════════════════════════════════════════════════════════
 
 import { createClient } from '@/lib/supabase/client';
@@ -147,4 +146,69 @@ export async function firmarConsentimiento(params: {
     .single();
   if (error) throw error;
   return rowToConsentimiento(data as ConsentimientoRow);
+}
+
+// ── Pruebas de sensibilidad cutánea (`public.pruebas_sensibilidad`) ────────
+
+export interface PruebaSensibilidadRegistro {
+  id: string;
+  clientaId: string;
+  aplicadoAt: string;
+  resultado: 'negativo' | 'positivo';
+  notas?: string;
+}
+
+type PruebaSensibilidadRow = {
+  id: string;
+  clienta_id: string;
+  aplicado_at: string;
+  resultado: 'negativo' | 'positivo';
+  notas: string | null;
+};
+
+function rowToPruebaSensibilidad(r: PruebaSensibilidadRow): PruebaSensibilidadRegistro {
+  return {
+    id: r.id,
+    clientaId: r.clienta_id,
+    aplicadoAt: r.aplicado_at,
+    resultado: r.resultado,
+    notas: r.notas ?? undefined,
+  };
+}
+
+export async function listarPruebasSensibilidad(
+  clientaId: string
+): Promise<PruebaSensibilidadRegistro[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('pruebas_sensibilidad')
+    .select('*')
+    .eq('clienta_id', clientaId)
+    .order('aplicado_at', { ascending: false });
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') return [];
+    throw error;
+  }
+  return (data ?? []).map((r) => rowToPruebaSensibilidad(r as PruebaSensibilidadRow));
+}
+
+export async function registrarPruebaSensibilidad(params: {
+  clientaId: string;
+  aplicadoAt: Date;
+  resultado: 'negativo' | 'positivo';
+  notas?: string;
+}): Promise<void> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('No autenticado');
+  const { error } = await supabase.from('pruebas_sensibilidad').insert({
+    user_id: user.id,
+    clienta_id: params.clientaId,
+    aplicado_at: params.aplicadoAt.toISOString(),
+    resultado: params.resultado,
+    notas: params.notas || null,
+  });
+  if (error) throw error;
 }

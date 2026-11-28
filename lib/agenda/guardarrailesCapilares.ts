@@ -1,12 +1,15 @@
 // ══════════════════════════════════════════════════════════════════════════
-// Reglas puras de la agenda (validación técnica, sección 6.P7). Sin I/O: se
-// testean en tests/gobernanza.legal.test.ts. El refuerzo REAL vive en la DB
-// (trigger citas_guard_legal, supabase/migration-legal-gobernanza.sql) —
-// estas funciones dan la misma respuesta en el cliente para bloquear la UI
-// antes de llegar al error SQL y para explicar el motivo a la estilista.
+// Guardarraíles clínicos capilares portados al motor activo `appointments` (A13).
 //
-// IMPORTANTE: clasificarServicio() es espejo de public.clasificar_servicio()
-// en la migración. Si cambias los patrones aquí, cámbialos allá.
+// Regla de arquitectura multi-vertical (Ola B + Ola C2):
+// - Las funciones base (`clasificarServicio`, `parcheValidoPara`,
+//   `evaluarConfirmacionCita`, `duracionBloqueoTipo4`, `solapaConBloqueoTipo4`)
+//   mantienen paridad estricta con la capa legal (`tests/gobernanza.legal.test.ts`
+//   y `lib/color/integracion.ts`).
+// - En la Agenda operativa (`public.appointments`), `evaluarGuardarrailesCitaAppointments`
+//   se activa ÚNICAMENTE cuando `hairClinicalPackActivo === true` (`hair_studio`),
+//   manteniendo 0 alertas/bloqueos capilares en `nail_bar`, `barber_studio`,
+//   `spa_estetica` y `beauty_lounge`.
 // ══════════════════════════════════════════════════════════════════════════
 
 import type { TipoConsentimiento } from '@/lib/legal';
@@ -15,8 +18,6 @@ import { tieneConsentimientoVigente } from '@/lib/consentimientos';
 
 export type ClaseServicio = 'bloqueo_tipo4' | 'decoloracion' | 'color' | 'otro';
 
-// Catálogo sugerido en el modal de nueva cita. El campo servicio sigue
-// siendo texto libre — la clasificación es por patrones, no por catálogo.
 export const SERVICIOS_AGENDA = [
   'Diagnóstico capilar',
   'Corte',
@@ -28,18 +29,13 @@ export const SERVICIOS_AGENDA = [
   'Instalación de peinado protector',
 ] as const;
 
-// Ventana de la prueba de sensibilidad cutánea (fabricantes): el parche se
-// aplica al menos 48 h antes del servicio; una prueba negativa vale por un
-// máximo de 14 días (la prueba es por aplicación, no de por vida).
 export const PARCHE_MIN_HORAS = 48;
 export const PARCHE_VALIDEZ_DIAS = 14;
 
-// Bloque extendido para servicios tipo 4: 2–4 h, configurable por salón.
 export const BLOQUEO_TIPO4_MIN_MINUTOS = 120;
 export const BLOQUEO_TIPO4_MAX_MINUTOS = 240;
 export const BLOQUEO_TIPO4_DEFAULT_MINUTOS = 180;
 
-// Espejo TS de public.clasificar_servicio(text).
 export function clasificarServicio(servicio: string | null | undefined): ClaseServicio {
   if (!servicio) return 'otro';
   const s = servicio.toLowerCase();
@@ -58,7 +54,8 @@ export function clasificarServicio(servicio: string | null | undefined): ClaseSe
     s.includes('balayage') ||
     s.includes('babylight') ||
     s.includes('highlight') ||
-    s.includes('platino')
+    s.includes('platino') ||
+    s.includes('platinado')
   ) {
     return 'decoloracion';
   }
@@ -73,7 +70,6 @@ export function clasificarServicio(servicio: string | null | undefined): ClaseSe
   return 'otro';
 }
 
-// Duración efectiva del bloque tipo 4 según config del salón (clamp 2–4 h).
 export function duracionBloqueoTipo4(minutosConfigurados?: number | null): number {
   const m = minutosConfigurados ?? BLOQUEO_TIPO4_DEFAULT_MINUTOS;
   return Math.min(
@@ -82,19 +78,14 @@ export function duracionBloqueoTipo4(minutosConfigurados?: number | null): numbe
   );
 }
 
-// ── Prueba de sensibilidad ─────────────────────────────────────────────────
-
 export interface PruebaSensibilidad {
   id: string;
   clientaId: string;
-  aplicadoAt: string;   // ISO
+  aplicadoAt: string;
   resultado: 'negativo' | 'positivo';
   notas?: string;
 }
 
-// ¿Hay un parche negativo válido para un servicio en fechaServicio?
-// Válido = aplicado al menos PARCHE_MIN_HORAS antes y no más viejo que
-// PARCHE_VALIDEZ_DIAS respecto de la fecha del servicio.
 export function parcheValidoPara(
   pruebas: Pick<PruebaSensibilidad, 'aplicadoAt' | 'resultado'>[],
   fechaServicio: Date
@@ -108,10 +99,8 @@ export function parcheValidoPara(
   });
 }
 
-// ── Solapes ────────────────────────────────────────────────────────────────
-
 export interface IntervaloCita {
-  fecha: string; // ISO del inicio
+  fecha: string;
   duracionMinutos: number;
   servicio?: string | null;
   estado?: string | null;
@@ -122,15 +111,12 @@ function intervalo(c: IntervaloCita): [number, number] {
   return [inicio, inicio + (c.duracionMinutos || 60) * 60_000];
 }
 
-// Una cita nueva no puede pisar un bloque extendido tipo 4, ni un bloque
-// tipo 4 puede pisar citas existentes. Las citas canceladas / no-show no
-// bloquean.
 export function solapaConBloqueoTipo4(
   nueva: IntervaloCita,
   existentes: IntervaloCita[]
 ): boolean {
   const activa = (c: IntervaloCita) =>
-    !['cancelada', 'no_show'].includes(c.estado ?? 'pendiente');
+    !['cancelada', 'cancelled', 'no_show'].includes(c.estado ?? 'pendiente');
   if (!activa(nueva)) return false;
   const nuevaEsBloqueo = clasificarServicio(nueva.servicio) === 'bloqueo_tipo4';
   const [ni, nf] = intervalo(nueva);
@@ -143,15 +129,11 @@ export function solapaConBloqueoTipo4(
   });
 }
 
-// ── Confirmación de citas ──────────────────────────────────────────────────
-
 export interface BloqueoConfirmacion {
   codigo: 'parche_sensibilidad' | 'consentimiento_quimico';
   mensaje: string;
 }
 
-// Evalúa los bloqueos de la confirmación de una cita (espejo del trigger).
-// Devuelve [] cuando la cita puede confirmarse.
 export function evaluarConfirmacionCita(params: {
   servicio: string | null | undefined;
   fechaCita: Date;
@@ -170,7 +152,7 @@ export function evaluarConfirmacionCita(params: {
     bloqueos.push({
       codigo: 'parche_sensibilidad',
       mensaje:
-        'Clienta nueva en color o con cambio de marca química: registra una prueba de sensibilidad negativa aplicada al menos 48 horas antes de la cita (validez 14 días).',
+        'Cliente nuevo en color o con cambio de marca química: registra una prueba de sensibilidad negativa aplicada al menos 48 horas antes de la cita (validez 14 días).',
     });
   }
 
@@ -184,7 +166,7 @@ export function evaluarConfirmacionCita(params: {
       bloqueos.push({
         codigo: 'consentimiento_quimico',
         mensaje:
-          'La decoloración no se confirma sin el consentimiento informado de servicios químicos firmado y vigente de la clienta.',
+          'La decoloración requiere el consentimiento informado de servicios químicos firmado y vigente en la ficha del cliente.',
       });
     }
   }
@@ -192,13 +174,12 @@ export function evaluarConfirmacionCita(params: {
   return bloqueos;
 }
 
-// Traduce los errores del trigger SQL a mensajes accionables para la UI.
 export function traducirErrorAgenda(mensaje: string): string {
   if (mensaje.includes('PARCHE_SENSIBILIDAD_REQUERIDO')) {
-    return 'Falta la prueba de sensibilidad: regístrala en la ficha de la clienta (aplicada al menos 48 h antes de la cita).';
+    return 'Falta la prueba de sensibilidad: regístrala en la ficha del cliente (aplicada al menos 48 h antes de la cita).';
   }
   if (mensaje.includes('CONSENTIMIENTO_QUIMICO_REQUERIDO')) {
-    return 'Falta el consentimiento de servicios químicos: la clienta debe firmarlo en su ficha antes de confirmar la decoloración.';
+    return 'Falta el consentimiento de servicios químicos: el cliente debe firmarlo en su ficha antes de confirmar la decoloración.';
   }
   if (mensaje.includes('AGENDA_BLOQUEADA')) {
     return 'Ese horario está reservado por un bloque extendido (día de lavado tipo 4 / instalación protectora). Elige otro horario.';
@@ -207,4 +188,114 @@ export function traducirErrorAgenda(mensaje: string): string {
     return 'Tu suscripción está vencida: renueva tu plan para seguir agendando.';
   }
   return 'No se pudo guardar la cita. Intenta de nuevo.';
+}
+
+export interface EvaluarGuardarrailesAppointmentsParams {
+  hairClinicalPackActivo: boolean;
+  servicioNombre?: string | null;
+  servicioCategoria?: string | null;
+  duracionActualMinutos?: number | null;
+  bloqueoTipo4Minutos?: number | null;
+  fechaCita: Date;
+  cliente?: {
+    id?: string | null;
+    nuevaEnColor?: boolean;
+    cambioMarcaQuimica?: boolean;
+    tipoCabelloPrincipal?: string | null;
+  } | null;
+  pruebas?: Pick<PruebaSensibilidad, 'aplicadoAt' | 'resultado'>[];
+  consentimientos?: { tipo: TipoConsentimiento; versionAceptada: string; aceptado: boolean }[];
+}
+
+export interface ResultadoGuardarrailesAppointments {
+  aplicaPackCapilar: boolean;
+  claseServicio: ClaseServicio;
+  sugerenciaDuracionTipo4Minutos: number | null;
+  alertaParche48h: string | null;
+  bloqueoConsentimientoDecoloracion: string | null;
+  bloqueosConfirmacion: BloqueoConfirmacion[];
+}
+
+/**
+ * Evalúa los guardarraíles capilares sobre el motor activo `appointments` (A13):
+ * - Si `hairClinicalPackActivo` es `false` (`nail_bar`, `barber_studio`, `spa_estetica`, `beauty_lounge`),
+ *   devuelve todo en `null`/`[]` sin interferir jamás con servicios no capilares.
+ * - Si `hairClinicalPackActivo` es `true` (`hair_studio`), evalúa parche 48 h, consentimiento
+ *   químico previo a decoloración y sugerencia de bloque extendido para cabello tipo 4.
+ */
+export function evaluarGuardarrailesCitaAppointments(
+  params: EvaluarGuardarrailesAppointmentsParams
+): ResultadoGuardarrailesAppointments {
+  if (!params.hairClinicalPackActivo) {
+    return {
+      aplicaPackCapilar: false,
+      claseServicio: 'otro',
+      sugerenciaDuracionTipo4Minutos: null,
+      alertaParche48h: null,
+      bloqueoConsentimientoDecoloracion: null,
+      bloqueosConfirmacion: [],
+    };
+  }
+
+  let clase = clasificarServicio(params.servicioNombre);
+  if (clase === 'otro' && params.servicioCategoria) {
+    const cat = params.servicioCategoria.toLowerCase();
+    if (cat === 'decoloracion') clase = 'decoloracion';
+    else if (cat === 'color') clase = 'color';
+  }
+
+  const esClienteTipo4 = Boolean(
+    params.cliente?.tipoCabelloPrincipal &&
+      params.cliente.tipoCabelloPrincipal.trim().startsWith('4')
+  );
+  const requiereSugerenciaTipo4 =
+    clase === 'bloqueo_tipo4' ||
+    (esClienteTipo4 && (clase === 'decoloracion' || clase === 'color' || params.servicioCategoria === 'rizos'));
+
+  const duracionRecomendada = duracionBloqueoTipo4(params.bloqueoTipo4Minutos);
+  const duracionActual = params.duracionActualMinutos ?? 60;
+  const sugerenciaDuracionTipo4Minutos =
+    requiereSugerenciaTipo4 && duracionActual < duracionRecomendada
+      ? duracionRecomendada
+      : null;
+
+  const servicioEvaluado =
+    clase === 'decoloracion'
+      ? 'Decoloración'
+      : clase === 'color'
+        ? 'Color / tinte'
+        : params.servicioNombre ?? null;
+
+  const bloqueosConfirmacion = params.cliente
+    ? evaluarConfirmacionCita({
+        servicio: servicioEvaluado,
+        fechaCita: params.fechaCita,
+        clienta: {
+          nuevaEnColor: params.cliente.nuevaEnColor,
+          cambioMarcaQuimica: params.cliente.cambioMarcaQuimica,
+        },
+        pruebas: params.pruebas ?? [],
+        consentimientos: params.consentimientos ?? [],
+      })
+    : [];
+
+  let alertaParche48h =
+    bloqueosConfirmacion.find((b) => b.codigo === 'parche_sensibilidad')?.mensaje ?? null;
+
+  if (!alertaParche48h && (clase === 'color' || clase === 'decoloracion') && !params.cliente?.id) {
+    alertaParche48h =
+      'Servicio químico capilar: verifica prueba de sensibilidad 48 h antes si es primera coloración o cambio de marca.';
+  }
+
+  const bloqueoConsentimientoDecoloracion =
+    bloqueosConfirmacion.find((b) => b.codigo === 'consentimiento_quimico')?.mensaje ?? null;
+
+  return {
+    aplicaPackCapilar: true,
+    claseServicio: clase,
+    sugerenciaDuracionTipo4Minutos,
+    alertaParche48h,
+    bloqueoConsentimientoDecoloracion,
+    bloqueosConfirmacion,
+  };
 }

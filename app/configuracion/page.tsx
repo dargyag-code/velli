@@ -40,12 +40,21 @@ import { getProfile, updateProfile, signOut, COLOR_VELLI } from '@/lib/profile';
 import type { Profile } from '@/lib/profile';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
 import { PLANES } from '@/lib/subscription/plans';
-import EditorMarca from '@/components/marca/EditorMarca';
 import {
+  PRESETS_COLOR_ACENTO_VELI,
+  PRESETS_COLOR_PRIMARIO_VELI,
+  VELI_DEFAULT_ACCENT_COLOR,
+  VELI_DEFAULT_PRIMARY_COLOR,
   actualizarContextoOrganizacionCliente,
-  actualizarLogoBrandSettings,
+  esColorMarcaProhibido,
+  esSlugOrganizacionValido,
+  guardarBrandSettingsOrganizacion,
+  normalizarHexVelvet,
+  normalizarSlugOrganizacion,
   obtenerBrandSettingsOrganizacion,
   obtenerEtiquetaWorkspacePorVertical,
+  sincronizarIdentidadEstudioCliente,
+  verificarDisponibilidadSlugOrganizacion,
 } from '@/lib/organizations';
 import { createClient } from '@/lib/supabase/client';
 import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
@@ -77,6 +86,17 @@ export default function ConfiguracionPage() {
   const [editingMarca, setEditingMarca] = useState(false);
   const [marcaLogoPreview, setMarcaLogoPreview] = useState<string | null>(null);
   const [marcaLogoActual, setMarcaLogoActual] = useState<string | null>(null);
+  const [marcaDisplayName, setMarcaDisplayName] = useState('');
+  const [marcaPrimaryColor, setMarcaPrimaryColor] = useState(VELI_DEFAULT_PRIMARY_COLOR);
+  const [marcaAccentColor, setMarcaAccentColor] = useState(VELI_DEFAULT_ACCENT_COLOR);
+  const [marcaPublicTagline, setMarcaPublicTagline] = useState('');
+  const [marcaLegalFooter, setMarcaLegalFooter] = useState('');
+  const [marcaSlug, setMarcaSlug] = useState('');
+  const [estadoSlug, setEstadoSlug] = useState<{
+    tipo: 'idle' | 'ok' | 'error';
+    mensaje?: string;
+  }>({ tipo: 'idle' });
+  const [avisoColorPrimario, setAvisoColorPrimario] = useState<string | null>(null);
   const [savingMarca, setSavingMarca] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
@@ -102,14 +122,24 @@ export default function ConfiguracionPage() {
         let logoInicial = p?.logoUrl ?? null;
 
         if (org) {
+          setMarcaSlug(org.slug ?? '');
           const brand = await obtenerBrandSettingsOrganizacion(createClient(), org.id, {
             organizationId: org.id,
-            nombreSalon: p?.nombreSalon,
+            nombreSalon: p?.nombreSalon || org.name,
             logoUrl: p?.logoUrl,
             colorPrimario: p?.colorPrimario,
           }).catch(() => null);
-          if (brand?.logoUrl) {
-            logoInicial = brand.logoUrl;
+          if (brand) {
+            if (brand.logoUrl) {
+              logoInicial = brand.logoUrl;
+            }
+            setMarcaDisplayName(brand.displayName);
+            setMarcaPrimaryColor(brand.primaryColor);
+            setMarcaAccentColor(brand.accentColor);
+            setMarcaPublicTagline(brand.publicTagline ?? '');
+            setMarcaLegalFooter(brand.legalFooter ?? '');
+          } else {
+            setMarcaDisplayName(org.name || p?.nombreSalon || '');
           }
         }
 
@@ -144,6 +174,37 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const validarSlugEnVivo = async (valorRaw: string) => {
+    const limpio = normalizarSlugOrganizacion(valorRaw);
+    setMarcaSlug(limpio);
+    if (!orgActiva) return;
+    if (!esSlugOrganizacionValido(limpio)) {
+      setEstadoSlug({
+        tipo: 'error',
+        mensaje: 'Usa al menos 2 caracteres con letras minúsculas, números y guiones.',
+      });
+      return;
+    }
+    if (limpio === orgActiva.slug) {
+      setEstadoSlug({ tipo: 'ok', mensaje: 'Enlace actual de tu vitrina.' });
+      return;
+    }
+    try {
+      const disp = await verificarDisponibilidadSlugOrganizacion(
+        createClient(),
+        limpio,
+        orgActiva.id
+      );
+      setEstadoSlug(
+        disp.disponible
+          ? { tipo: 'ok', mensaje: `Disponible: /s/${disp.slugNormalizado}` }
+          : { tipo: 'error', mensaje: disp.motivo ?? 'No disponible' }
+      );
+    } catch {
+      setEstadoSlug({ tipo: 'idle' });
+    }
+  };
+
   const guardarMarca = async () => {
     setSavingMarca(true);
     try {
@@ -151,23 +212,72 @@ export default function ConfiguracionPage() {
       if (marcaLogoPreview) {
         logoUrl = await uploadFoto(marcaLogoPreview, 'branding/logo');
       }
-      const updated = await updateProfile({ logoUrl, colorPrimario: COLOR_VELLI });
+
+      const colorPrimarioSeguro = normalizarHexVelvet(
+        marcaPrimaryColor,
+        VELI_DEFAULT_PRIMARY_COLOR
+      );
+      const colorAcentoSeguro = normalizarHexVelvet(
+        marcaAccentColor,
+        VELI_DEFAULT_ACCENT_COLOR
+      );
+      const nombreComercial =
+        marcaDisplayName.trim() ||
+        nombreSalon.trim() ||
+        orgActiva?.name ||
+        profile?.nombreSalon ||
+        'Mi Estudio';
+
+      const updated = await updateProfile({
+        logoUrl,
+        nombreSalon: nombreComercial,
+        colorPrimario: colorPrimarioSeguro,
+      });
+
       if (orgActiva) {
-        await actualizarLogoBrandSettings(createClient(), {
+        const guardado = await guardarBrandSettingsOrganizacion(createClient(), {
           organizationId: orgActiva.id,
-          displayName: updated.nombreSalon || orgActiva.name || updated.nombre,
+          displayName: nombreComercial,
           logoUrl: logoUrl || null,
+          primaryColor: colorPrimarioSeguro,
+          accentColor: colorAcentoSeguro,
+          publicTagline: marcaPublicTagline,
+          legalFooter: marcaLegalFooter,
+          slug: marcaSlug,
+          currentSlug: orgActiva.slug,
         });
+
+        setOrgActiva((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: nombreComercial,
+                slug: guardado.slug ?? prev.slug,
+              }
+            : prev
+        );
+        if (guardado.slug) {
+          setMarcaSlug(guardado.slug);
+          actualizarCacheOrganizacionHeader({ slug: guardado.slug });
+        }
+        setMarcaPrimaryColor(guardado.brand.primaryColor);
+        setMarcaAccentColor(guardado.brand.accentColor);
       }
+
+      setNombreSalon(nombreComercial);
       setProfile({ ...updated, logoUrl: logoUrl || undefined });
       setMarcaLogoActual(logoUrl || null);
       setMarcaLogoPreview(null);
+      setAvisoColorPrimario(null);
       setLogoError(false);
       setEditingMarca(false);
-      showToast('Marca actualizada', 'success');
+      showToast('Identidad de marca actualizada', 'success');
     } catch (e) {
       console.error('[marca.save]', e);
-      showToast('No se pudo guardar tu marca', 'error');
+      showToast(
+        e instanceof Error ? e.message : 'No se pudo guardar tu identidad de marca',
+        'error'
+      );
     } finally {
       setSavingMarca(false);
     }
@@ -177,29 +287,55 @@ export default function ConfiguracionPage() {
     if (savingMarca) return;
     setMarcaLogoPreview(null);
     setMarcaLogoActual(profile?.logoUrl ?? null);
+    setAvisoColorPrimario(null);
+    setEstadoSlug({ tipo: 'idle' });
     setEditingMarca(false);
   };
 
   const saveProfile = async () => {
     setSaving(true);
     try {
+      const nombreSalonLimpio = nombreSalon.trim();
+      const ciudadLimpia = ciudad.trim();
+      const telefonoLimpio = telefono.trim();
       const p = await updateProfile({
         nombre: nombre.trim() || 'Especialista',
-        nombreSalon: nombreSalon.trim(),
-        telefono: telefono.trim(),
-        ciudad: ciudad.trim(),
+        nombreSalon: nombreSalonLimpio,
+        telefono: telefonoLimpio,
+        ciudad: ciudadLimpia,
       });
-      if (orgActiva && orgActiva.role === 'owner') {
-        await actualizarContextoOrganizacionCliente(createClient(), {
+      if (orgActiva && (orgActiva.role === 'owner' || orgActiva.role === 'manager')) {
+        const syncRes = await sincronizarIdentidadEstudioCliente(createClient(), {
           organizationId: orgActiva.id,
-          city: ciudad.trim() || null,
-          ...(nombreSalon.trim() ? { name: nombreSalon.trim() } : {}),
-          ...(telefono.trim() ? { whatsappPhone: telefono.trim() } : {}),
-        }).catch(() => {});
+          displayName: nombreSalonLimpio || undefined,
+          city: ciudadLimpia || null,
+          whatsappPhone: telefonoLimpio || null,
+          currentSlug: orgActiva.slug,
+          regenerarSlugSiPlaceholder: true,
+        }).catch(() => ({ slugActualizado: undefined }));
+
+        setOrgActiva((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...(nombreSalonLimpio ? { name: nombreSalonLimpio } : {}),
+                city: ciudadLimpia || null,
+                whatsappPhone: telefonoLimpio || null,
+                ...(syncRes.slugActualizado ? { slug: syncRes.slugActualizado } : {}),
+              }
+            : prev
+        );
+        if (nombreSalonLimpio) {
+          setMarcaDisplayName(nombreSalonLimpio);
+        }
+        if (syncRes.slugActualizado) {
+          setMarcaSlug(syncRes.slugActualizado);
+          actualizarCacheOrganizacionHeader({ slug: syncRes.slugActualizado });
+        }
       }
       setProfile(p);
       setSaveOk(true);
-      showToast('Perfil actualizado', 'success');
+      showToast('Perfil e identidad sincronizados', 'success');
       setTimeout(() => {
         setSaveOk(false);
         setEditingProfile(false);
@@ -482,14 +618,14 @@ export default function ConfiguracionPage() {
 
           {!esSpecialist &&
             (editingMarca ? (
-              <div className="p-5">
-                {orgActiva ? (
+              <div className="p-5 space-y-4">
+                {orgActiva && (
                   <VelvetImageUploader
                     organizationId={orgActiva.id}
                     folder="brand"
                     shape="square"
-                    label="Logotipo oficial del salón"
-                    helperText="JPG, PNG o WebP · máx. 3 MB · visible en tu vitrina pública"
+                    label="Logotipo oficial del estudio"
+                    helperText="JPG, PNG o WebP · máx. 3 MB · visible en tu vitrina pública y comprobantes"
                     value={marcaLogoActual}
                     onChange={(nextUrl) => {
                       setMarcaLogoPreview(null);
@@ -498,36 +634,177 @@ export default function ConfiguracionPage() {
                     }}
                     disabled={savingMarca}
                   />
-                ) : (
-                  <EditorMarca
-                    logoSrc={marcaLogoPreview ?? marcaLogoActual}
-                    onLogo={(dataUrl) => {
-                      if (dataUrl) {
-                        setMarcaLogoPreview(dataUrl);
-                      } else {
-                        setMarcaLogoPreview(null);
-                        setMarcaLogoActual(null);
-                      }
-                    }}
-                    nombreSalon={profile?.nombreSalon}
-                  />
                 )}
-                <div className="flex items-center gap-2.5 mt-4">
+
+                <FieldVelvet
+                  label="Nombre comercial público"
+                  value={marcaDisplayName}
+                  onChange={setMarcaDisplayName}
+                  placeholder="Ej. Estudio Norte"
+                />
+
+                {orgActiva && (
+                  <div>
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
+                      Enlace público de vitrina (/s/slug)
+                    </label>
+                    <div className="flex items-center rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus-within:bg-white overflow-hidden">
+                      <span className="px-3 py-2.5 text-xs font-mono text-[#71717A] border-r border-[#E4E4E7]">
+                        /s/
+                      </span>
+                      <input
+                        type="text"
+                        value={marcaSlug}
+                        onChange={(e) => {
+                          void validarSlugEnVivo(e.target.value);
+                        }}
+                        placeholder="estudio-norte"
+                        className="flex-1 min-h-[42px] px-3 py-2 bg-transparent font-mono text-xs font-semibold text-[#111111] outline-none"
+                      />
+                    </div>
+                    {estadoSlug.mensaje && (
+                      <p
+                        className={`m-0 mt-1 text-[11px] font-medium ${
+                          estadoSlug.tipo === 'error'
+                            ? 'text-[#DC2626]'
+                            : estadoSlug.tipo === 'ok'
+                              ? 'text-[#15803D]'
+                              : 'text-[#71717A]'
+                        }`}
+                      >
+                        {estadoSlug.mensaje}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
+                      Color primario (vitrina y /c/token)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRESETS_COLOR_PRIMARIO_VELI.map((preset) => {
+                        const sel =
+                          marcaPrimaryColor.trim().toUpperCase() === preset.hex;
+                        return (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() => {
+                              setMarcaPrimaryColor(preset.hex);
+                              setAvisoColorPrimario(null);
+                            }}
+                            title={preset.label}
+                            className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                              sel
+                                ? 'border-[#111111] bg-[#F4F4F5] text-[#111111]'
+                                : 'border-[#E4E4E7] bg-white text-[#52525B]'
+                            }`}
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-sm border border-[#E4E4E7]"
+                              style={{ backgroundColor: preset.hex }}
+                            />
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={7}
+                      value={marcaPrimaryColor}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (esColorMarcaProhibido(raw)) {
+                          setMarcaPrimaryColor(VELI_DEFAULT_PRIMARY_COLOR);
+                          setAvisoColorPrimario(
+                            'Ese tono legado está retirado; se aplicó #111111 (Base Neutra Veli).'
+                          );
+                          return;
+                        }
+                        setAvisoColorPrimario(null);
+                        setMarcaPrimaryColor(raw);
+                      }}
+                      placeholder="#111111"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
+                    />
+                    {avisoColorPrimario && (
+                      <p className="m-0 text-[11px] text-[#B45309]">{avisoColorPrimario}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
+                      Color de acento suave
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRESETS_COLOR_ACENTO_VELI.map((preset) => {
+                        const sel =
+                          marcaAccentColor.trim().toUpperCase() === preset.hex;
+                        return (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() => setMarcaAccentColor(preset.hex)}
+                            title={preset.label}
+                            className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                              sel
+                                ? 'border-[#111111] bg-[#F4F4F5] text-[#111111]'
+                                : 'border-[#E4E4E7] bg-white text-[#52525B]'
+                            }`}
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-sm border border-[#E4E4E7]"
+                              style={{ backgroundColor: preset.hex }}
+                            />
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={7}
+                      value={marcaAccentColor}
+                      onChange={(e) => setMarcaAccentColor(e.target.value)}
+                      placeholder="#F4F4F5"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
+                    />
+                  </div>
+                </div>
+
+                <FieldVelvet
+                  label="Eslogan público (vitrina)"
+                  value={marcaPublicTagline}
+                  onChange={setMarcaPublicTagline}
+                  placeholder="Ej. Agenda online, precisión técnica y atención personalizada"
+                />
+
+                <FieldVelvet
+                  label="Pie legal (vitrina y comprobantes)"
+                  value={marcaLegalFooter}
+                  onChange={setMarcaLegalFooter}
+                  placeholder="Ej. Estudio Norte SAS · NIT 901.000.000-1"
+                />
+
+                <div className="flex items-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={cancelarMarca}
                     disabled={savingMarca}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-sans text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-lg bg-white hover:bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-sans text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Cancelar
                   </button>
                   <button
                     type="button"
                     onClick={guardarMarca}
-                    disabled={savingMarca}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 border-none"
+                    disabled={savingMarca || estadoSlug.tipo === 'error'}
+                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 border-none"
                   >
-                    {savingMarca ? 'Guardando…' : 'Guardar'}
+                    {savingMarca ? 'Guardando…' : 'Guardar marca'}
                   </button>
                 </div>
               </div>
@@ -535,7 +812,11 @@ export default function ConfiguracionPage() {
               <RowVelvet
                 icon={<Palette size={16} />}
                 title="Tu marca"
-                sub="Logotipo oficial de tu salón"
+                sub={
+                  orgActiva?.slug
+                    ? `Logotipo, colores, pie legal y enlace /s/${orgActiva.slug}`
+                    : 'Logotipo, colores, eslogan y pie legal de tu estudio'
+                }
                 onClick={() => setEditingMarca(true)}
                 rightEl={
                   <span className="inline-flex items-center gap-2 shrink-0">
@@ -622,14 +903,14 @@ export default function ConfiguracionPage() {
             />
           )}
 
-          {!esSpecialist && (
+          {(esOwner || !orgActiva) && (
             <RowVelvet
               icon={<CreditCard size={16} />}
               title="Tu plan"
               sub={descripcionSuscripcion(sub)}
               onClick={() => router.push('/planes')}
               rightEl={
-                <span className="shrink-0 px-3 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans font-bold text-[11px] whitespace-nowrap">
+                <span className="shrink-0 px-3 py-1.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans font-bold text-[11px] whitespace-nowrap">
                   Cambiar de plan
                 </span>
               }
@@ -637,13 +918,13 @@ export default function ConfiguracionPage() {
           )}
         </SectionVelvet>
 
-        {/* 02 · Respaldo y datos del salón (exclusivo owner / manager) */}
+        {/* 02 · Respaldo y datos del estudio (respaldo owner/manager; borrado exclusivo owner) */}
         {!esSpecialist && (
-          <SectionVelvet num="02" eyebrow="Respaldo y datos del salón">
+          <SectionVelvet num="02" eyebrow="Respaldo y datos del estudio">
             <RowVelvet
               icon={<Download size={16} />}
-              title="Descargar respaldo de datos del salón"
-              sub="Guarda una copia segura de las clientas e historial de tu salón"
+              title="Descargar respaldo de datos del estudio"
+              sub="Guarda una copia segura en JSON de los clientes e historial de tu estudio"
               onClick={handleExport}
               rightEl={
                 exportLoading ? (
@@ -653,17 +934,19 @@ export default function ConfiguracionPage() {
             />
             <RowVelvet
               icon={<Upload size={16} />}
-              title="Restaurar respaldo de datos del salón"
+              title="Restaurar respaldo de datos del estudio"
               sub="Recupera una copia previa sin borrar los registros actuales"
               onClick={handleImport}
             />
-            <RowVelvet
-              icon={<Trash2 size={16} />}
-              title="Borrar todos los datos"
-              sub="Elimina tus clientas y consultas"
-              onClick={() => setShowClearConfirm(true)}
-              danger
-            />
+            {(esOwner || !orgActiva) && (
+              <RowVelvet
+                icon={<Trash2 size={16} />}
+                title="Borrar todos los datos"
+                sub="Elimina todos los clientes y consultas del estudio (solo titular)"
+                onClick={() => setShowClearConfirm(true)}
+                danger
+              />
+            )}
           </SectionVelvet>
         )}
 

@@ -20,6 +20,7 @@ import type { VerticalSalon } from '@/lib/flags/verticales';
 import {
   actualizarContextoOrganizacionCliente,
   obtenerContextoOrganizacionActivaCliente,
+  sincronizarIdentidadEstudioCliente,
 } from '@/lib/organizations';
 import {
   FACTORES_CONSUMO_DEFECTO,
@@ -91,6 +92,7 @@ export default function OnboardingExpressPage() {
 
   // Paso 1 · Identidad, Ciudad y Canal de Cierre
   const [orgId, setOrgId] = useState<string | null>(null);
+  const [orgSlugActual, setOrgSlugActual] = useState<string | null>(null);
   const [nombreSalon, setNombreSalon] = useState('');
   const [ciudad, setCiudad] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -128,6 +130,7 @@ export default function OnboardingExpressPage() {
 
         if (orgCtx) {
           setOrgId(orgCtx.organizationId);
+          setOrgSlugActual(orgCtx.slug || null);
           setVertical(orgCtx.vertical);
           setServiciosSeleccionados(
             construirSeleccionPopularPorDefecto(orgCtx.vertical, codInferido, 'estandar')
@@ -160,11 +163,14 @@ export default function OnboardingExpressPage() {
   }) => {
     const supabase = createClient();
     let targetOrgId = orgId;
+    let slugBase = orgSlugActual;
     if (!targetOrgId) {
       const orgCtx = await obtenerContextoOrganizacionActivaCliente(supabase).catch(() => null);
       if (orgCtx?.organizationId) {
         targetOrgId = orgCtx.organizationId;
+        slugBase = orgCtx.slug || null;
         setOrgId(orgCtx.organizationId);
+        setOrgSlugActual(orgCtx.slug || null);
       }
     }
     if (!targetOrgId) return;
@@ -172,6 +178,20 @@ export default function OnboardingExpressPage() {
       organizationId: targetOrgId,
       ...patch,
     });
+    if (patch.name?.trim()) {
+      const sync = await sincronizarIdentidadEstudioCliente(supabase, {
+        organizationId: targetOrgId,
+        displayName: patch.name.trim(),
+        city: patch.city,
+        whatsappPhone: patch.whatsappPhone,
+        vertical: patch.vertical,
+        currentSlug: slugBase,
+        regenerarSlugSiPlaceholder: true,
+      }).catch(() => ({ slugActualizado: undefined }));
+      if (sync.slugActualizado) {
+        setOrgSlugActual(sync.slugActualizado);
+      }
+    }
   };
 
   const persistirMenuCalibrado = async (
@@ -366,6 +386,8 @@ export default function OnboardingExpressPage() {
       await persistirOrganizacionVerificada({
         vertical,
         ...(ciudad.trim() ? { city: ciudad.trim() } : {}),
+        ...(nombreSalon.trim() ? { name: nombreSalon.trim() } : {}),
+        ...(whatsapp.trim() ? { whatsappPhone: whatsapp.trim() } : {}),
       });
       await updateProfile({
         colorPrimario: COLOR_VELLI,

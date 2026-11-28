@@ -1,7 +1,10 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { obtenerMembresiaActiva, type OrganizationMemberRecord } from './index';
-import { SPECIALIST_FALLBACK_ROUTE } from './navegacion';
+import {
+  MANAGER_BILLING_FALLBACK_ROUTE,
+  SPECIALIST_FALLBACK_ROUTE,
+} from './navegacion';
 
 /**
  * Obtiene la membresía activa del usuario autenticado en el servidor.
@@ -22,10 +25,8 @@ export async function obtenerMembresiaActivaServidor(): Promise<OrganizationMemb
 }
 
 /**
- * Guardia de servidor para rutas financieras y de calibración (`/reportes`,
- * `/configuracion/precios`, `/planes`). Redirige limpiamente a `/agenda` cuando
- * el usuario autenticado tiene rol `specialist`, evitando pantallas rotas o
- * errores 403 en consola.
+ * Guardia de servidor para rutas administrativas (`/reportes`, `/configuracion/precios`, `/vitrina`).
+ * Redirige limpiamente a `/agenda` cuando el usuario autenticado tiene rol `specialist`.
  */
 export async function protegerRutaSoloAdminEnServidor(
   destinoFallback: string = SPECIALIST_FALLBACK_ROUTE
@@ -33,5 +34,22 @@ export async function protegerRutaSoloAdminEnServidor(
   const membership = await obtenerMembresiaActivaServidor();
   if (membership?.role === 'specialist') {
     redirect(destinoFallback);
+  }
+}
+
+/**
+ * Guardia estricta de servidor para facturación (`/planes` · A7):
+ * únicamente el titular `owner` puede consultar o pagar planes del estudio.
+ */
+export async function protegerRutaSoloOwnerEnServidor(
+  destinoManager: string = MANAGER_BILLING_FALLBACK_ROUTE,
+  destinoSpecialist: string = SPECIALIST_FALLBACK_ROUTE
+): Promise<void> {
+  const membership = await obtenerMembresiaActivaServidor();
+  if (membership?.role === 'specialist') {
+    redirect(destinoSpecialist);
+  }
+  if (membership && membership.role !== 'owner') {
+    redirect(destinoManager);
   }
 }

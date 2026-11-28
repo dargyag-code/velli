@@ -233,7 +233,9 @@ describe('2. Brand Settings: resolución, sanitización Velvet Studio y proyecci
     expect(publico.primaryColor).toBe('#52142B');
   });
 
-  it('aplica fallback seguro Velvet Studio (#3B0D1E / #E8CFC8) ante negro puro, verde legado o inyección CSS', () => {
+  it('aplica fallback seguro Base Neutra Veli (#111111 / #F4F4F5) ante #3B0D1E, negro puro, verde legado o inyección CSS', () => {
+    expect(normalizarHexVelvet('#3B0D1E')).toBe(VELVET_DEFAULT_PRIMARY_COLOR);
+    expect(normalizarHexVelvet('#3b0d1e')).toBe(VELVET_DEFAULT_PRIMARY_COLOR);
     expect(normalizarHexVelvet('#000000')).toBe(VELVET_DEFAULT_PRIMARY_COLOR);
     expect(normalizarHexVelvet('#2D5A27')).toBe(VELVET_DEFAULT_PRIMARY_COLOR);
     expect(normalizarHexVelvet('red; background:url(evil)')).toBe(VELVET_DEFAULT_PRIMARY_COLOR);
@@ -283,7 +285,7 @@ describe('2. Brand Settings: resolución, sanitización Velvet Studio y proyecci
 
     const desdeDb = await obtenerBrandSettingsOrganizacion(mockClient, 'org-2');
     expect(desdeDb.displayName).toBe('Casa Ciruela');
-    expect(desdeDb.primaryColor).toBe('#3B0D1E');
+    expect(desdeDb.primaryColor).toBe('#111111');
     expect(desdeDb.publicTagline).toBe('Alta peluquería');
   });
 });
