@@ -24,7 +24,12 @@ import {
 } from '@/lib/agenda/disponibilidad';
 import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
 import { normalizarHexVelvet } from '@/lib/organizations/brand';
-import { resolverPrecioVariante } from '@/lib/vitrina/motor';
+import {
+  formatearCategoriaVitrinaPorVertical,
+  obtenerPlaceholderBusquedaVitrina,
+  obtenerPlaceholderNotasReservaVitrina,
+  resolverPrecioVariante,
+} from '@/lib/vitrina/motor';
 import type {
   CatalogProductVariant,
   PublicCatalogProduct,
@@ -48,23 +53,6 @@ interface SpecialistDisponibilidad {
   id: string;
   name: string;
   slots: AvailableSlot[];
-}
-
-const CATEGORY_LABELS: Record<string, string> = {
-  color: 'Coloración',
-  decoloracion: 'Diseño de Rubios',
-  tratamiento: 'Tratamientos',
-  corte: 'Corte & Diseño',
-  alisado: 'Alisados & Forma',
-  rizos: 'Rizos & Textura',
-  peinado: 'Peinado',
-  cuero_cabelludo: 'Cuero Cabelludo',
-  extensiones: 'Extensiones',
-  otro: 'Servicios',
-};
-
-function formatearCategoria(cat: string): string {
-  return CATEGORY_LABELS[cat.toLowerCase()] ?? cat;
 }
 
 export default function VitrinaPublicaClient({
@@ -129,14 +117,11 @@ export default function VitrinaPublicaClient({
   } | null>(null);
 
   const primaryColor = normalizarHexVelvet(data.brand.primaryColor, '#111111');
-  const placeholderServicios =
-    data.organization.vertical === 'barber_studio'
-      ? 'Buscar corte, barba o ritual…'
-      : data.organization.vertical === 'nail_bar'
-        ? 'Buscar servicio o diseño…'
-        : data.organization.vertical === 'spa_estetica'
-          ? 'Buscar protocolo o tratamiento…'
-          : 'Buscar servicio por nombre o categoría…';
+  const verticalVitrina = data.organization.vertical;
+  const placeholderServicios = obtenerPlaceholderBusquedaVitrina(verticalVitrina);
+  const placeholderNotasCita = obtenerPlaceholderNotasReservaVitrina(verticalVitrina);
+  const etiquetaCategoriaServicio = (srv: PublicServiceItem) =>
+    formatearCategoriaVitrinaPorVertical(srv.category, verticalVitrina, srv.name);
 
   const cambiarTab = (next: 'servicios' | 'tienda') => {
     setTab(next);
@@ -261,22 +246,28 @@ export default function VitrinaPublicaClient({
   const categoriasDisponibles = useMemo(() => {
     const origen =
       tabActiva === 'servicios'
-        ? servicios.map((s) => formatearCategoria(s.category))
+        ? servicios.map((s) =>
+            formatearCategoriaVitrinaPorVertical(s.category, verticalVitrina, s.name)
+          )
         : productos.map((p) => p.category);
     return Array.from(new Set(origen.filter(Boolean)));
-  }, [tabActiva, servicios, productos]);
+  }, [tabActiva, servicios, productos, verticalVitrina]);
 
   const serviciosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return servicios.filter((s) => {
-      const catLabel = formatearCategoria(s.category);
+      const catLabel = formatearCategoriaVitrinaPorVertical(
+        s.category,
+        verticalVitrina,
+        s.name
+      );
       if (categoriaActiva !== 'todas' && catLabel !== categoriaActiva) return false;
       if (q && !s.name.toLowerCase().includes(q) && !catLabel.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [servicios, busqueda, categoriaActiva]);
+  }, [servicios, busqueda, categoriaActiva, verticalVitrina]);
 
   const productosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -610,7 +601,7 @@ export default function VitrinaPublicaClient({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] px-2.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B]">
-                        {formatearCategoria(srv.category)}
+                        {etiquetaCategoriaServicio(srv)}
                       </span>
                       {srv.durationMinutes && (
                         <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#71717A] tabular-nums">
@@ -625,13 +616,23 @@ export default function VitrinaPublicaClient({
                     </h2>
 
                     <div className="mt-2 flex items-baseline gap-1.5">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
-                        Desde
-                      </span>
-                      <span className="font-display text-xl font-bold text-[#111111] tabular-nums">
-                        {formatearPrecioCop(srv.priceCop)}
-                      </span>
-                      <span className="text-[11px] text-[#71717A] font-semibold">COP</span>
+                      {srv.priceCop > 0 ? (
+                        <>
+                          {srv.esPrecioDesde === true && (
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+                              Desde
+                            </span>
+                          )}
+                          <span className="font-display text-xl font-bold text-[#111111] tabular-nums">
+                            {formatearPrecioCop(srv.priceCop)}
+                          </span>
+                          <span className="text-[11px] text-[#71717A] font-semibold">COP</span>
+                        </>
+                      ) : (
+                        <span className="font-sans text-sm font-semibold text-[#52525B]">
+                          Tarifa por consultar
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -823,7 +824,7 @@ export default function VitrinaPublicaClient({
           )}
           {data.organization.conMarcaVelli && (
             <p className="m-0 font-sans text-[11px] text-[#71717A]">
-              Vitrina digital con respaldo de Veli · {appHost}
+              Impulsado por Veli · {appHost}
             </p>
           )}
         </footer>
@@ -1042,7 +1043,7 @@ export default function VitrinaPublicaClient({
                     maxLength={300}
                     value={citaNotas}
                     onChange={(e) => setCitaNotas(e.target.value)}
-                    placeholder="Ej. Tengo tinte previo o largo medio"
+                    placeholder={placeholderNotasCita}
                     className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
                   />
                 </label>

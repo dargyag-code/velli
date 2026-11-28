@@ -792,7 +792,7 @@ export default function ConfiguracionPage() {
           icon={<Trash2 size={22} />}
           eyebrow="Atención"
           title="¿Borrar todos los datos?"
-          description="Se eliminarán todas tus clientas y consultas. No se puede deshacer. Descarga un respaldo de datos del salón antes si deseas conservarlas."
+          description="Se eliminarán todos tus clientes y consultas. No se puede deshacer. Descarga un respaldo de datos del estudio antes si deseas conservarlos."
           confirmLabel="Sí, borrar todo"
           onCancel={() => setShowClearConfirm(false)}
           onConfirm={handleClearAll}

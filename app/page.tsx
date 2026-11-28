@@ -26,7 +26,11 @@ import { showToast } from '@/lib/toast';
 import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
 import { obtenerPackPopularPorVertical } from '@/lib/catalogos/catalogoMaestroColombia';
 import { mapearCategoriaCatalogoADb } from '@/components/catalogos/SelectorCatalogoColombia';
-import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
+import {
+  obtenerOrganizacionActivaPanel,
+  type OrganizacionPanelResumen,
+} from '@/lib/vitrina';
+import { tieneMarcaBlancaPlan } from '@/lib/subscription/plans';
 import { numeroWhatsApp } from '@/lib/whatsapp';
 import {
   CATALOGO_VARIABLES,
@@ -35,6 +39,8 @@ import {
   evaluarAvisosEstandar,
   evaluarBloqueoServicioCotizador,
   esServicioQuimico,
+  esUuidValido,
+  vincularCotizacionACitaLocal,
   calcularPrecioCotizacion,
   calcularCostoProducto,
   calcularPrecioUnitarioProducto,
@@ -198,11 +204,22 @@ function VelliWorkspaceInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabUrl = searchParams.get('tab');
+  const appointmentIdUrl = searchParams.get('appointmentId');
   const clientaIdUrl = searchParams.get('clientaId');
   const estilistaIdUrl = searchParams.get('estilistaId') || searchParams.get('specialistId');
   const servicioIdUrl = searchParams.get('servicioId') || searchParams.get('serviceId');
   const customerNameUrl = searchParams.get('customerName');
   const customerPhoneUrl = searchParams.get('customerPhone');
+
+  const [appointmentIdVinculada, setAppointmentIdVinculada] = useState<string | null>(() =>
+    esUuidValido(appointmentIdUrl) ? appointmentIdUrl.trim() : null
+  );
+
+  useEffect(() => {
+    if (esUuidValido(appointmentIdUrl)) {
+      setAppointmentIdVinculada(appointmentIdUrl.trim());
+    }
+  }, [appointmentIdUrl]);
 
   const tab: 'cotizar' | 'cierre' = tabUrl === 'cierre' ? 'cierre' : 'cotizar';
 
@@ -343,7 +360,7 @@ function VelliWorkspaceInner() {
         setCiudadSalon(prof.ciudad.trim());
       }
 
-      setConMarcaVelli(sub?.plan !== 'pro_ia');
+      setConMarcaVelli(!tieneMarcaBlancaPlan(sub?.plan));
       setPorCobrarCount(pendientesCobro.length);
 
       let svcs = svcsIniciales;
@@ -646,23 +663,10 @@ function VelliWorkspaceInner() {
   const precioBaseActual = useMemo(() => {
     if (!servicioActual) return 0;
     if (plantillaActual) {
-      if (
-        hairClinical.packActivo &&
-        (semillaActual.slug === 'balayage' || semillaActual.slug === 'hidratacion') &&
-        plantillaActual.precioBase === 120_000
-      ) {
-        return semillaActual.tarifaBaseCop;
-      }
       return plantillaActual.precioBase;
     }
     return Math.max(0, Number(precioBaseRapido.replace(/\D/g, '')) || 0);
-  }, [
-    servicioActual,
-    plantillaActual,
-    hairClinical.packActivo,
-    semillaActual,
-    precioBaseRapido,
-  ]);
+  }, [servicioActual, plantillaActual, precioBaseRapido]);
 
   const ajustesActivos = useMemo(
     () => normalizarAjustesVelvetStudio(plantillaActual?.ajustes, verticalEfectiva),
@@ -784,20 +788,22 @@ function VelliWorkspaceInner() {
 
     const gramosPlantilla = consumoPlantilla.gramosTinteBase;
     const gramosBaseEfectivos =
-      semilla.slug === 'balayage' && gramosPlantilla === 90
-        ? semilla.gramosBase
-        : gramosPlantilla ?? gramosBaseSugeridosPorServicio(srv);
+      typeof gramosPlantilla === 'number'
+        ? Math.max(0, gramosPlantilla)
+        : gramosBaseSugeridosPorServicio(srv);
 
     const propPlantilla = consumoPlantilla.proporcionOxidante;
     const proporcionEfectiva =
-      semilla.slug === 'tinte-global' && propPlantilla === 1.5
-        ? semilla.ratioPeroxido
-        : propPlantilla ?? (semilla.ratioPeroxido > 0 ? semilla.ratioPeroxido : 0);
+      typeof propPlantilla === 'number'
+        ? Math.max(0, propPlantilla)
+        : semilla.ratioPeroxido > 0
+          ? semilla.ratioPeroxido
+          : 0;
 
-    const insumosBaseServicio = Math.max(
-      semilla.insumosFijosCop,
-      consumoPlantilla.insumosFijos ?? 0
-    );
+    const insumosBaseServicio =
+      typeof consumoPlantilla.insumosFijos === 'number'
+        ? Math.max(0, consumoPlantilla.insumosFijos)
+        : semilla.insumosFijosCop;
 
     const consumoBase: ConsumoPlantillaInput = {
       ...consumoPlantilla,
@@ -954,6 +960,9 @@ function VelliWorkspaceInner() {
   };
 
   const elegirClientaExistente = (c: Clienta) => {
+    if (appointmentIdVinculada && clientaIdUrl && c.id !== clientaIdUrl) {
+      setAppointmentIdVinculada(null);
+    }
     setModoClientaRapida(false);
     setClientaSeleccionada(c);
     setNombreClientaTexto(c.nombre);
@@ -961,6 +970,9 @@ function VelliWorkspaceInner() {
   };
 
   const activarClientaRapida = () => {
+    if (appointmentIdVinculada) {
+      setAppointmentIdVinculada(null);
+    }
     setModoClientaRapida(true);
     setClientaSeleccionada(null);
     setConsultaVigente(null);
@@ -1061,6 +1073,9 @@ function VelliWorkspaceInner() {
       const estObj = estilistas.find((e) => e.id === estilistaId);
 
       const esSpecialistActual = orgActiva?.role === 'specialist';
+      const appointmentIdParaCotizacion = esUuidValido(appointmentIdVinculada)
+        ? appointmentIdVinculada
+        : null;
       let cotizacion =
         esSpecialistActual && orgActiva
           ? await crearCotizacionOperativaSilla(orgActiva.id, {
@@ -1097,6 +1112,9 @@ function VelliWorkspaceInner() {
               formula: {
                 clientaNombre: clientaFinal?.nombre || nombreLimpio || undefined,
                 enviadaPorWhatsApp: modo === 'whatsapp',
+                ...(appointmentIdParaCotizacion
+                  ? { appointmentId: appointmentIdParaCotizacion }
+                  : {}),
                 ...(usaSinBasculaActual
                   ? {
                       gramosTeoricos: Math.round(calculoCostoTeorico.gramosTinte),
@@ -1114,7 +1132,15 @@ function VelliWorkspaceInner() {
               comisionEstimada: calculoComision.comision,
               comisionDetalle: calculoComision.detalle,
               conMarcaVelli,
+              ...(appointmentIdParaCotizacion
+                ? { perfilExtendido: { appointmentId: appointmentIdParaCotizacion } }
+                : {}),
             });
+
+      if (appointmentIdParaCotizacion) {
+        vincularCotizacionACitaLocal(cotizacion.id, appointmentIdParaCotizacion);
+        setAppointmentIdVinculada(null);
+      }
 
       if (modo === 'whatsapp') {
         if (!esSpecialistActual) {
@@ -1228,6 +1254,7 @@ function VelliWorkspaceInner() {
               verticalOrganizacion={verticalEfectiva}
               mostrarVacio
               onIrACotizar={() => setTab('cotizar')}
+              onCambio={() => cargarDatosSalon()}
               onCountChange={setPorCobrarCount}
             />
           </div>
@@ -1236,7 +1263,7 @@ function VelliWorkspaceInner() {
             <div className="lg:col-span-7 space-y-5">
               {/* ── TARJETA 1: Cliente, Especialista y Servicio ───────── */}
               <section className="bg-white rounded-xl p-5 border border-[#E4E4E7]">
-                <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-2.5">
                     <span className="w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
                       1
@@ -1245,6 +1272,18 @@ function VelliWorkspaceInner() {
                       Cliente, Especialista y Servicio
                     </h2>
                   </div>
+                  {appointmentIdVinculada && (
+                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold text-[#111111]">
+                      <span>Cita vinculada desde Agenda</span>
+                      <button
+                        type="button"
+                        onClick={() => setAppointmentIdVinculada(null)}
+                        className="text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
+                      >
+                        Desvincular
+                      </button>
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
@@ -1420,23 +1459,15 @@ function VelliWorkspaceInner() {
                         plant ?? null,
                         verticalEfectiva
                       );
-                      const baseRef =
-                        plant &&
-                        !(
-                          hairClinical.packActivo &&
-                          (semSrv.slug === 'balayage' || semSrv.slug === 'hidratacion') &&
-                          plant.precioBase === 120_000
-                        )
-                          ? plant.precioBase
-                          : precioBaseSugeridoPorServicio(srv);
+                      const baseRef = plant
+                        ? plant.precioBase
+                        : precioBaseSugeridoPorServicio(srv);
                       const gramosPlant = (plant?.consumo as ConsumoPlantillaInput | undefined)
                         ?.gramosTinteBase;
                       const gramosBaseSrv = srvUsaSinBascula
-                        ? semSrv.slug === 'balayage' && gramosPlant === 90
-                          ? semSrv.gramosBase
-                          : semSrv.slug === 'hidratacion' && (!gramosPlant || gramosPlant === 60)
-                            ? semSrv.gramosBase
-                            : gramosPlant ?? gramosBaseSugeridosPorServicio(srv)
+                        ? typeof gramosPlant === 'number'
+                          ? Math.max(0, gramosPlant)
+                          : gramosBaseSugeridosPorServicio(srv)
                         : 0;
                       const sufijoUnidadSrv = semSrv.unidadFisica === 'onza_30ml' ? 'ml' : 'g';
 

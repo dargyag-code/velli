@@ -14,7 +14,11 @@ import {
   proyectarBrandPublico,
   resolverBrandSettings,
 } from '@/lib/organizations/brand';
-import { normalizarVerticalSalon } from '@/lib/flags/verticales';
+import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import {
+  CATALOGO_MAESTRO_COLOMBIA,
+  normalizarTextoBusqueda,
+} from '@/lib/catalogos/catalogoMaestroColombia';
 import { enlaceWhatsApp, numeroWhatsApp } from '@/lib/whatsapp';
 import type {
   CatalogProductVariant,
@@ -55,6 +59,175 @@ export const CAMPOS_PRIVADOS_PROHIBIDOS = [
   'formula_final',
   'consumo',
 ] as const;
+
+const CODIGOS_DB_CATEGORIA = new Set([
+  'color',
+  'decoloracion',
+  'tratamiento',
+  'corte',
+  'alisado',
+  'rizos',
+  'peinado',
+  'cuero_cabelludo',
+  'extensiones',
+  'otro',
+]);
+
+/**
+ * Mapea una categoría cruda de `servicios_salon` o etiqueta del catálogo a su nombre público
+ * coherente con la `vertical` real del negocio (A15 — evita que todo caiga en `'otro'` o
+ * que un platinado de barbería se muestre como `"Diseño de Rubios"`).
+ */
+export function formatearCategoriaVitrinaPorVertical(
+  category: string,
+  vertical: VerticalSalon,
+  serviceName?: string
+): string {
+  const catTrim = (category ?? '').trim();
+  const catLower = catTrim.toLowerCase();
+
+  // Si ya trae una categoría explícita de negocio (ej. "Manicura", "Barba y Afeitado"), respetarla
+  if (catTrim && !CODIGOS_DB_CATEGORIA.has(catLower)) {
+    return catTrim;
+  }
+
+  // Intentar match exacto contra el Catálogo Maestro de esa vertical
+  if (serviceName?.trim()) {
+    const normNombre = normalizarTextoBusqueda(serviceName);
+    const matchVertical = CATALOGO_MAESTRO_COLOMBIA.find(
+      (p) => p.vertical === vertical && normalizarTextoBusqueda(p.nombre) === normNombre
+    );
+    if (matchVertical) {
+      return matchVertical.categoria;
+    }
+  }
+
+  const n = normalizarTextoBusqueda(serviceName ?? '');
+
+  if (vertical === 'barber_studio') {
+    if (n.includes('combo') || (n.includes('corte') && n.includes('barba'))) return 'Combos';
+    if (n.includes('barba') || n.includes('afeitado')) return 'Barba y Afeitado';
+    if (catLower === 'corte' || n.includes('fade') || n.includes('corte')) return 'Corte y Fade';
+    if (
+      catLower === 'color' ||
+      catLower === 'decoloracion' ||
+      n.includes('platinado') ||
+      n.includes('camuflaje') ||
+      n.includes('tinte')
+    ) {
+      return 'Color y Camuflaje';
+    }
+    if (catLower === 'peinado' || n.includes('ceja')) return 'Cejas y Diseño';
+    if (catLower === 'tratamiento' || catLower === 'cuero_cabelludo' || n.includes('facial')) {
+      return 'Cuidado Facial y Capilar';
+    }
+    return 'Servicios de Barbería';
+  }
+
+  if (vertical === 'nail_bar') {
+    if (n.includes('pestana') || n.includes('lifting')) return 'Pestañas';
+    if (n.includes('ceja') || n.includes('laminado')) return 'Cejas';
+    if (n.includes('pedicura') || n.includes('pies')) return 'Pedicura';
+    if (
+      catLower === 'tratamiento' ||
+      n.includes('acrilic') ||
+      n.includes('polygel') ||
+      n.includes('press on') ||
+      n.includes('sistema') ||
+      n.includes('recubrimiento')
+    ) {
+      return 'Sistemas Artificiales';
+    }
+    if (catLower === 'corte' || n.includes('retiro') || n.includes('mantenimiento')) {
+      return 'Retiro y Mantenimiento';
+    }
+    if (n.includes('manicura') || n.includes('semipermanente') || n.includes('rubber')) {
+      return 'Manicura';
+    }
+    if (catLower === 'peinado') return 'Pedicura';
+    return 'Uñas y Mirada';
+  }
+
+  if (vertical === 'spa_estetica') {
+    if (catLower === 'peinado' || n.includes('depilac') || n.includes('cera') || n.includes('laser')) {
+      return 'Depilación';
+    }
+    if (n.includes('masaje') || n.includes('relajante') || n.includes('piedras') || n.includes('descontracturante')) {
+      return 'Masajes y Bienestar';
+    }
+    if (n.includes('corporal') || n.includes('drenaje') || n.includes('reductor') || n.includes('maderoterapia')) {
+      return 'Estética Corporal';
+    }
+    if (catLower === 'tratamiento' || n.includes('facial') || n.includes('limpieza') || n.includes('hidratacion')) {
+      return 'Estética Facial';
+    }
+    return 'Protocolos en Cabina';
+  }
+
+  if (vertical === 'beauty_lounge') {
+    if (n.includes('novia') || n.includes('quince') || n.includes('paquete')) {
+      return 'Paquetes Novias y Eventos';
+    }
+    if (n.includes('maquillaje') || n.includes('social') || n.includes('editorial')) {
+      return 'Maquillaje';
+    }
+    if (n.includes('ceja') || n.includes('pestana') || n.includes('lifting') || n.includes('laminado')) {
+      return 'Cejas y Pestañas';
+    }
+    if (catLower === 'corte' || catLower === 'peinado' || n.includes('peinado') || n.includes('onda') || n.includes('recogido')) {
+      return 'Peinados y Styling';
+    }
+    if (catLower === 'tratamiento') return 'Cejas y Pestañas';
+    return 'Maquillaje y Styling';
+  }
+
+  // Default: `hair_studio`
+  const labelsHair: Record<string, string> = {
+    color: 'Coloración',
+    decoloracion: 'Diseño de Rubios',
+    tratamiento: 'Tratamientos',
+    corte: 'Corte & Diseño',
+    alisado: 'Alisados & Forma',
+    rizos: 'Rizos & Textura',
+    peinado: 'Peinado',
+    cuero_cabelludo: 'Cuero Cabelludo',
+    extensiones: 'Extensiones',
+    otro: 'Servicios',
+  };
+  return labelsHair[catLower] ?? (catTrim || 'Servicios');
+}
+
+export function obtenerPlaceholderBusquedaVitrina(vertical: VerticalSalon): string {
+  switch (vertical) {
+    case 'barber_studio':
+      return 'Buscar corte, barba o ritual…';
+    case 'nail_bar':
+      return 'Buscar manicura, sistema, cejas o diseño…';
+    case 'spa_estetica':
+      return 'Buscar protocolo facial, masaje o depilación…';
+    case 'beauty_lounge':
+      return 'Buscar maquillaje, peinado, cejas o pestañas…';
+    case 'hair_studio':
+    default:
+      return 'Buscar servicio por nombre o categoría…';
+  }
+}
+
+export function obtenerPlaceholderNotasReservaVitrina(vertical: VerticalSalon): string {
+  switch (vertical) {
+    case 'barber_studio':
+      return 'Ej. Estilo de degradado, arreglo de barba o preferencia';
+    case 'nail_bar':
+      return 'Ej. Retiro de sistema previo, largo deseado o referencia';
+    case 'spa_estetica':
+      return 'Ej. Piel sensible, zona a trabajar o preferencia en cabina';
+    case 'beauty_lounge':
+      return 'Ej. Tipo de evento, horario de salida o referencia de look';
+    case 'hair_studio':
+    default:
+      return 'Ej. Largo aproximado, proceso previo o preferencia';
+  }
+}
 
 export function esSlugVitrinaValido(slug: unknown): slug is string {
   return (
@@ -302,6 +475,7 @@ export function validarYCalcularPedidoPublico(
         quantity,
         unitPriceCop,
         lineTotalCop,
+        ...(srv.esPrecioDesde === true ? { esPrecioDesde: true } : {}),
       });
     }
   }
@@ -342,7 +516,10 @@ export function armarMensajeWhatsAppPedido(datos: DatosMensajePedidoWhatsApp): {
 
   const lineasItems = datos.items.map((it) => {
     const etiquetaVariante = it.variantLabel ? ` (${it.variantLabel})` : '';
-    const prefijoPrecio = it.kind === 'service' ? 'desde ' : '';
+    if (it.kind === 'service' && it.unitPriceCop <= 0) {
+      return `• ${it.quantity}× ${it.name}${etiquetaVariante} — Tarifa por consultar`;
+    }
+    const prefijoPrecio = it.kind === 'service' && it.esPrecioDesde === true ? 'desde ' : '';
     return `• ${it.quantity}× ${it.name}${etiquetaVariante} — ${prefijoPrecio}${formatearPrecioCop(it.lineTotalCop)}`;
   });
 
@@ -420,6 +597,7 @@ export function sanitizarPayloadVitrinaPublica(raw: unknown): PublicStorefrontDa
         typeof sr.priceCop === 'number' && Number.isFinite(sr.priceCop) && sr.priceCop >= 0
           ? Math.round(sr.priceCop)
           : 0,
+      ...(sr.esPrecioDesde === true ? { esPrecioDesde: true } : {}),
       sortOrder: typeof sr.sortOrder === 'number' ? Math.round(sr.sortOrder) : 0,
     });
   }

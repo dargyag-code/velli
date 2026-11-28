@@ -219,10 +219,13 @@ describe('planes', () => {
     expect(features.iaFacial).toBe(false);
   });
 
-  it('los precios reflejan Studio BI ($89.000) y Salón Pro + IA ($149.000)', () => {
-    expect(PLANES.basico.precioCop).toBe(25_000);
-    expect(PLANES.pro.precioCop).toBe(89_000);
-    expect(PLANES.pro_ia.precioCop).toBe(149_000);
+  it('los precios reflejan Estudio ($99.000), Salón ($179.000) y Corporativo ($299.000)', () => {
+    expect(PLANES.basico.nombre).toBe('Estudio');
+    expect(PLANES.basico.precioCop).toBe(99_000);
+    expect(PLANES.pro.nombre).toBe('Salón');
+    expect(PLANES.pro.precioCop).toBe(179_000);
+    expect(PLANES.pro_ia.nombre).toBe('Corporativo');
+    expect(PLANES.pro_ia.precioCop).toBe(299_000);
   });
 });
 

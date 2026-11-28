@@ -44,6 +44,7 @@ export interface PublicServiceItem {
   category: string;
   durationMinutes?: number | null;
   priceCop: number;
+  esPrecioDesde?: boolean;
   sortOrder: number;
 }
 
@@ -96,6 +97,7 @@ export interface ValidatedOrderItem {
   quantity: number;
   unitPriceCop: number;
   lineTotalCop: number;
+  esPrecioDesde?: boolean;
 }
 
 export interface PublicOrder {

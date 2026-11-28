@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, Clock4, ShieldCheck, XCircle } from 'lucide-react';
-import { PLANES, esPlanId } from '@/lib/subscription/plans';
+import { obtenerPlanPorCodigo } from '@/lib/subscription/plans';
 import { formatDate } from '@/lib/utils';
 
 // ─── Confirmación de pago ──────────────────────────────────────────────────
@@ -81,8 +81,7 @@ function ConfirmacionInner() {
     setVerificando(false);
   };
 
-  const planNombre =
-    resultado && esPlanId(resultado.plan) ? PLANES[resultado.plan].nombre : null;
+  const planNombre = resultado ? obtenerPlanPorCodigo(resultado.plan)?.nombre ?? null : null;
 
   let cuerpo: React.ReactNode;
 

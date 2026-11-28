@@ -14,6 +14,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   UserCheck,
+  UserX,
+  CalendarClock,
   X,
 } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
@@ -23,6 +25,7 @@ import {
   guardarScheduleEspecialista,
   listarAppointmentsRango,
   listarSchedulesOrg,
+  reprogramarAppointmentPanel,
 } from '@/lib/agenda/cliente';
 import {
   bogotaLocalToUtcDate,
@@ -33,11 +36,13 @@ import {
   formatearHoraBogotaHm,
   haySolapamientoCitas,
   horarioPorDefectoEspecialista,
+  sincronizarHoraConSlotsDisponibles,
   sumarDiasYmd,
   type AppointmentRecord,
   type AppointmentStatus,
   type SpecialistScheduleRule,
 } from '@/lib/agenda/disponibilidad';
+import { obtenerEtiquetaWorkspacePorVertical } from '@/lib/organizations';
 import {
   listarEstilistas,
   listarServiciosSalon,
@@ -133,6 +138,18 @@ export default function AgendaPage() {
   const [nuevaHora, setNuevaHora] = useState<string>('10:00');
   const [nuevasNotas, setNuevasNotas] = useState('');
   const [guardandoCita, setGuardandoCita] = useState(false);
+  const [citasExtraModalNueva, setCitasExtraModalNueva] = useState<AppointmentRecord[] | null>(
+    null
+  );
+
+  // Modal Reprogramar Cita (M5)
+  const [citaReprogramando, setCitaReprogramando] = useState<AppointmentRecord | null>(null);
+  const [reprogEspecialistaId, setReprogEspecialistaId] = useState<string>('');
+  const [reprogFecha, setReprogFecha] = useState<string>('');
+  const [reprogHora, setReprogHora] = useState<string>('10:00');
+  const [reprogNotas, setReprogNotas] = useState<string>('');
+  const [citasExtraReprog, setCitasExtraReprog] = useState<AppointmentRecord[] | null>(null);
+  const [guardandoReprog, setGuardandoReprog] = useState(false);
 
   // Modal Horarios por Especialista
   const [modalHorarios, setModalHorarios] = useState(false);
@@ -140,6 +157,7 @@ export default function AgendaPage() {
   const [guardandoHorarioDia, setGuardandoHorarioDia] = useState<number | null>(null);
 
   const esAdmin = org?.role === 'owner' || org?.role === 'manager';
+  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(org?.vertical ?? 'hair_studio');
 
   const rangoConsulta = useMemo(() => {
     if (vista === 'dia') {
@@ -228,6 +246,32 @@ export default function AgendaPage() {
     }
   };
 
+  useEffect(() => {
+    if (!modalNueva || !org) {
+      setCitasExtraModalNueva(null);
+      return;
+    }
+    if (rangoConsulta.diasYmd.includes(nuevaFecha)) {
+      setCitasExtraModalNueva(null);
+      return;
+    }
+    let activo = true;
+    const desde = bogotaLocalToUtcDate(nuevaFecha, '00:00').toISOString();
+    const hasta = bogotaLocalToUtcDate(sumarDiasYmd(nuevaFecha, 1), '00:00').toISOString();
+    listarAppointmentsRango({ organizationId: org.id, desdeIso: desde, hastaIso: hasta })
+      .then((res) => {
+        if (activo) setCitasExtraModalNueva(res);
+      })
+      .catch(() => {
+        if (activo) setCitasExtraModalNueva([]);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [modalNueva, org, nuevaFecha, rangoConsulta.diasYmd]);
+
+  const busyModalNueva = citasExtraModalNueva ?? appointments;
+
   const slotsModalNueva = useMemo(() => {
     if (!nuevaEspecialistaId) return [];
     const srv = servicios.find((s) => s.id === nuevoServicioId);
@@ -236,21 +280,28 @@ export default function AgendaPage() {
       specialistId: nuevaEspecialistaId,
       durationMinutes: srv?.duracionMinutos ?? 60,
       schedules,
-      busyIntervals: appointments,
+      busyIntervals: busyModalNueva,
     });
-  }, [nuevaFecha, nuevaEspecialistaId, nuevoServicioId, servicios, schedules, appointments]);
+  }, [nuevaFecha, nuevaEspecialistaId, nuevoServicioId, servicios, schedules, busyModalNueva]);
+
+  // Sincronización automática de hora inicial/seleccionada con el primer slot libre real (M4)
+  useEffect(() => {
+    if (!modalNueva) return;
+    setNuevaHora((prev) => sincronizarHoraConSlotsDisponibles(prev, slotsModalNueva));
+  }, [modalNueva, slotsModalNueva]);
 
   const crearCitaManual = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!org || !nuevaEspecialistaId || guardandoCita) return;
 
+    const horaEfectiva = sincronizarHoraConSlotsDisponibles(nuevaHora, slotsModalNueva);
     const srv = servicios.find((s) => s.id === nuevoServicioId);
     const duracion = srv?.duracionMinutos ?? 60;
-    const startUtc = bogotaLocalToUtcDate(nuevaFecha, nuevaHora);
+    const startUtc = bogotaLocalToUtcDate(nuevaFecha, horaEfectiva);
     const endUtc = new Date(startUtc.getTime() + duracion * 60_000);
 
-    if (haySolapamientoCitas(startUtc, endUtc, appointments, nuevaEspecialistaId)) {
-      showToast('La especialista ya tiene una cita en ese horario', 'error');
+    if (haySolapamientoCitas(startUtc, endUtc, busyModalNueva, nuevaEspecialistaId)) {
+      showToast('El especialista ya tiene una cita en ese horario', 'error');
       return;
     }
 
@@ -268,9 +319,13 @@ export default function AgendaPage() {
         notes: nuevasNotas,
         status: 'confirmed',
       });
-      setAppointments((prev) =>
-        [...prev, creada].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-      );
+      if (rangoConsulta.diasYmd.includes(formatearFechaBogotaYmd(creada.startsAt))) {
+        setAppointments((prev) =>
+          [...prev, creada].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+        );
+      } else {
+        setFechaBaseYmd(formatearFechaBogotaYmd(creada.startsAt));
+      }
       setModalNueva(false);
       setNuevaClientaId('');
       setNuevoNombre('');
@@ -282,6 +337,136 @@ export default function AgendaPage() {
       showToast('No se pudo guardar la cita (verifica horario o solapamiento)', 'error');
     } finally {
       setGuardandoCita(false);
+    }
+  };
+
+  const abrirModalReprogramar = (cita: AppointmentRecord) => {
+    setCitaReprogramando(cita);
+    setReprogEspecialistaId(cita.specialistId);
+    setReprogFecha(formatearFechaBogotaYmd(cita.startsAt));
+    setReprogHora(formatearHoraBogotaHm(cita.startsAt));
+    setReprogNotas(cita.notes ?? '');
+    setCitasExtraReprog(null);
+  };
+
+  useEffect(() => {
+    if (!citaReprogramando || !org || !reprogFecha) {
+      setCitasExtraReprog(null);
+      return;
+    }
+    if (rangoConsulta.diasYmd.includes(reprogFecha)) {
+      setCitasExtraReprog(null);
+      return;
+    }
+    let activo = true;
+    const desde = bogotaLocalToUtcDate(reprogFecha, '00:00').toISOString();
+    const hasta = bogotaLocalToUtcDate(sumarDiasYmd(reprogFecha, 1), '00:00').toISOString();
+    listarAppointmentsRango({ organizationId: org.id, desdeIso: desde, hastaIso: hasta })
+      .then((res) => {
+        if (activo) setCitasExtraReprog(res);
+      })
+      .catch(() => {
+        if (activo) setCitasExtraReprog([]);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [citaReprogramando, org, reprogFecha, rangoConsulta.diasYmd]);
+
+  const duracionCitaReprogramando = useMemo(() => {
+    if (!citaReprogramando) return 60;
+    const diffMin = Math.round(
+      (new Date(citaReprogramando.endsAt).getTime() -
+        new Date(citaReprogramando.startsAt).getTime()) /
+        60_000
+    );
+    if (Number.isFinite(diffMin) && diffMin >= 15) return diffMin;
+    const srv = citaReprogramando.serviceId
+      ? servicios.find((s) => s.id === citaReprogramando.serviceId)
+      : undefined;
+    return srv?.duracionMinutos ?? 60;
+  }, [citaReprogramando, servicios]);
+
+  const busyReprog = citasExtraReprog ?? appointments;
+
+  const slotsReprogramacion = useMemo(() => {
+    if (!citaReprogramando || !reprogEspecialistaId || !reprogFecha) return [];
+    return calcularSlotsDisponiblesBogota({
+      fechaYmd: reprogFecha,
+      specialistId: reprogEspecialistaId,
+      durationMinutes: duracionCitaReprogramando,
+      schedules,
+      busyIntervals: busyReprog,
+      excludeAppointmentId: citaReprogramando.id,
+    });
+  }, [
+    citaReprogramando,
+    reprogFecha,
+    reprogEspecialistaId,
+    duracionCitaReprogramando,
+    schedules,
+    busyReprog,
+  ]);
+
+  useEffect(() => {
+    if (!citaReprogramando) return;
+    setReprogHora((prev) => sincronizarHoraConSlotsDisponibles(prev, slotsReprogramacion));
+  }, [citaReprogramando, slotsReprogramacion]);
+
+  const confirmarReprogramacion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!citaReprogramando || !reprogEspecialistaId || !reprogFecha || guardandoReprog) return;
+
+    const horaEfectiva = sincronizarHoraConSlotsDisponibles(reprogHora, slotsReprogramacion);
+    const startUtc = bogotaLocalToUtcDate(reprogFecha, horaEfectiva);
+    const endUtc = new Date(startUtc.getTime() + duracionCitaReprogramando * 60_000);
+
+    if (
+      haySolapamientoCitas(
+        startUtc,
+        endUtc,
+        busyReprog,
+        reprogEspecialistaId,
+        citaReprogramando.id
+      )
+    ) {
+      showToast('El especialista ya tiene otra cita asignada en ese horario', 'error');
+      return;
+    }
+
+    setGuardandoReprog(true);
+    try {
+      const siguienteStatus: AppointmentStatus =
+        citaReprogramando.status === 'no_show' ? 'confirmed' : citaReprogramando.status;
+      const actualizada = await reprogramarAppointmentPanel(citaReprogramando.id, {
+        specialistId: reprogEspecialistaId,
+        startsAtIso: startUtc.toISOString(),
+        endsAtIso: endUtc.toISOString(),
+        status: siguienteStatus,
+        notes: reprogNotas,
+      });
+
+      const sigueEnRangoActual = rangoConsulta.diasYmd.includes(
+        formatearFechaBogotaYmd(actualizada.startsAt)
+      );
+      if (sigueEnRangoActual) {
+        setAppointments((prev) =>
+          prev
+            .map((a) => (a.id === actualizada.id ? actualizada : a))
+            .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+        );
+      } else {
+        setAppointments((prev) => prev.filter((a) => a.id !== actualizada.id));
+        setFechaBaseYmd(formatearFechaBogotaYmd(actualizada.startsAt));
+      }
+
+      setCitaReprogramando(null);
+      showToast('Cita reprogramada correctamente', 'success');
+    } catch (err) {
+      console.error('[agenda.reprogramar]', err);
+      showToast('No se pudo reprogramar la cita (verifica horario activo o solapamiento)', 'error');
+    } finally {
+      setGuardandoReprog(false);
     }
   };
 
@@ -500,11 +685,13 @@ export default function AgendaPage() {
                   serviceName={
                     cita.serviceName ??
                     (cita.serviceId ? servicioMap[cita.serviceId] : undefined) ??
-                    'Servicio capilar'
+                    'Servicio'
                   }
-                  salonName={org?.name ?? 'Tu Salón'}
+                  salonName={org?.name ?? 'Tu Estudio'}
+                  workspaceShortLabel={etiquetaWorkspace.shortLabel}
                   onAbrirEnSilla={() => abrirEnSilla(cita)}
                   onCambiarEstado={(st) => cambiarEstado(cita, st)}
+                  onReprogramar={() => abrirModalReprogramar(cita)}
                 />
               ))}
             </div>
@@ -568,7 +755,16 @@ export default function AgendaPage() {
                               onClick={() => abrirEnSilla(c)}
                               className="w-full py-1 px-2 rounded-xl bg-[#111111] text-white font-sans text-[10px] font-bold cursor-pointer border-none"
                             >
-                              Abrir en Silla
+                              Abrir en {etiquetaWorkspace.shortLabel}
+                            </button>
+                          )}
+                          {c.status !== 'completed' && c.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => abrirModalReprogramar(c)}
+                              className="w-full py-1 px-2 rounded-xl bg-white border border-[#E4E4E7] text-[#111111] font-sans text-[10px] font-bold cursor-pointer"
+                            >
+                              Reprogramar
                             </button>
                           )}
                         </div>
@@ -609,7 +805,7 @@ export default function AgendaPage() {
               {clientas.length > 0 && (
                 <label className="block">
                   <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
-                    Clienta registrada (opcional)
+                    Cliente registrado (opcional)
                   </span>
                   <select
                     value={nuevaClientaId}
@@ -624,7 +820,7 @@ export default function AgendaPage() {
                     }}
                     className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
                   >
-                    <option value="">— Nueva / ingreso rápido —</option>
+                    <option value="">— Nuevo / ingreso rápido —</option>
                     {clientas.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre} {c.telefono ? `· ${c.telefono}` : ''}
@@ -637,7 +833,7 @@ export default function AgendaPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
                   <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
-                    Nombre clienta *
+                    Nombre del cliente *
                   </span>
                   <input
                     type="text"
@@ -774,6 +970,131 @@ export default function AgendaPage() {
         </div>
       )}
 
+      {/* Modal Reprogramar Cita (M5) */}
+      {citaReprogramando && (
+        <div
+          onClick={() => !guardandoReprog && setCitaReprogramando(null)}
+          className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-xl border border-[#E4E4E7] p-6 sm:p-7 pb-safe"
+          >
+            <div className="flex items-start justify-between gap-2 mb-4">
+              <div>
+                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                  Reprogramar cita
+                </span>
+                <h2 className="m-0 font-display text-xl font-semibold text-[#111111] mt-0.5">
+                  {citaReprogramando.customerName}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCitaReprogramando(null)}
+                className="w-9 h-9 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] flex items-center justify-center cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={confirmarReprogramacion} className="space-y-3.5">
+              <label className="block">
+                <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
+                  Especialista *
+                </span>
+                <select
+                  required
+                  value={reprogEspecialistaId}
+                  onChange={(e) => setReprogEspecialistaId(e.target.value)}
+                  className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
+                >
+                  {estilistas.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
+                    Nueva fecha *
+                  </span>
+                  <input
+                    type="date"
+                    required
+                    value={reprogFecha}
+                    onChange={(e) => setReprogFecha(e.target.value)}
+                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#111111]"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
+                    Nueva hora ({duracionCitaReprogramando} min) *
+                  </span>
+                  {slotsReprogramacion.length > 0 ? (
+                    <select
+                      value={sincronizarHoraConSlotsDisponibles(reprogHora, slotsReprogramacion)}
+                      onChange={(e) => setReprogHora(e.target.value)}
+                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#111111]"
+                    >
+                      {slotsReprogramacion.map((slot) => (
+                        <option key={slot.label} value={slot.label}>
+                          {slot.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="time"
+                      required
+                      value={reprogHora}
+                      onChange={(e) => setReprogHora(e.target.value)}
+                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#111111]"
+                    />
+                  )}
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
+                  Nota operativa
+                </span>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={reprogNotas}
+                  onChange={(e) => setReprogNotas(e.target.value)}
+                  placeholder="Opcional…"
+                  className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
+                />
+              </label>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={guardandoReprog}
+                  className="flex-1 min-h-[46px] py-2.5 px-4 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-50 border-none"
+                >
+                  {guardandoReprog ? 'Guardando cambio…' : 'Confirmar reprogramación'}
+                </button>
+                <button
+                  type="button"
+                  disabled={guardandoReprog}
+                  onClick={() => setCitaReprogramando(null)}
+                  className="min-h-[46px] py-2.5 px-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Modal Horarios por Especialista */}
       {modalHorarios && esAdmin && (
         <div
@@ -864,15 +1185,19 @@ function TarjetaCitaAgenda({
   specialistName,
   serviceName,
   salonName,
+  workspaceShortLabel,
   onAbrirEnSilla,
   onCambiarEstado,
+  onReprogramar,
 }: {
   cita: AppointmentRecord;
   specialistName: string;
   serviceName: string;
   salonName: string;
+  workspaceShortLabel: string;
   onAbrirEnSilla: () => void;
   onCambiarEstado: (st: AppointmentStatus) => void;
+  onReprogramar: () => void;
 }) {
   const badge = STATUS_BADGE[cita.status];
   const horaInicio = formatearHoraBogotaHm(cita.startsAt);
@@ -882,6 +1207,8 @@ function TarjetaCitaAgenda({
     `Hola ${cita.customerName}, te confirmamos tu cita de *${serviceName}* en *${salonName}* a las ${horaInicio}.`
   );
   const activaParaSilla = cita.status !== 'cancelled' && cita.status !== 'no_show';
+  const puedeMarcarNoShow = cita.status === 'pending' || cita.status === 'confirmed';
+  const puedeReprogramar = cita.status !== 'completed' && cita.status !== 'cancelled';
 
   return (
     <article className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -895,7 +1222,7 @@ function TarjetaCitaAgenda({
             {badge.label}
           </span>
           <span className="px-2.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-            {cita.source === 'web_vitrina' ? 'Vitrina Web' : 'Salón'}
+            {cita.source === 'web_vitrina' ? 'Vitrina Web' : 'Estudio'}
           </span>
         </div>
 
@@ -924,7 +1251,7 @@ function TarjetaCitaAgenda({
             className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border-none"
           >
             <Sparkles size={14} />
-            <span>Abrir en Silla</span>
+            <span>Abrir en {workspaceShortLabel}</span>
             <ArrowRight size={13} />
           </button>
         )}
@@ -950,6 +1277,28 @@ function TarjetaCitaAgenda({
           </button>
         )}
 
+        {puedeReprogramar && (
+          <button
+            type="button"
+            onClick={onReprogramar}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <CalendarClock size={14} />
+            <span>Reprogramar</span>
+          </button>
+        )}
+
+        {puedeMarcarNoShow && (
+          <button
+            type="button"
+            onClick={() => onCambiarEstado('no_show')}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FFFBEB] hover:opacity-95 border border-[#B45309]/30 text-[#B45309] font-sans text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <UserX size={14} />
+            <span>No asistió</span>
+          </button>
+        )}
+
         {chatUrl && (
           <a
             href={chatUrl}
@@ -966,7 +1315,7 @@ function TarjetaCitaAgenda({
           <button
             type="button"
             onClick={() => onCambiarEstado('cancelled')}
-            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] font-sans text-xs font-bold cursor-pointer"
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#FEF2F2] border border-[#E4E4E7] text-[#52525B] hover:text-[#DC2626] font-sans text-xs font-bold cursor-pointer"
           >
             Cancelar
           </button>

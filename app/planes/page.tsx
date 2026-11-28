@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, Check, Sparkles, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Check, Sparkles, ShieldCheck, TrendingUp } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import {
   PLANES,
   PLAN_IDS_COMERCIALES,
   formatearCop,
+  obtenerPlanPorCodigo,
   type PlanId,
 } from '@/lib/subscription/plans';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
@@ -76,26 +76,34 @@ export default function PlanesPage() {
 
   const estadoUi = sub ? ESTADO_LABEL[sub.estado] : null;
   const necesitaPagar = sub && (sub.estado === 'past_due' || sub.estado === 'expired');
+  const planActualDef = obtenerPlanPorCodigo(sub?.plan);
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-32">
       <VelvetTopHeader />
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-8">
-        <div className="mb-7">
-          <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-            Planes & Rentabilidad
-          </span>
-          <h1 className="m-0 mt-1 font-display text-2xl md:text-3xl font-semibold text-[#111111] tracking-tight">
-            Elige el plan para tu estudio
-          </h1>
-          <p className="text-sm text-[#52525B] mt-2 max-w-2xl leading-relaxed">
-            Elimina el cálculo al ojo, protege tu margen neto real en cada atención y liquida comisiones sin errores.
-          </p>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
+        <div className="mb-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+              Planes & Rentabilidad · Multi-Vertical
+            </span>
+            <h1 className="m-0 mt-1 font-display text-2xl md:text-3xl font-semibold text-[#111111] tracking-tight">
+              Elige el plan para tu estudio
+            </h1>
+            <p className="text-sm text-[#52525B] mt-2 max-w-2xl leading-relaxed">
+              Opera agenda online, vitrina pública, cotización exacta en silla y rentabilidad neta sin cobros por reserva.
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-[#E4E4E7] text-xs font-semibold text-[#111111] shrink-0 self-start sm:self-auto">
+            <span className="w-2 h-2 rounded-full bg-[#15803D]" />
+            <span className="tabular-nums">0% comisión por cita agendada</span>
+          </div>
         </div>
 
         {/* Estado actual de la suscripción */}
-        <div className="bg-white rounded-xl border border-[#E4E4E7] p-4 sm:p-5 mb-7 flex flex-wrap items-center justify-between gap-3 ">
+        <div className="bg-white rounded-xl border border-[#E4E4E7] p-4 sm:p-5 mb-7 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="m-0 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
               Estado de tu cuenta
@@ -104,7 +112,7 @@ export default function PlanesPage() {
               <p className="m-0 text-sm text-[#52525B] mt-1">Consultando suscripción…</p>
             ) : sub ? (
               <p className="m-0 text-sm font-bold text-[#111111] mt-0.5 tabular-nums">
-                {sub.plan ? `Plan ${PLANES[sub.plan].nombre}` : 'Periodo de prueba activo'}
+                {planActualDef ? `Plan ${planActualDef.nombre}` : 'Periodo de prueba activo'}
                 {sub.vence && (
                   <span className="font-normal text-[#52525B]">
                     {' · '}
@@ -121,7 +129,7 @@ export default function PlanesPage() {
 
           {estadoUi && (
             <span
-              className={`px-3.5 py-1 rounded-full text-xs font-bold border ${estadoUi.classes}`}
+              className={`px-3.5 py-1 rounded-lg text-xs font-bold border ${estadoUi.classes}`}
             >
               {estadoUi.texto}
             </span>
@@ -129,27 +137,28 @@ export default function PlanesPage() {
         </div>
 
         {/* Recordatorio ejecutivo de retorno de inversión (ROI operativo) */}
-        <div className="mb-7 rounded-xl bg-[#F0FDF4] border border-[#15803D]/25 p-4 sm:p-5 flex items-start gap-3.5 ">
-          <div className="w-11 h-11 rounded-xl bg-white border border-[#15803D]/20 text-[#15803D] flex items-center justify-center shrink-0">
-            <TrendingUp size={20} />
+        <div className="mb-7 rounded-xl bg-white border border-[#E4E4E7] p-4 sm:p-5 flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#15803D] flex items-center justify-center shrink-0">
+            <TrendingUp size={18} />
           </div>
           <div className="min-w-0">
             <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#15803D] block">
-              Retorno desde tus primeros cierres
+              Retorno operativo inmediato · 0% comisión por cita
             </span>
-            <p className="m-0 text-sm sm:text-[15px] font-bold text-[#111111] mt-0.5 leading-snug">
-              Evitar fugas de insumos, descuentos sin registro y errores de liquidación recupera el 100% de tu inversión mensual en{' '}
-              <span className="text-[#15803D] tabular-nums">Plan Studio BI ($89.000 COP/mes)</span> o{' '}
-              <span className="text-[#15803D] tabular-nums">Plan Estudio Pro+ ($149.000 COP/mes)</span>.
+            <p className="m-0 text-sm sm:text-[15px] font-semibold text-[#111111] mt-0.5 leading-snug">
+              Elimina fugas de insumos, cobros improvisados y comisiones de plataformas externas desde{' '}
+              <span className="text-[#15803D] tabular-nums">Plan Estudio ($99.000 COP/mes)</span>,{' '}
+              <span className="text-[#15803D] tabular-nums">Plan Salón ($179.000 COP/mes)</span> o{' '}
+              <span className="text-[#15803D] tabular-nums">Plan Corporativo ($299.000 COP/mes)</span>.
             </p>
             <p className="m-0 text-xs text-[#52525B] mt-1 leading-relaxed">
-              Controla tarifas, insumos reales, agenda online y comisiones por especialista desde un solo sistema operativo.
+              Diseñado para estudios capilares, barras de uñas, barberías, spas estéticos y estudios integrales de belleza.
             </p>
           </div>
         </div>
 
-        {/* Grid de los 2 planes comerciales */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+        {/* Grid de los 3 planes comerciales */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {PLAN_IDS_COMERCIALES.map((id) => {
             const def = PLANES[id];
             const esDestacado = Boolean(def.destacado);
@@ -159,25 +168,32 @@ export default function PlanesPage() {
             return (
               <section
                 key={id}
-                className={`rounded-xl p-6 sm:p-7 flex flex-col justify-between relative transition-all ${
+                className={`rounded-xl p-6 flex flex-col justify-between relative transition-colors ${
                   esDestacado
                     ? 'bg-[#111111] text-white border-2 border-[#111111]'
                     : 'bg-white text-[#111111] border border-[#E4E4E7]'
                 }`}
               >
                 {esDestacado && (
-                  <span className="absolute -top-3.5 right-6 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#E4E4E7] text-[#111111] text-[10px] font-bold uppercase tracking-[0.08em]">
+                  <span className="absolute -top-3 right-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7] text-[10px] font-bold uppercase tracking-[0.08em]">
                     <Sparkles size={11} />
-                    Más elegido por estudios
+                    Más elegido
                   </span>
                 )}
 
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
+                      <span
+                        className={`inline-block text-[11px] font-semibold uppercase tracking-[0.06em] mb-1 tabular-nums ${
+                          esDestacado ? 'text-[#E4E4E7]' : 'text-[#71717A]'
+                        }`}
+                      >
+                        {def.etiquetaCapacidad}
+                      </span>
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2
-                          className={`m-0 font-display text-2xl font-semibold tracking-tight ${
+                          className={`m-0 font-display text-xl sm:text-2xl font-semibold tracking-tight ${
                             esDestacado ? '!text-white' : 'text-[#111111]'
                           }`}
                         >
@@ -185,7 +201,7 @@ export default function PlanesPage() {
                         </h2>
                         {esActual && (
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase ${
                               esDestacado
                                 ? 'bg-[#15803D]/30 !text-white'
                                 : 'bg-[#F0FDF4] text-[#15803D]'
@@ -196,7 +212,7 @@ export default function PlanesPage() {
                         )}
                       </div>
                       <p
-                        className={`text-xs mt-1 leading-relaxed ${
+                        className={`text-xs mt-1.5 leading-relaxed ${
                           esDestacado ? '!text-[#E4E4E7]' : 'text-[#52525B]'
                         }`}
                       >
@@ -212,7 +228,7 @@ export default function PlanesPage() {
                   >
                     <div className="flex items-baseline gap-2">
                       <span
-                        className={`font-display text-3xl sm:text-4xl font-bold tabular-nums tracking-tight ${
+                        className={`font-display text-3xl font-bold tabular-nums tracking-tight ${
                           esDestacado ? '!text-white' : 'text-[#111111]'
                         }`}
                       >
@@ -253,9 +269,9 @@ export default function PlanesPage() {
                   type="button"
                   disabled={payingPlan !== null}
                   onClick={() => pagar(id)}
-                  className={`w-full min-h-[48px] py-3.5 px-5 rounded-xl font-bold text-sm transition-all cursor-pointer disabled:opacity-50 border-none ${
+                  className={`w-full min-h-[46px] py-3 px-5 rounded-lg font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 border-none ${
                     esDestacado
-                      ? 'bg-[#E4E4E7] hover:bg-[#FAFAFA] text-[#111111]'
+                      ? 'bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#111111]'
                       : 'bg-[#111111] hover:bg-[#27272A] text-white'
                   }`}
                 >
@@ -274,7 +290,7 @@ export default function PlanesPage() {
         <div className="mt-7 flex items-start gap-2.5 text-xs text-[#52525B] leading-relaxed px-1">
           <ShieldCheck size={16} className="text-[#111111] shrink-0 mt-0.5" />
           <p className="m-0">
-            Pago seguro procesado por Bold (PSE, Nequi y tarjetas). Modelo prepago de 30 días sin débitos automáticos: tus plantillas de precios, clientes y métricas siempre permanecen resguardadas.
+            Pago seguro procesado por Bold (PSE, Nequi y tarjetas). Modelo prepago de 30 días sin débitos automáticos ni cobros por cita: tus plantillas de precios, clientes y respaldo en JSON siempre permanecen disponibles.
           </p>
         </div>
       </main>

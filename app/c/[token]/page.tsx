@@ -12,6 +12,7 @@ import { CheckCircle2, Clock, UserCheck } from 'lucide-react';
 import { checkRateLimit, cotizacionPublicaLimiter } from '@/lib/api/rateLimit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { normalizarHexVelvet } from '@/lib/organizations/brand';
+import { tieneMarcaBlancaPlan } from '@/lib/subscription/plans';
 import { APP_HOST, APP_URL } from '@/lib/sitio';
 import ConfirmacionPublicaCotizacion from '@/components/cotizador/ConfirmacionPublicaCotizacion';
 import {
@@ -132,7 +133,7 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
             ((profRow as { telefono?: string | null } | null)?.telefono ?? '').trim() ||
             null;
           const sub = subRow as { plan?: string | null; status?: string | null } | null;
-          if (org?.plan === 'pro_ia' || sub?.plan === 'pro_ia') {
+          if (tieneMarcaBlancaPlan(org?.plan) || tieneMarcaBlancaPlan(sub?.plan)) {
             esPlanProIA = true;
           }
           const bs = brandRow as {

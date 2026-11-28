@@ -6,7 +6,7 @@
 // permite conversiones deterministas e independientes del huso del servidor.
 // ══════════════════════════════════════════════════════════════════════════
 
-import { enlaceWhatsApp } from '@/lib/whatsapp';
+import { enlaceWhatsApp, numeroWhatsApp } from '@/lib/whatsapp';
 
 export const BOGOTA_TIMEZONE = 'America/Bogota';
 export const BOGOTA_UTC_OFFSET = '-05:00';
@@ -220,6 +220,8 @@ export interface CalcularSlotsParams {
   stepMinutes?: number;
   /** Referencia temporal para descartar horas ya pasadas del día actual. */
   now?: Date;
+  /** Cita actual a excluir al reprogramar en el mismo día/especialista. */
+  excludeAppointmentId?: string;
 }
 
 /**
@@ -264,7 +266,15 @@ export function calcularSlotsDisponiblesBogota(params: CalcularSlotsParams): Ava
       continue;
     }
 
-    if (haySolapamientoCitas(startUtc, endUtc, ocupados, params.specialistId)) {
+    if (
+      haySolapamientoCitas(
+        startUtc,
+        endUtc,
+        ocupados,
+        params.specialistId,
+        params.excludeAppointmentId
+      )
+    ) {
       continue;
     }
 
@@ -276,6 +286,35 @@ export function calcularSlotsDisponiblesBogota(params: CalcularSlotsParams): Ava
   }
 
   return slots;
+}
+
+/**
+ * Mantiene sincronizada la hora seleccionada con el primer horario disponible real (M4),
+ * evitando que un `<select>` muestre el primer slot libre mientras el estado conserva `'10:00'`.
+ */
+export function sincronizarHoraConSlotsDisponibles(
+  horaActual: string,
+  slots: readonly AvailableSlot[]
+): string {
+  if (slots.length === 0) return horaActual;
+  if (slots.some((s) => s.label === horaActual)) return horaActual;
+  return slots[0].label;
+}
+
+/**
+ * Construye un patrón `ILIKE` seguro (solo dígitos y `%`) para buscar un teléfono en SQL
+ * independientemente de espacios, guiones, paréntesis o prefijo `+57` / `57` (M11).
+ */
+export function construirPatronTelefonoSql(telefonoRaw: string): string | null {
+  const normalizado = numeroWhatsApp(telefonoRaw);
+  if (!normalizado) return null;
+  const nucleoLocal =
+    normalizado.startsWith('57') && normalizado.length === 12
+      ? normalizado.slice(2)
+      : normalizado.slice(-10);
+  const digitos = nucleoLocal.replace(/\D/g, '');
+  if (digitos.length < 7) return null;
+  return `%${digitos.split('').join('%')}%`;
 }
 
 /**
