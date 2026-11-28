@@ -21,6 +21,11 @@ import { enlaceWhatsApp } from '@/lib/whatsapp';
 import { showToast } from '@/lib/toast';
 import {
   listarCotizacionesSalon,
+  listarAjustesCotizaciones,
+  listarLiquidacionesNomina,
+  registrarPagoLiquidacionNomina,
+  calcularTotalesNetosCotizacionConAjustes,
+  calcularResumenLiquidacionEspecialistas,
   listarEstilistas,
   listarServiciosSalon,
   listarPlantillasVigentes,
@@ -28,6 +33,9 @@ import {
   listarComisionesVigentes,
   formatearPrecioCop,
   type Cotizacion,
+  type CotizacionAjuste,
+  type LiquidacionNomina,
+  type ResumenLiquidacionEspecialista,
   type EstilistaSalon,
   type ServicioSalon,
   type PlantillaPrecio,
@@ -36,7 +44,12 @@ import {
 } from '@/lib/cotizador';
 import { createClient } from '@/lib/supabase/client';
 import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
-import { obtenerContextoOrganizacionActivaCliente } from '@/lib/organizations';
+import {
+  obtenerBrandSettingsOrganizacion,
+  obtenerContextoOrganizacionActivaCliente,
+  type OrgRole,
+} from '@/lib/organizations';
+import { numeroWhatsApp } from '@/lib/whatsapp';
 import { esModoSinBasculaServicio } from '@/lib/semilla-financiera';
 import {
   calcularMadurezDatosNegocio,
@@ -65,17 +78,6 @@ function fechaLimitePeriodo(periodo: PeriodoFiltro): Date | null {
   return new Date(ahora.getFullYear(), ahora.getMonth(), 1, 0, 0, 0, 0);
 }
 
-interface ResumenEspecialista {
-  clave: string;
-  nombre: string;
-  serviciosCerrados: number;
-  totalFacturado: number;
-  quimicaUtilizada: number;
-  comisionPagar: number;
-  utilidadSalon: number;
-  margenPct: number;
-}
-
 interface ResumenServicio {
   servicioNombre: string;
   serviciosCerrados: number;
@@ -92,11 +94,16 @@ interface ResumenServicio {
 export default function ReportesBIPage() {
   const [periodo, setPeriodo] = useState<PeriodoFiltro>('mes_actual');
   const [cargando, setCargando] = useState(true);
-  const [nombreSalon, setNombreSalon] = useState('Tu Salón');
+  const [orgId, setOrgId] = useState<string | null>(null);
+  const [rolOrg, setRolOrg] = useState<OrgRole | null>(null);
+  const [nombreSalon, setNombreSalon] = useState('Tu Estudio');
   const [ciudadSalon, setCiudadSalon] = useState('Colombia');
   const [verticalOrg, setVerticalOrg] = useState<VerticalSalon>('hair_studio');
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
-  const [estilistasMap, setEstilistasMap] = useState<Record<string, string>>({});
+  const [ajustesCotizaciones, setAjustesCotizaciones] = useState<CotizacionAjuste[]>([]);
+  const [liquidacionesNomina, setLiquidacionesNomina] = useState<LiquidacionNomina[]>([]);
+  const [estilistasLista, setEstilistasLista] = useState<EstilistaSalon[]>([]);
+  const [liquidandoEstilistaId, setLiquidandoEstilistaId] = useState<string | null>(null);
   const [serviciosSalon, setServiciosSalon] = useState<ServicioSalon[]>([]);
   const [plantillasSalon, setPlantillasSalon] = useState<PlantillaPrecio[]>([]);
   const [productosSalon, setProductosSalon] = useState<ProductoSalon[]>([]);
@@ -114,6 +121,8 @@ export default function ReportesBIPage() {
         prof,
         orgCtx,
         cots,
+        ajustes,
+        liquidaciones,
         ests,
         svcs,
         plants,
@@ -127,6 +136,8 @@ export default function ReportesBIPage() {
         listarCotizacionesSalon({ estados: ['cobrada', 'enviada'] }).catch(
           () => [] as Cotizacion[]
         ),
+        listarAjustesCotizaciones({ client: supabase }).catch(() => [] as CotizacionAjuste[]),
+        listarLiquidacionesNomina({ client: supabase }).catch(() => [] as LiquidacionNomina[]),
         listarEstilistas({ soloActivas: false }).catch(() => [] as EstilistaSalon[]),
         listarServiciosSalon({ soloActivos: false }).catch(() => [] as ServicioSalon[]),
         listarPlantillasVigentes().catch(() => [] as PlantillaPrecio[]),
@@ -147,24 +158,37 @@ export default function ReportesBIPage() {
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
       setVerticalOrg(verticalActiva);
+      setOrgId(orgCtx?.id ?? null);
+      setRolOrg(orgCtx?.role ?? null);
 
-      if (orgCtx?.name?.trim()) {
-        setNombreSalon(orgCtx.name.trim());
-      } else if (prof?.nombreSalon?.trim()) {
-        setNombreSalon(prof.nombreSalon.trim());
-      } else if (prof?.nombre?.trim()) {
-        setNombreSalon(prof.nombre.trim());
+      let brandDisplayName: string | null = null;
+      if (orgCtx?.id) {
+        const brand = await obtenerBrandSettingsOrganizacion(supabase, orgCtx.id).catch(
+          () => null
+        );
+        if (brand?.displayName?.trim() && brand.displayName.trim() !== 'Tu Salón') {
+          brandDisplayName = brand.displayName.trim();
+        }
       }
+
+      // Siempre mostrar el nombre comercial de la organización activa, nunca el nombre personal del manager (M6)
+      const nombreComercialEstudio =
+        brandDisplayName ||
+        (orgCtx?.name?.trim() ? orgCtx.name.trim() : null) ||
+        (prof?.nombreSalon?.trim() ? prof.nombreSalon.trim() : null) ||
+        'Tu Estudio';
+      setNombreSalon(nombreComercialEstudio);
+
       if (orgCtx?.city?.trim()) {
         setCiudadSalon(orgCtx.city.trim());
       } else if (prof?.ciudad?.trim()) {
         setCiudadSalon(prof.ciudad.trim());
       }
 
-      const mapaEst: Record<string, string> = {};
-      for (const e of ests) mapaEst[e.id] = e.nombre;
-      setEstilistasMap(mapaEst);
+      setEstilistasLista(ests);
       setCotizaciones(cots);
+      setAjustesCotizaciones(ajustes);
+      setLiquidacionesNomina(liquidaciones);
       setServiciosSalon(svcs);
       setPlantillasSalon(plants);
       setProductosSalon(prods);
@@ -220,23 +244,23 @@ export default function ReportesBIPage() {
     return { cobradasPeriodo: cobradas, enviadasPendientes: enviadas };
   }, [cotizaciones, periodo]);
 
-  // ── Agregados Ejecutivos y KPIs ──────────────────────────────────────
+  // ── Agregados Ejecutivos y KPIs (incluyendo eventos compensatorios C6) ──
   const kpis = useMemo(() => {
     let ingresosCobrados = 0;
     let totalCotizadoEnCerrados = 0;
     let inversionQuimica = 0;
     let comisionesEspecialistas = 0;
+    let ajustesCompensatoriosNetos = 0;
     let gramosTeoricosTotales = 0;
     let gramosRealesTotales = 0;
 
     for (const c of cobradasPeriodo) {
-      const cobrado = c.precioCobrado ?? c.precioCotizado;
-      const quimica = c.costoProductoEstimado ?? 0;
-      const comision = c.comisionEstimada ?? 0;
-      ingresosCobrados += cobrado;
+      const netos = calcularTotalesNetosCotizacionConAjustes(c, ajustesCotizaciones);
+      ingresosCobrados += netos.precioCobradoNeto;
       totalCotizadoEnCerrados += c.precioCotizado;
-      inversionQuimica += quimica;
-      comisionesEspecialistas += comision;
+      inversionQuimica += netos.costoInsumos;
+      comisionesEspecialistas += netos.comisionNeta;
+      ajustesCompensatoriosNetos += netos.deltaCobro;
 
       const realesCot =
         typeof c.formula?.['gramosTinte'] === 'number'
@@ -258,14 +282,13 @@ export default function ReportesBIPage() {
 
     const costoQuimicoMasNomina = inversionQuimica + comisionesEspecialistas;
     const utilidadNetaSalon = ingresosCobrados - costoQuimicoMasNomina;
-    const margenPromedioPct =
-      ingresosCobrados > 0
-        ? Math.round((utilidadNetaSalon / ingresosCobrados) * 100)
-        : 0;
-    const pctQuimicaSobreVentas =
-      ingresosCobrados > 0
-        ? Math.round((inversionQuimica / ingresosCobrados) * 1000) / 10
-        : 0;
+    const tieneVentas = cobradasPeriodo.length > 0 && ingresosCobrados > 0;
+    const margenPromedioPct = tieneVentas
+      ? Math.round((utilidadNetaSalon / ingresosCobrados) * 100)
+      : 0;
+    const pctQuimicaSobreVentas = tieneVentas
+      ? Math.round((inversionQuimica / ingresosCobrados) * 1000) / 10
+      : 0;
 
     const ajusteNetoEnSilla = ingresosCobrados - totalCotizadoEnCerrados;
     const montoPorCobrar = enviadasPendientes.reduce(
@@ -283,63 +306,32 @@ export default function ReportesBIPage() {
       comisionesEspecialistas,
       costoQuimicoMasNomina,
       utilidadNetaSalon,
+      tieneVentas,
       margenPromedioPct,
-      esOptimo: cobradasPeriodo.length === 0 || margenPromedioPct >= 30,
+      esOptimo: tieneVentas && margenPromedioPct >= 30,
       pctQuimicaSobreVentas,
       gramosTeoricosTotales: gTeoricos,
       gramosRealesTotales: gReales,
       desvioGramos,
       ajusteNetoEnSilla,
+      ajustesCompensatoriosNetos,
       cantidadCerrados: cobradasPeriodo.length,
       cantidadPorCobrar: enviadasPendientes.length,
       montoPorCobrar,
     };
-  }, [cobradasPeriodo, enviadasPendientes]);
+  }, [cobradasPeriodo, enviadasPendientes, ajustesCotizaciones]);
 
-  // ── Tarjetas de Liquidación por Especialista ─────────────────────────
-  const liquidacionEspecialistas = useMemo((): ResumenEspecialista[] => {
-    const grupos = new Map<string, Omit<ResumenEspecialista, 'margenPct'>>();
-
-    for (const c of cobradasPeriodo) {
-      const nombreResuelto =
-        (c.estilistaId ? estilistasMap[c.estilistaId] : undefined) ||
-        c.estilistaNombre?.trim() ||
-        'Titular del salón';
-      const clave = c.estilistaId || `nombre:${nombreResuelto.toLowerCase()}`;
-
-      const cobrado = c.precioCobrado ?? c.precioCotizado;
-      const quimica = c.costoProductoEstimado ?? 0;
-      const comision = c.comisionEstimada ?? 0;
-      const utilidad = cobrado - quimica - comision;
-
-      const actual = grupos.get(clave) ?? {
-        clave,
-        nombre: nombreResuelto,
-        serviciosCerrados: 0,
-        totalFacturado: 0,
-        quimicaUtilizada: 0,
-        comisionPagar: 0,
-        utilidadSalon: 0,
-      };
-
-      actual.serviciosCerrados += 1;
-      actual.totalFacturado += cobrado;
-      actual.quimicaUtilizada += quimica;
-      actual.comisionPagar += comision;
-      actual.utilidadSalon += utilidad;
-      grupos.set(clave, actual);
-    }
-
-    return Array.from(grupos.values())
-      .map((g) => ({
-        ...g,
-        margenPct:
-          g.totalFacturado > 0
-            ? Math.round((g.utilidadSalon / g.totalFacturado) * 100)
-            : 0,
-      }))
-      .sort((a, b) => b.totalFacturado - a.totalFacturado);
-  }, [cobradasPeriodo, estilistasMap]);
+  // ── Tarjetas de Liquidación por Especialista (sin doble conteo · A12) ──
+  const liquidacionEspecialistas = useMemo(
+    (): ResumenLiquidacionEspecialista[] =>
+      calcularResumenLiquidacionEspecialistas({
+        cotizacionesCobradasPeriodo: cobradasPeriodo,
+        estilistas: estilistasLista,
+        ajustes: ajustesCotizaciones,
+        liquidaciones: liquidacionesNomina,
+      }),
+    [cobradasPeriodo, estilistasLista, ajustesCotizaciones, liquidacionesNomina]
+  );
 
   // ── Ranking de Rentabilidad y Calibración de Gramos por Servicio ─────
   const rankingServicios = useMemo((): ResumenServicio[] => {
@@ -349,13 +341,14 @@ export default function ReportesBIPage() {
     >();
 
     for (const c of cobradasPeriodo) {
-      const nombre = c.servicioNombre.trim() || 'Servicio de salón';
+      const nombre = c.servicioNombre.trim() || 'Servicio del estudio';
       const clave = nombre.toLowerCase();
 
-      const cobrado = c.precioCobrado ?? c.precioCotizado;
-      const quimica = c.costoProductoEstimado ?? 0;
-      const comision = c.comisionEstimada ?? 0;
-      const utilidad = cobrado - quimica - comision;
+      const netos = calcularTotalesNetosCotizacionConAjustes(c, ajustesCotizaciones);
+      const cobrado = netos.precioCobradoNeto;
+      const quimica = netos.costoInsumos;
+      const comision = netos.comisionNeta;
+      const utilidad = netos.utilidadNeta;
 
       const realesCot =
         typeof c.formula?.['gramosTinte'] === 'number'
@@ -405,7 +398,56 @@ export default function ReportesBIPage() {
             : 0,
       }))
       .sort((a, b) => b.utilidadNetaTotal - a.utilidadNetaTotal);
-  }, [cobradasPeriodo]);
+  }, [cobradasPeriodo, ajustesCotizaciones]);
+
+  const puedeRegistrarPagoNomina =
+    rolOrg === 'owner' || rolOrg === 'manager' || rolOrg === null;
+
+  const handleRegistrarPagoLiquidacion = async (item: ResumenLiquidacionEspecialista) => {
+    if (!item.estilistaId) {
+      showToast(
+        'Asigna un especialista registrado en las cotizaciones antes de registrar el pago.',
+        'error'
+      );
+      return;
+    }
+    if (!orgId) {
+      showToast('No se encontró la organización activa para registrar la liquidación.', 'error');
+      return;
+    }
+    if (item.cotizacionesPendientesIds.length === 0) {
+      showToast('Todos los servicios de este corte ya figuran pagados.', 'info');
+      return;
+    }
+
+    setLiquidandoEstilistaId(item.estilistaId);
+    try {
+      const hoyYmd = new Date().toISOString().slice(0, 10);
+      const creada = await registrarPagoLiquidacionNomina({
+        organizationId: orgId,
+        estilistaId: item.estilistaId,
+        periodoInicio: item.rangoPendienteInicioYmd ?? hoyYmd,
+        periodoFin: item.rangoPendienteFinYmd ?? hoyYmd,
+        cotizacionesIds: item.cotizacionesPendientesIds,
+        totalServiciosCop: item.totalFacturadoPendiente,
+        totalComisionCop: item.comisionPendientePagar,
+        notas: `Corte liquidado (${OPCIONES_PERIODO.find((p) => p.key === periodo)?.label ?? periodo})`,
+      });
+      setLiquidacionesNomina((prev) => [creada, ...prev]);
+      showToast(
+        `Pago de ${formatearPrecioCop(creada.totalComisionCop)} registrado para ${item.nombre}`,
+        'success'
+      );
+    } catch (err) {
+      console.error('[reportes.liquidar]', err);
+      showToast(
+        err instanceof Error ? err.message : 'No se pudo registrar el pago de liquidación',
+        'error'
+      );
+    } finally {
+      setLiquidandoEstilistaId(null);
+    }
+  };
 
   const maxUtilidadServicio = rankingServicios[0]?.utilidadNetaTotal || 1;
   const serviciosConGramos = useMemo(
@@ -504,7 +546,7 @@ export default function ReportesBIPage() {
 
           <Link
             href="/configuracion/precios"
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] font-sans text-xs font-bold text-[#111111] shadow-[0_2px_8px_-2px_rgba(59,13,30,0.05)] no-underline transition-colors shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] font-sans text-xs font-bold text-[#111111] no-underline transition-colors shrink-0"
           >
             <Settings size={14} />
             <span className="hidden sm:inline">Calibrar Servicios & Comisiones</span>
@@ -524,9 +566,9 @@ export default function ReportesBIPage() {
                   key={op.key}
                   type="button"
                   onClick={() => setPeriodo(op.key)}
-                  className={`min-h-[44px] px-4 py-2 rounded-xl font-sans text-xs font-bold transition-all cursor-pointer ${
+                  className={`min-h-[44px] px-4 py-2 rounded-lg font-sans text-xs font-bold transition-all cursor-pointer ${
                     activo
-                      ? 'bg-[#111111] text-white shadow-[0_6px_16px_-4px_rgba(59,13,30,0.22)]'
+                      ? 'bg-[#111111] text-white'
                       : 'text-[#52525B] hover:text-[#111111]'
                   }`}
                 >
@@ -539,7 +581,7 @@ export default function ReportesBIPage() {
           {kpis.cantidadPorCobrar > 0 && (
             <Link
               href="/?tab=cierre"
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#111111] text-[#111111] hover:text-white font-sans text-xs font-bold no-underline transition-colors tabular-nums shadow-[0_4px_14px_-4px_rgba(59,13,30,0.06)]"
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#111111] text-[#111111] hover:text-white font-sans text-xs font-bold no-underline transition-colors tabular-nums"
             >
               <CheckCircle2 size={14} />
               {kpis.cantidadPorCobrar} por cobrar ({formatearPrecioCop(kpis.montoPorCobrar)})
@@ -616,15 +658,21 @@ export default function ReportesBIPage() {
               <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
                 03 · Utilidad Neta Real
               </span>
-              <span
-                className={`px-3 py-1 rounded-full font-mono text-xs font-semibold tabular-nums ${
-                  kpis.esOptimo
-                    ? 'bg-[#15803D] text-white'
-                    : 'bg-[#B45309] text-white'
-                }`}
-              >
-                {kpis.margenPromedioPct}% margen
-              </span>
+              {!kpis.tieneVentas ? (
+                <span className="px-3 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-xs font-semibold text-[#E4E4E7] tabular-nums">
+                  Sin ventas
+                </span>
+              ) : (
+                <span
+                  className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums ${
+                    kpis.esOptimo
+                      ? 'bg-[#15803D] text-white'
+                      : 'bg-[#B45309] text-white'
+                  }`}
+                >
+                  {kpis.margenPromedioPct}% margen
+                </span>
+              )}
             </div>
 
             <div>
@@ -822,23 +870,35 @@ export default function ReportesBIPage() {
                   const optimo = item.margenPct >= 30;
                   const etiquetaPeriodo =
                     OPCIONES_PERIODO.find((p) => p.key === periodo)?.label ?? 'Este mes';
+                  const telNormalizado = item.telefono ? numeroWhatsApp(item.telefono) : null;
+                  const liquidandoEste = liquidandoEstilistaId === item.estilistaId;
+                  const todoPagado = item.serviciosPendientes === 0 && item.serviciosPagados > 0;
+
                   const textoColilla = [
                     `*${nombreSalon}* · Corte de Liquidación (${etiquetaPeriodo})`,
                     ``,
                     `Especialista: *${item.nombre}*`,
-                    `Servicios cerrados: ${item.serviciosCerrados}`,
+                    `Servicios cerrados en periodo: ${item.serviciosCerrados}`,
                     `Total facturado: ${formatearPrecioCop(item.totalFacturado)} COP`,
                     `${tieneServiciosSinBascula ? 'Química empleada' : 'Insumos del servicio'}: ${formatearPrecioCop(item.quimicaUtilizada)} COP`,
-                    `*Total comisión a liquidar: ${formatearPrecioCop(item.comisionPagar)} COP*`,
+                    `Comisión ya liquidada/pagada: ${formatearPrecioCop(item.comisionYaPagada)} COP (${item.serviciosPagados})`,
+                    `*Saldo pendiente por pagar: ${formatearPrecioCop(item.comisionPendientePagar)} COP (${item.serviciosPendientes})*`,
                     ``,
                     `_Resumen generado con Veli_`,
                   ].join('\n');
 
                   const enviarColillaWA = () => {
+                    if (!telNormalizado) {
+                      showToast(
+                        `Registra primero el WhatsApp de ${item.nombre} en Calibración → Especialistas`,
+                        'error'
+                      );
+                      return;
+                    }
                     if (typeof navigator !== 'undefined' && navigator.clipboard) {
                       navigator.clipboard.writeText(textoColilla).catch(() => {});
                     }
-                    const url = enlaceWhatsApp(undefined, textoColilla);
+                    const url = enlaceWhatsApp(item.telefono ?? undefined, textoColilla);
                     window.open(url, '_blank', 'noopener,noreferrer');
                   };
 
@@ -854,7 +914,7 @@ export default function ReportesBIPage() {
                   return (
                     <article
                       key={item.clave}
-                      className="bg-white rounded-xl p-6 border border-[#E4E4E7]  flex flex-col justify-between gap-5"
+                      className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-5"
                     >
                       <div className="space-y-4">
                         <div className="flex items-start justify-between gap-3">
@@ -871,34 +931,55 @@ export default function ReportesBIPage() {
                                 {item.serviciosCerrados === 1
                                   ? 'servicio cerrado'
                                   : 'servicios cerrados'}
+                                {item.telefono ? ` · ${item.telefono}` : ' · Sin WhatsApp'}
                               </span>
                             </div>
                           </div>
 
                           <span
-                            className={`px-3 py-1 rounded-full font-mono text-xs font-semibold tabular-nums ${
+                            className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums ${
                               optimo
                                 ? 'bg-[#F0FDF4] text-[#15803D]'
                                 : 'bg-[#FFFBEB] text-[#B45309]'
                             }`}
                           >
-                            {item.margenPct}% salón
+                            {item.margenPct}% estudio
                           </span>
                         </div>
 
-                        {/* Comisión Neta Protagonista */}
-                        <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] p-4 flex items-center justify-between gap-3">
-                          <div>
-                            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                              Comisión Neta a Liquidar
-                            </span>
-                            <span className="font-sans text-xs text-[#71717A]">
-                              Lista para pago de nómina
-                            </span>
+                        {/* Saldo Pendiente vs. Ya Pagado (A12 · sin doble conteo) */}
+                        <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+                                Pendiente por Pagar
+                              </span>
+                              <span className="font-sans text-xs text-[#71717A] tabular-nums">
+                                {todoPagado
+                                  ? 'Liquidación al día en este corte'
+                                  : `${item.serviciosPendientes} pendiente(s) de pago`}
+                              </span>
+                            </div>
+                            <div
+                              className={`font-display text-2xl font-bold tabular-nums tracking-tight ${
+                                todoPagado ? 'text-[#15803D]' : 'text-[#111111]'
+                              }`}
+                            >
+                              {formatearPrecioCop(item.comisionPendientePagar)}
+                            </div>
                           </div>
-                          <div className="font-display text-2xl font-bold tabular-nums tracking-tight text-[#111111]">
-                            {formatearPrecioCop(item.comisionPagar)}
-                          </div>
+
+                          {item.serviciosPagados > 0 && (
+                            <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between text-xs tabular-nums">
+                              <span className="font-semibold text-[#15803D] inline-flex items-center gap-1">
+                                <CheckCircle2 size={13} />
+                                Ya liquidado y pagado ({item.serviciosPagados})
+                              </span>
+                              <span className="font-bold text-[#15803D]">
+                                {formatearPrecioCop(item.comisionYaPagada)}
+                              </span>
+                            </div>
+                          )}
                         </div>
 
                         {/* Desglose secundario */}
@@ -921,7 +1002,7 @@ export default function ReportesBIPage() {
                           </div>
                           <div className="p-2.5 rounded-xl bg-[#F0FDF4]/70 border border-[#15803D]/20">
                             <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#15803D] block">
-                              Utilidad Salón
+                              Utilidad Estudio
                             </span>
                             <span
                               className={`font-bold mt-0.5 block ${
@@ -934,25 +1015,47 @@ export default function ReportesBIPage() {
                         </div>
                       </div>
 
-                      {/* Acciones táctiles de colilla */}
-                      <div className="flex items-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={enviarColillaWA}
-                          className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                        >
-                          <MessageCircle size={15} />
-                          Resumen WA
-                        </button>
-                        <button
-                          type="button"
-                          onClick={copiarColilla}
-                          aria-label={`Copiar colilla de ${item.nombre}`}
-                          title="Copiar resumen de liquidación"
-                          className="min-w-[46px] min-h-[46px] rounded-xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <Copy size={16} />
-                        </button>
+                      {/* Acciones de pago de nómina y colilla WA */}
+                      <div className="space-y-2 pt-1">
+                        {puedeRegistrarPagoNomina &&
+                          item.estilistaId &&
+                          item.cotizacionesPendientesIds.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={liquidandoEste}
+                              onClick={() => handleRegistrarPagoLiquidacion(item)}
+                              className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#15803D] hover:opacity-95 text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-opacity cursor-pointer disabled:opacity-60 border-none tabular-nums"
+                            >
+                              <CheckCircle2 size={15} />
+                              <span>
+                                {liquidandoEste
+                                  ? 'Registrando pago…'
+                                  : `Registrar pago de liquidación (${formatearPrecioCop(item.comisionPendientePagar)})`}
+                              </span>
+                            </button>
+                          )}
+
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={enviarColillaWA}
+                            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border-none"
+                          >
+                            <MessageCircle size={15} />
+                            <span>
+                              {telNormalizado ? 'Resumen WA' : 'Resumen WA (falta teléfono)'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={copiarColilla}
+                            aria-label={`Copiar colilla de ${item.nombre}`}
+                            title="Copiar resumen de liquidación"
+                            className="min-w-[44px] min-h-[44px] rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <Copy size={16} />
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );

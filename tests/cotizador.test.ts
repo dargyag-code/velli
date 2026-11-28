@@ -756,9 +756,56 @@ describe('lib/cotizador · 5. Mensaje de WhatsApp, ruta pública /c/[token], SW 
       }),
     }));
 
+    const insertAjusteSpy = vi.fn((payload: Record<string, unknown>) => ({
+      select: () => ({
+        single: async () => ({
+          data: {
+            id: 'aj-1',
+            organization_id: 'user-1',
+            cotizacion_id: payload.cotizacion_id,
+            tipo_ajuste: payload.tipo_ajuste,
+            monto_delta_cop: payload.monto_delta_cop,
+            comision_delta_cop: payload.comision_delta_cop,
+            motivo: payload.motivo,
+            created_at: '2026-10-23T10:10:00Z',
+          },
+          error: null,
+        }),
+      }),
+    }));
+
     const clientMock = {
+      auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) },
       rpc: vi.fn(async () => ({ data: 'plantilla-v2', error: null })),
-      from: vi.fn(() => ({ update: updateSpy })),
+      from: vi.fn((tabla: string) => {
+        if (tabla === 'cotizacion_ajustes') {
+          return {
+            select: () => ({
+              order: () => ({
+                in: async () => ({ data: [], error: null }),
+              }),
+            }),
+            insert: insertAjusteSpy,
+          };
+        }
+        if (tabla === 'comisiones') {
+          return {
+            select: () => ({
+              is: () => ({
+                order: async () => ({ data: [], error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              single: async () => ({ data: filaMock, error: null }),
+            }),
+          }),
+          update: updateSpy,
+        };
+      }),
     } as unknown as SupabaseClient;
 
     const idPlantilla = await publicarPlantillaPrecio(
@@ -775,9 +822,13 @@ describe('lib/cotizador · 5. Mensaje de WhatsApp, ruta pública /c/[token], SW 
     expect(cobrada.estado).toBe('cobrada');
     expect(cobrada.precioCobrado).toBe(182000);
 
-    await corregirCobroCotizacion('cot-1', 190000, clientMock);
+    const ajuste = await corregirCobroCotizacion('cot-1', 190000, clientMock);
+    expect(ajuste.montoDeltaCop).toBe(8000);
+    expect(insertAjusteSpy).toHaveBeenCalledTimes(1);
+
     await anularCotizacion('cot-1', clientMock);
-    expect(updateSpy).toHaveBeenCalledTimes(3);
+    // Solo confirmarCobroCotizacion y anularCotizacion hacen UPDATE en cotizaciones; corregirCobroCotizacion es append-only
+    expect(updateSpy).toHaveBeenCalledTimes(2);
   });
 });
 

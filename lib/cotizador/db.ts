@@ -55,6 +55,9 @@ export type EstadoCotizacion = 'borrador' | 'enviada' | 'cobrada' | 'anulada';
 export interface EstilistaSalon {
   id: string;
   userId: string;
+  organizationId?: string;
+  memberId?: string | null;
+  telefono?: string | null;
   nombre: string;
   activo: boolean;
   perfilExtendido: Record<string, unknown>;
@@ -112,7 +115,58 @@ export interface ProductoSalon {
 export interface ComisionSalon extends ReglaComision {
   id: string;
   userId: string;
+  organizationId?: string;
+  activa?: boolean;
   vigenteDesde: string;
+  createdAt: string;
+}
+
+export type TipoAjusteCotizacion =
+  | 'correccion_cobro'
+  | 'descuento_posterior'
+  | 'cargo_adicional'
+  | 'reverso_parcial'
+  | 'ajuste_comision';
+
+export interface CotizacionAjuste {
+  id: string;
+  organizationId: string;
+  cotizacionId: string;
+  tipoAjuste: TipoAjusteCotizacion;
+  montoDeltaCop: number;
+  comisionDeltaCop: number;
+  motivo: string;
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+export interface MovimientoCompraInsumo {
+  id: string;
+  organizationId: string;
+  productoId: string;
+  precioCompraAnterior: number;
+  precioCompraNuevo: number;
+  presentacionCantidad: number;
+  unidad: 'g' | 'ml' | 'unidad';
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+export type EstadoLiquidacionNomina = 'pendiente' | 'pagada' | 'anulada';
+
+export interface LiquidacionNomina {
+  id: string;
+  organizationId: string;
+  estilistaId: string;
+  periodoInicio: string;
+  periodoFin: string;
+  cotizacionesIds: string[];
+  totalServiciosCop: number;
+  totalComisionCop: number;
+  estado: EstadoLiquidacionNomina;
+  pagadoEn?: string | null;
+  pagadoPor?: string | null;
+  notas?: string | null;
   createdAt: string;
 }
 
@@ -204,12 +258,29 @@ async function requerirUserId(supabase: SupabaseClient): Promise<string> {
 // ── Mappers snake_case ⇄ camelCase ─────────────────────────────────────────
 
 function rowToEstilista(r: Record<string, unknown>): EstilistaSalon {
+  const pe = (r.perfil_extendido as Record<string, unknown>) ?? {};
+  const memberIdRaw =
+    typeof r.member_id === 'string' && r.member_id.trim()
+      ? r.member_id.trim()
+      : typeof pe.memberId === 'string' && pe.memberId.trim()
+        ? pe.memberId.trim()
+        : null;
+  const telefonoRaw =
+    typeof r.telefono === 'string' && r.telefono.trim()
+      ? r.telefono.trim()
+      : typeof pe.telefono === 'string' && pe.telefono.trim()
+        ? pe.telefono.trim()
+        : null;
+
   return {
     id: String(r.id),
     userId: String(r.user_id),
+    organizationId: r.organization_id ? String(r.organization_id) : undefined,
+    memberId: memberIdRaw,
+    telefono: telefonoRaw,
     nombre: String(r.nombre),
     activo: Boolean(r.activo),
-    perfilExtendido: (r.perfil_extendido as Record<string, unknown>) ?? {},
+    perfilExtendido: pe,
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };
@@ -269,17 +340,67 @@ function rowToProducto(r: Record<string, unknown>): ProductoSalon {
 }
 
 function rowToComision(r: Record<string, unknown>): ComisionSalon {
+  const vigenteHasta = r.vigente_hasta ? String(r.vigente_hasta) : null;
   return {
     id: String(r.id),
     userId: String(r.user_id),
+    organizationId: r.organization_id ? String(r.organization_id) : undefined,
     estilistaId: r.estilista_id ? String(r.estilista_id) : null,
     servicioId: r.servicio_id ? String(r.servicio_id) : null,
     tipo: (r.tipo as TipoComision) ?? 'porcentaje',
     valor: Number(r.valor),
     base: (r.base as BaseComision) ?? 'precio',
+    activa: typeof r.activa === 'boolean' ? r.activa : vigenteHasta === null,
     vigenteDesde: String(r.vigente_desde),
-    vigenteHasta: r.vigente_hasta ? String(r.vigente_hasta) : null,
+    vigenteHasta,
     createdAt: String(r.created_at),
+  };
+}
+
+function rowToCotizacionAjuste(r: Record<string, unknown>): CotizacionAjuste {
+  return {
+    id: String(r.id),
+    organizationId: String(r.organization_id),
+    cotizacionId: String(r.cotizacion_id),
+    tipoAjuste: (r.tipo_ajuste as TipoAjusteCotizacion) ?? 'correccion_cobro',
+    montoDeltaCop: Math.round(Number(r.monto_delta_cop ?? 0)),
+    comisionDeltaCop: Math.round(Number(r.comision_delta_cop ?? 0)),
+    motivo: String(r.motivo ?? ''),
+    createdBy: r.created_by ? String(r.created_by) : null,
+    createdAt: String(r.created_at ?? ''),
+  };
+}
+
+function rowToMovimientoCompraInsumo(r: Record<string, unknown>): MovimientoCompraInsumo {
+  return {
+    id: String(r.id),
+    organizationId: String(r.organization_id),
+    productoId: String(r.producto_id),
+    precioCompraAnterior: Math.max(0, Math.round(Number(r.precio_compra_anterior ?? 0))),
+    precioCompraNuevo: Math.max(0, Math.round(Number(r.precio_compra_nuevo ?? 0))),
+    presentacionCantidad: Number(r.presentacion_cantidad ?? 1),
+    unidad: (r.unidad as 'g' | 'ml' | 'unidad') ?? 'unidad',
+    createdBy: r.created_by ? String(r.created_by) : null,
+    createdAt: String(r.created_at ?? ''),
+  };
+}
+
+function rowToLiquidacionNomina(r: Record<string, unknown>): LiquidacionNomina {
+  const rawIds = Array.isArray(r.cotizaciones_ids) ? r.cotizaciones_ids : [];
+  return {
+    id: String(r.id),
+    organizationId: String(r.organization_id),
+    estilistaId: String(r.estilista_id),
+    periodoInicio: String(r.periodo_inicio ?? ''),
+    periodoFin: String(r.periodo_fin ?? ''),
+    cotizacionesIds: rawIds.map((x) => String(x)).filter(Boolean),
+    totalServiciosCop: Math.max(0, Math.round(Number(r.total_servicios_cop ?? 0))),
+    totalComisionCop: Math.max(0, Math.round(Number(r.total_comision_cop ?? 0))),
+    estado: (r.estado as EstadoLiquidacionNomina) ?? 'pagada',
+    pagadoEn: r.pagado_en ? String(r.pagado_en) : null,
+    pagadoPor: r.pagado_por ? String(r.pagado_por) : null,
+    notas: typeof r.notas === 'string' ? r.notas : null,
+    createdAt: String(r.created_at ?? ''),
   };
 }
 
@@ -341,19 +462,33 @@ export async function listarEstilistas(opciones?: {
 }
 
 export async function crearEstilista(
-  input: { nombre: string; activo?: boolean; perfilExtendido?: Record<string, unknown> },
+  input: {
+    nombre: string;
+    activo?: boolean;
+    memberId?: string | null;
+    telefono?: string | null;
+    perfilExtendido?: Record<string, unknown>;
+  },
   client?: SupabaseClient
 ): Promise<EstilistaSalon> {
   const supabase = obtenerClienteAutenticado(client);
   const userId = await requerirUserId(supabase);
+  const insertObj: Record<string, unknown> = {
+    user_id: userId,
+    nombre: input.nombre.trim(),
+    activo: input.activo ?? true,
+    perfil_extendido: input.perfilExtendido ?? {},
+  };
+  if (input.memberId !== undefined) {
+    insertObj.member_id = input.memberId?.trim() || null;
+  }
+  if (input.telefono !== undefined) {
+    insertObj.telefono = input.telefono?.trim() || null;
+  }
+
   const { data, error } = await supabase
     .from('estilistas')
-    .insert({
-      user_id: userId,
-      nombre: input.nombre.trim(),
-      activo: input.activo ?? true,
-      perfil_extendido: input.perfilExtendido ?? {},
-    })
+    .insert(insertObj)
     .select('*')
     .single();
   if (error) throw error;
@@ -362,13 +497,25 @@ export async function crearEstilista(
 
 export async function actualizarEstilista(
   id: string,
-  patch: { nombre?: string; activo?: boolean; perfilExtendido?: Record<string, unknown> },
+  patch: {
+    nombre?: string;
+    activo?: boolean;
+    memberId?: string | null;
+    telefono?: string | null;
+    perfilExtendido?: Record<string, unknown>;
+  },
   client?: SupabaseClient
 ): Promise<EstilistaSalon> {
   const supabase = obtenerClienteAutenticado(client);
   const updateObj: Record<string, unknown> = {};
   if (patch.nombre !== undefined) updateObj.nombre = patch.nombre.trim();
   if (patch.activo !== undefined) updateObj.activo = patch.activo;
+  if (patch.memberId !== undefined) {
+    updateObj.member_id = patch.memberId?.trim() || null;
+  }
+  if (patch.telefono !== undefined) {
+    updateObj.telefono = patch.telefono?.trim() || null;
+  }
   if (patch.perfilExtendido !== undefined) updateObj.perfil_extendido = patch.perfilExtendido;
 
   const { data, error } = await supabase
@@ -765,6 +912,46 @@ export async function actualizarProductoSalon(
   client?: SupabaseClient
 ): Promise<ProductoSalon> {
   const supabase = obtenerClienteAutenticado(client);
+
+  let previo: {
+    organizationId?: string;
+    userId: string;
+    precioCompra: number;
+    presentacionCantidad: number;
+    unidad: 'g' | 'ml' | 'unidad';
+  } | null = null;
+
+  if (patch.precioCompra !== undefined) {
+    try {
+      const tabla = supabase.from('productos_salon') as unknown as {
+        select?: (cols: string) => {
+          eq: (col: string, val: string) => {
+            maybeSingle: () => Promise<{ data: Record<string, unknown> | null }>;
+          };
+        };
+      };
+      if (typeof tabla.select === 'function') {
+        const { data: filaPrevia } = await tabla
+          .select('id, user_id, organization_id, precio_compra, presentacion_cantidad, unidad')
+          .eq('id', id)
+          .maybeSingle();
+        if (filaPrevia) {
+          previo = {
+            organizationId: filaPrevia.organization_id
+              ? String(filaPrevia.organization_id)
+              : undefined,
+            userId: String(filaPrevia.user_id ?? ''),
+            precioCompra: Math.round(Number(filaPrevia.precio_compra ?? 0)),
+            presentacionCantidad: Number(filaPrevia.presentacion_cantidad ?? 1),
+            unidad: (filaPrevia.unidad as 'g' | 'ml' | 'unidad') ?? 'unidad',
+          };
+        }
+      }
+    } catch {
+      previo = null;
+    }
+  }
+
   const updateObj: Record<string, unknown> = {};
   if (patch.nombre !== undefined) updateObj.nombre = patch.nombre.trim();
   if (patch.marcaId !== undefined) updateObj.marca_id = patch.marcaId;
@@ -787,7 +974,81 @@ export async function actualizarProductoSalon(
     .select('*')
     .single();
   if (error) throw error;
-  return rowToProducto(data as Record<string, unknown>);
+
+  const actualizado = rowToProducto(data as Record<string, unknown>);
+
+  // Registro inmutable append-only de cambio de costo de compra de insumo (M14)
+  if (
+    previo &&
+    patch.precioCompra !== undefined &&
+    Math.round(patch.precioCompra) !== previo.precioCompra
+  ) {
+    const orgIdEfectivo =
+      previo.organizationId ||
+      ((data as Record<string, unknown>).organization_id
+        ? String((data as Record<string, unknown>).organization_id)
+        : previo.userId || actualizado.userId);
+    let actorId: string | null = null;
+    try {
+      actorId = await requerirUserId(supabase);
+    } catch {
+      actorId = null;
+    }
+
+    if (orgIdEfectivo) {
+      try {
+        const { error: movErr } = await supabase.from('movimientos_compra_insumos').insert({
+          organization_id: orgIdEfectivo,
+          producto_id: actualizado.id,
+          precio_compra_anterior: previo.precioCompra,
+          precio_compra_nuevo: actualizado.precioCompra,
+          presentacion_cantidad: actualizado.presentacionCantidad,
+          unidad: actualizado.unidad,
+          created_by: actorId,
+        });
+        if (movErr && !esTablaInexistente(movErr)) {
+          throw movErr;
+        }
+      } catch (movCatchErr) {
+        if (
+          movCatchErr &&
+          typeof movCatchErr === 'object' &&
+          'code' in movCatchErr &&
+          !esTablaInexistente(movCatchErr as { code?: string })
+        ) {
+          throw movCatchErr;
+        }
+      }
+    }
+  }
+
+  return actualizado;
+}
+
+export async function listarMovimientosCompraInsumos(opciones?: {
+  productoId?: string;
+  organizationId?: string;
+  client?: SupabaseClient;
+}): Promise<MovimientoCompraInsumo[]> {
+  const supabase = obtenerClienteAutenticado(opciones?.client);
+  let query = supabase
+    .from('movimientos_compra_insumos')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (opciones?.productoId) {
+    query = query.eq('producto_id', opciones.productoId);
+  }
+  if (opciones?.organizationId) {
+    query = query.eq('organization_id', opciones.organizationId);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    if (esTablaInexistente(error)) return [];
+    throw error;
+  }
+  return (data ?? []).map((r) => rowToMovimientoCompraInsumo(r as Record<string, unknown>));
 }
 
 // ── 5. Comisiones ──────────────────────────────────────────────────────────
@@ -963,11 +1224,43 @@ export async function cerrarReglaComision(
   client?: SupabaseClient
 ): Promise<void> {
   const supabase = obtenerClienteAutenticado(client);
+  const ahoraIso = new Date().toISOString();
   const { error } = await supabase
     .from('comisiones')
-    .update({ vigente_hasta: new Date().toISOString() })
+    .update({ vigente_hasta: ahoraIso, activa: false })
     .eq('id', id);
-  if (error) throw error;
+  if (error) {
+    if (error.code === '42703' || error.code === 'PGRST204') {
+      const { error: fallbackErr } = await supabase
+        .from('comisiones')
+        .update({ vigente_hasta: ahoraIso })
+        .eq('id', id);
+      if (fallbackErr) throw fallbackErr;
+      return;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Versiona una regla de comisión sin sobrescribir la historia (M13):
+ * cierra la regla vigente (`vigente_hasta = now()`, `activa = false`) e inserta
+ * una nueva fila activa con los nuevos parámetros.
+ */
+export async function reemplazarReglaComision(
+  reglaAnteriorId: string,
+  nuevaRegla: {
+    estilistaId?: string | null;
+    servicioId?: string | null;
+    tipo: TipoComision;
+    valor: number;
+    base?: BaseComision;
+  },
+  client?: SupabaseClient
+): Promise<ComisionSalon> {
+  const supabase = obtenerClienteAutenticado(client);
+  await cerrarReglaComision(reglaAnteriorId, supabase);
+  return crearReglaComision(nuevaRegla, supabase);
 }
 
 export interface CrearCotizacionInput {
@@ -1684,23 +1977,336 @@ export async function crearCotizacionOperativaSilla(
   return rowOperativaToCotizacion(fila as Record<string, unknown>, organizationId);
 }
 
-/** Corrige el valor cobrado de una cotización ya cobrada (queda en `cotizacion_eventos`). */
-export async function corregirCobroCotizacion(
-  cotizacionId: string,
-  nuevoPrecioCobrado: number,
+export interface TotalesNetosCotizacionAjustada {
+  precioCobradoNeto: number;
+  costoInsumos: number;
+  comisionNeta: number;
+  utilidadNeta: number;
+  deltaCobro: number;
+  deltaComision: number;
+  cantidadAjustes: number;
+}
+
+/**
+ * Calcula los montos netos efectivos de una cotización cobrada sumando sus eventos
+ * compensatorios (`cotizacion_ajustes`) sin alterar el registro histórico original (C6).
+ */
+export function calcularTotalesNetosCotizacionConAjustes(
+  cot: Pick<
+    Cotizacion,
+    'id' | 'precioCotizado' | 'precioCobrado' | 'costoProductoEstimado' | 'comisionEstimada'
+  >,
+  ajustes: readonly Pick<
+    CotizacionAjuste,
+    'cotizacionId' | 'montoDeltaCop' | 'comisionDeltaCop'
+  >[]
+): TotalesNetosCotizacionAjustada {
+  let deltaCobro = 0;
+  let deltaComision = 0;
+  let cantidadAjustes = 0;
+
+  for (const aj of ajustes) {
+    if (aj.cotizacionId !== cot.id) continue;
+    deltaCobro += Math.round(aj.montoDeltaCop);
+    deltaComision += Math.round(aj.comisionDeltaCop);
+    cantidadAjustes += 1;
+  }
+
+  const cobroOriginal = Math.round(cot.precioCobrado ?? cot.precioCotizado);
+  const comisionOriginal = Math.round(cot.comisionEstimada ?? 0);
+  const costoInsumos = Math.max(0, Math.round(cot.costoProductoEstimado ?? 0));
+
+  const precioCobradoNeto = Math.max(0, cobroOriginal + deltaCobro);
+  const comisionNeta = Math.max(0, comisionOriginal + deltaComision);
+  const utilidadNeta = precioCobradoNeto - costoInsumos - comisionNeta;
+
+  return {
+    precioCobradoNeto,
+    costoInsumos,
+    comisionNeta,
+    utilidadNeta,
+    deltaCobro,
+    deltaComision,
+    cantidadAjustes,
+  };
+}
+
+export async function listarAjustesCotizaciones(opciones?: {
+  organizationId?: string;
+  cotizacionIds?: string[];
+  client?: SupabaseClient;
+}): Promise<CotizacionAjuste[]> {
+  const supabase = obtenerClienteAutenticado(opciones?.client);
+  let query = supabase
+    .from('cotizacion_ajustes')
+    .select('*')
+    .order('created_at', { ascending: true });
+
+  if (opciones?.organizationId) {
+    query = query.eq('organization_id', opciones.organizationId);
+  }
+  if (opciones?.cotizacionIds && opciones.cotizacionIds.length > 0) {
+    query = query.in('cotizacion_id', opciones.cotizacionIds);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    if (esTablaInexistente(error)) return [];
+    throw error;
+  }
+  return (data ?? []).map((r) => rowToCotizacionAjuste(r as Record<string, unknown>));
+}
+
+export async function registrarAjusteCotizacion(
+  input: {
+    organizationId?: string;
+    cotizacionId: string;
+    tipoAjuste?: TipoAjusteCotizacion;
+    montoDeltaCop: number;
+    comisionDeltaCop?: number;
+    motivo: string;
+  },
   client?: SupabaseClient
-): Promise<Cotizacion> {
+): Promise<CotizacionAjuste> {
+  const motivoLimpio = input.motivo.trim();
+  if (motivoLimpio.length < 3) {
+    throw new Error('MOTIVO_REQUERIDO: El motivo del ajuste debe tener al menos 3 caracteres.');
+  }
+
   const supabase = obtenerClienteAutenticado(client);
+  let actorId: string | null = null;
+  try {
+    actorId = await requerirUserId(supabase);
+  } catch {
+    actorId = null;
+  }
+
+  const payload: Record<string, unknown> = {
+    cotizacion_id: input.cotizacionId,
+    tipo_ajuste: input.tipoAjuste ?? 'correccion_cobro',
+    monto_delta_cop: Math.round(input.montoDeltaCop),
+    comision_delta_cop: Math.round(input.comisionDeltaCop ?? 0),
+    motivo: motivoLimpio,
+  };
+  if (input.organizationId) {
+    payload.organization_id = input.organizationId;
+  }
+  if (actorId) {
+    payload.created_by = actorId;
+  }
+
   const { data, error } = await supabase
-    .from('cotizaciones')
-    .update({
-      precio_cobrado: Math.max(0, Math.round(nuevoPrecioCobrado)),
-    })
-    .eq('id', cotizacionId)
+    .from('cotizacion_ajustes')
+    .insert(payload)
     .select('*')
     .single();
   if (error) throw error;
-  return rowToCotizacion(data as Record<string, unknown>);
+  return rowToCotizacionAjuste(data as Record<string, unknown>);
+}
+
+/**
+ * Registra una corrección de cobro sobre una cotización ya cobrada como un evento
+ * compensatorio append-only en `cotizacion_ajustes` (C6 · jamás ejecuta UPDATE en `cotizaciones`).
+ */
+export async function corregirCobroCotizacion(
+  cotizacionId: string,
+  nuevoPrecioCobrado: number,
+  opcionesOClient?:
+    | SupabaseClient
+    | {
+        motivo?: string;
+        tipoAjuste?: TipoAjusteCotizacion;
+        reglasComision?: readonly ReglaComision[];
+        client?: SupabaseClient;
+      },
+  maybeClient?: SupabaseClient
+): Promise<CotizacionAjuste> {
+  const esOpciones =
+    Boolean(opcionesOClient) &&
+    typeof opcionesOClient === 'object' &&
+    !('from' in opcionesOClient);
+
+  const opciones = esOpciones
+    ? (opcionesOClient as {
+        motivo?: string;
+        tipoAjuste?: TipoAjusteCotizacion;
+        reglasComision?: readonly ReglaComision[];
+        client?: SupabaseClient;
+      })
+    : {};
+
+  const supabase = obtenerClienteAutenticado(
+    maybeClient ?? (esOpciones ? opciones.client : (opcionesOClient as SupabaseClient | undefined))
+  );
+
+  const { data: cotRow, error: cotErr } = await supabase
+    .from('cotizaciones')
+    .select('*')
+    .eq('id', cotizacionId)
+    .single();
+
+  if (cotErr || !cotRow) {
+    throw cotErr ?? new Error('COTIZACION_NO_ENCONTRADA: No se encontró la cotización cobrada');
+  }
+
+  const filaRaw = cotRow as Record<string, unknown>;
+  const cot = rowToCotizacion(filaRaw);
+  const orgId = filaRaw.organization_id ? String(filaRaw.organization_id) : cot.userId;
+
+  const ajustesPrevios = await listarAjustesCotizaciones({
+    cotizacionIds: [cotizacionId],
+    client: supabase,
+  }).catch(() => [] as CotizacionAjuste[]);
+
+  const netosPrevios = calcularTotalesNetosCotizacionConAjustes(cot, ajustesPrevios);
+  const nuevoCobroRedondeado = Math.max(0, Math.round(nuevoPrecioCobrado));
+  const montoDeltaCop = nuevoCobroRedondeado - netosPrevios.precioCobradoNeto;
+
+  let reglasEfectivas: readonly ReglaComision[];
+  if (cot.comisionDetalle) {
+    reglasEfectivas = [
+      {
+        id: cot.comisionDetalle.reglaId,
+        estilistaId: cot.estilistaId ?? null,
+        servicioId: cot.servicioId ?? null,
+        tipo: cot.comisionDetalle.tipo,
+        valor: cot.comisionDetalle.valor,
+        base: cot.comisionDetalle.base,
+      },
+    ];
+  } else if (opciones.reglasComision && opciones.reglasComision.length > 0) {
+    reglasEfectivas = opciones.reglasComision;
+  } else {
+    const reglasDb = await listarComisionesVigentes(supabase).catch(() => [] as ComisionSalon[]);
+    reglasEfectivas = reglasDb.length > 0 ? reglasDb : [REGLA_COMISION_SALUDABLE_DEFECTO];
+  }
+
+  const comisionObjetivo = calcularComisionYMargen({
+    precio: nuevoCobroRedondeado,
+    costoProducto: netosPrevios.costoInsumos,
+    reglas: reglasEfectivas,
+    estilistaId: cot.estilistaId ?? null,
+    servicioId: cot.servicioId ?? null,
+  }).comision;
+
+  const comisionDeltaCop = comisionObjetivo - netosPrevios.comisionNeta;
+  const motivoFinal =
+    opciones.motivo?.trim() || 'Corrección compensatoria de valor cobrado';
+
+  return registrarAjusteCotizacion(
+    {
+      organizationId: orgId,
+      cotizacionId,
+      tipoAjuste: opciones.tipoAjuste ?? 'correccion_cobro',
+      montoDeltaCop,
+      comisionDeltaCop,
+      motivo: motivoFinal,
+    },
+    supabase
+  );
+}
+
+// ── 7. Libro de liquidaciones de nómina (`liquidaciones_nomina` · A12) ─────
+
+export function extraerCotizacionesYaLiquidadas(
+  liquidaciones: readonly Pick<LiquidacionNomina, 'estado' | 'cotizacionesIds'>[]
+): Set<string> {
+  const pagadas = new Set<string>();
+  for (const liq of liquidaciones) {
+    if (liq.estado === 'anulada') continue;
+    for (const id of liq.cotizacionesIds) {
+      if (id) pagadas.add(id);
+    }
+  }
+  return pagadas;
+}
+
+export async function listarLiquidacionesNomina(opciones?: {
+  organizationId?: string;
+  estilistaId?: string;
+  client?: SupabaseClient;
+}): Promise<LiquidacionNomina[]> {
+  const supabase = obtenerClienteAutenticado(opciones?.client);
+  let query = supabase
+    .from('liquidaciones_nomina')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (opciones?.organizationId) {
+    query = query.eq('organization_id', opciones.organizationId);
+  }
+  if (opciones?.estilistaId) {
+    query = query.eq('estilista_id', opciones.estilistaId);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    if (esTablaInexistente(error)) return [];
+    throw error;
+  }
+  return (data ?? []).map((r) => rowToLiquidacionNomina(r as Record<string, unknown>));
+}
+
+export async function registrarPagoLiquidacionNomina(
+  input: {
+    organizationId: string;
+    estilistaId: string;
+    periodoInicio: string;
+    periodoFin: string;
+    cotizacionesIds: string[];
+    totalServiciosCop: number;
+    totalComisionCop: number;
+    notas?: string | null;
+  },
+  client?: SupabaseClient
+): Promise<LiquidacionNomina> {
+  const idsUnicos = Array.from(new Set(input.cotizacionesIds.map((x) => x.trim()).filter(Boolean)));
+  if (idsUnicos.length === 0) {
+    throw new Error('LIQUIDACION_VACIA: No hay servicios pendientes por liquidar.');
+  }
+
+  const supabase = obtenerClienteAutenticado(client);
+  const existentes = await listarLiquidacionesNomina({
+    organizationId: input.organizationId,
+    estilistaId: input.estilistaId,
+    client: supabase,
+  });
+  const yaPagadas = extraerCotizacionesYaLiquidadas(existentes);
+  const solapadas = idsUnicos.filter((id) => yaPagadas.has(id));
+  if (solapadas.length > 0) {
+    throw new Error(
+      'LIQUIDACION_DUPLICADA: Uno o más servicios seleccionados ya fueron liquidados previamente.'
+    );
+  }
+
+  let actorId: string | null = null;
+  try {
+    actorId = await requerirUserId(supabase);
+  } catch {
+    actorId = null;
+  }
+
+  const ahoraIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('liquidaciones_nomina')
+    .insert({
+      organization_id: input.organizationId,
+      estilista_id: input.estilistaId,
+      periodo_inicio: input.periodoInicio,
+      periodo_fin: input.periodoFin,
+      cotizaciones_ids: idsUnicos,
+      total_servicios_cop: Math.max(0, Math.round(input.totalServiciosCop)),
+      total_comision_cop: Math.max(0, Math.round(input.totalComisionCop)),
+      estado: 'pagada',
+      pagado_en: ahoraIso,
+      ...(actorId ? { pagado_por: actorId } : {}),
+      notas: input.notas?.trim() || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return rowToLiquidacionNomina(data as Record<string, unknown>);
 }
 
 export async function anularCotizacion(
@@ -1716,6 +2322,154 @@ export async function anularCotizacion(
     .single();
   if (error) throw error;
   return rowToCotizacion(data as Record<string, unknown>);
+}
+
+export interface ResumenLiquidacionEspecialista {
+  clave: string;
+  estilistaId: string | null;
+  nombre: string;
+  telefono: string | null;
+  serviciosCerrados: number;
+  serviciosPendientes: number;
+  serviciosPagados: number;
+  totalFacturado: number;
+  totalFacturadoPendiente: number;
+  quimicaUtilizada: number;
+  comisionTotalPeriodo: number;
+  comisionPendientePagar: number;
+  comisionYaPagada: number;
+  utilidadSalon: number;
+  margenPct: number;
+  cotizacionesPendientesIds: string[];
+  rangoPendienteInicioYmd: string | null;
+  rangoPendienteFinYmd: string | null;
+}
+
+/**
+ * Agrupa la productividad y nómina de especialistas aplicando ajustes compensatorios (`C6`)
+ * y cruzando contra `liquidaciones_nomina` (`A12`) para separar lo ya pagado de lo pendiente
+ * sin doble conteo al cambiar entre filtros de periodo ("Esta semana", "Este mes", "30 días").
+ */
+export function calcularResumenLiquidacionEspecialistas(params: {
+  cotizacionesCobradasPeriodo: readonly Cotizacion[];
+  estilistas: readonly Pick<EstilistaSalon, 'id' | 'nombre' | 'telefono'>[];
+  ajustes?: readonly Pick<CotizacionAjuste, 'cotizacionId' | 'montoDeltaCop' | 'comisionDeltaCop'>[];
+  liquidaciones?: readonly Pick<LiquidacionNomina, 'estado' | 'cotizacionesIds'>[];
+}): ResumenLiquidacionEspecialista[] {
+  const {
+    cotizacionesCobradasPeriodo,
+    estilistas,
+    ajustes = [],
+    liquidaciones = [],
+  } = params;
+
+  const estPorId = new Map<string, Pick<EstilistaSalon, 'id' | 'nombre' | 'telefono'>>();
+  for (const e of estilistas) {
+    estPorId.set(e.id, e);
+  }
+
+  const yaLiquidadas = extraerCotizacionesYaLiquidadas(liquidaciones);
+
+  interface Acumulador {
+    clave: string;
+    estilistaId: string | null;
+    nombre: string;
+    telefono: string | null;
+    serviciosCerrados: number;
+    serviciosPendientes: number;
+    serviciosPagados: number;
+    totalFacturado: number;
+    totalFacturadoPendiente: number;
+    quimicaUtilizada: number;
+    comisionTotalPeriodo: number;
+    comisionPendientePagar: number;
+    comisionYaPagada: number;
+    utilidadSalon: number;
+    cotizacionesPendientesIds: string[];
+    fechasPendientesYmd: string[];
+  }
+
+  const grupos = new Map<string, Acumulador>();
+
+  for (const c of cotizacionesCobradasPeriodo) {
+    const estMeta = c.estilistaId ? estPorId.get(c.estilistaId) : undefined;
+    const nombreResuelto =
+      estMeta?.nombre || c.estilistaNombre?.trim() || 'Titular del estudio';
+    const clave = c.estilistaId || `nombre:${nombreResuelto.toLowerCase()}`;
+
+    const netos = calcularTotalesNetosCotizacionConAjustes(c, ajustes);
+    const fueLiquidada = yaLiquidadas.has(c.id);
+
+    const actual: Acumulador = grupos.get(clave) ?? {
+      clave,
+      estilistaId: c.estilistaId ?? null,
+      nombre: nombreResuelto,
+      telefono: estMeta?.telefono ?? null,
+      serviciosCerrados: 0,
+      serviciosPendientes: 0,
+      serviciosPagados: 0,
+      totalFacturado: 0,
+      totalFacturadoPendiente: 0,
+      quimicaUtilizada: 0,
+      comisionTotalPeriodo: 0,
+      comisionPendientePagar: 0,
+      comisionYaPagada: 0,
+      utilidadSalon: 0,
+      cotizacionesPendientesIds: [],
+      fechasPendientesYmd: [],
+    };
+
+    actual.serviciosCerrados += 1;
+    actual.totalFacturado += netos.precioCobradoNeto;
+    actual.quimicaUtilizada += netos.costoInsumos;
+    actual.comisionTotalPeriodo += netos.comisionNeta;
+    actual.utilidadSalon += netos.utilidadNeta;
+
+    if (fueLiquidada) {
+      actual.serviciosPagados += 1;
+      actual.comisionYaPagada += netos.comisionNeta;
+    } else {
+      actual.serviciosPendientes += 1;
+      actual.totalFacturadoPendiente += netos.precioCobradoNeto;
+      actual.comisionPendientePagar += netos.comisionNeta;
+      actual.cotizacionesPendientesIds.push(c.id);
+      const fechaBase = (c.cobradoAt || c.createdAt || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fechaBase)) {
+        actual.fechasPendientesYmd.push(fechaBase);
+      }
+    }
+
+    grupos.set(clave, actual);
+  }
+
+  return Array.from(grupos.values())
+    .map((g) => {
+      const ordenadas = [...g.fechasPendientesYmd].sort();
+      return {
+        clave: g.clave,
+        estilistaId: g.estilistaId,
+        nombre: g.nombre,
+        telefono: g.telefono,
+        serviciosCerrados: g.serviciosCerrados,
+        serviciosPendientes: g.serviciosPendientes,
+        serviciosPagados: g.serviciosPagados,
+        totalFacturado: g.totalFacturado,
+        totalFacturadoPendiente: g.totalFacturadoPendiente,
+        quimicaUtilizada: g.quimicaUtilizada,
+        comisionTotalPeriodo: g.comisionTotalPeriodo,
+        comisionPendientePagar: g.comisionPendientePagar,
+        comisionYaPagada: g.comisionYaPagada,
+        utilidadSalon: g.utilidadSalon,
+        margenPct:
+          g.totalFacturado > 0
+            ? Math.round((g.utilidadSalon / g.totalFacturado) * 100)
+            : 0,
+        cotizacionesPendientesIds: g.cotizacionesPendientesIds,
+        rangoPendienteInicioYmd: ordenadas[0] ?? null,
+        rangoPendienteFinYmd: ordenadas[ordenadas.length - 1] ?? null,
+      };
+    })
+    .sort((a, b) => b.totalFacturado - a.totalFacturado);
 }
 
 /**
