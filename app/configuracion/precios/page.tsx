@@ -15,6 +15,10 @@ import {
   Trash2,
   Lock,
   Sliders,
+  Edit3,
+  Archive,
+  RotateCcw,
+  Clock,
 } from 'lucide-react';
 import { Btn, VelvetTopHeader } from '@/components/v2';
 import { getProfile } from '@/lib/profile';
@@ -23,6 +27,9 @@ import { showToast } from '@/lib/toast';
 import {
   CATALOGO_VARIABLES,
   FACTORES_CONSUMO_DEFECTO,
+  DURACIONES_SERVICIO_MINUTOS,
+  esDuracionServicioValida,
+  normalizarDuracionServicioMinutos,
   evaluarAvisosEstandar,
   calcularPrecioCotizacion,
   calcularCostoProducto,
@@ -39,8 +46,10 @@ import {
   publicarPlantillaPrecio,
   listarEstilistas,
   crearEstilista,
+  actualizarEstilista,
   listarProductosSalon,
   crearProductoSalon,
+  actualizarProductoSalon,
   listarComisionesVigentes,
   crearReglaComision,
   cerrarReglaComision,
@@ -200,6 +209,13 @@ export default function ConfiguracionPreciosPage() {
   const [nuevoServicioNombre, setNuevoServicioNombre] = useState('');
   const [nuevoServicioCategoria, setNuevoServicioCategoria] =
     useState<CategoriaServicioDB>('tratamiento');
+  const [nuevoServicioDuracion, setNuevoServicioDuracion] = useState<number>(60);
+
+  const [servicioNombreEdit, setServicioNombreEdit] = useState('');
+  const [servicioCategoriaEdit, setServicioCategoriaEdit] =
+    useState<CategoriaServicioDB>('otro');
+  const [servicioDuracionEdit, setServicioDuracionEdit] = useState<number>(60);
+  const [errorEditServicio, setErrorEditServicio] = useState<string | null>(null);
 
   const [precioBase, setPrecioBase] = useState<number>(45000);
   const [redondeo, setRedondeo] = useState<number>(1000);
@@ -217,6 +233,9 @@ export default function ConfiguracionPreciosPage() {
 
   const [nuevaEstilistaNombre, setNuevaEstilistaNombre] = useState('');
   const [guardandoEstilista, setGuardandoEstilista] = useState(false);
+  const [editEstId, setEditEstId] = useState<string | null>(null);
+  const [editEstNombre, setEditEstNombre] = useState('');
+  const [procesandoEstId, setProcesandoEstId] = useState<string | null>(null);
 
   const [prodNombre, setProdNombre] = useState('');
   const [prodMarca, setProdMarca] = useState('');
@@ -225,6 +244,16 @@ export default function ConfiguracionPreciosPage() {
   const [prodCantidad, setProdCantidad] = useState<string>('1');
   const [prodCosto, setProdCosto] = useState<string>('25000');
   const [guardandoProd, setGuardandoProd] = useState(false);
+
+  const [editProdId, setEditProdId] = useState<string | null>(null);
+  const [editProdNombre, setEditProdNombre] = useState('');
+  const [editProdMarca, setEditProdMarca] = useState('');
+  const [editProdTipo, setEditProdTipo] = useState<TipoProductoSalon>('tratamiento');
+  const [editProdUnidad, setEditProdUnidad] = useState<'g' | 'ml' | 'unidad'>('unidad');
+  const [editProdCantidad, setEditProdCantidad] = useState<string>('1');
+  const [editProdCosto, setEditProdCosto] = useState<string>('0');
+  const [errorEditProd, setErrorEditProd] = useState<string | null>(null);
+  const [procesandoProdId, setProcesandoProdId] = useState<string | null>(null);
 
   const [comEstilistaId, setComEstilistaId] = useState<string>('');
   const [comServicioId, setComServicioId] = useState<string>('');
@@ -360,6 +389,13 @@ export default function ConfiguracionPreciosPage() {
     const plant = plantillasMap[servicioActual.id];
     const esSinBasculaSrv = esModoSinBasculaServicio(servicioActual, plant ?? null, verticalOrg);
 
+    setServicioNombreEdit(servicioActual.nombre);
+    setServicioCategoriaEdit(servicioActual.categoria);
+    setServicioDuracionEdit(
+      normalizarDuracionServicioMinutos(servicioActual.duracionMinutos, 60)
+    );
+    setErrorEditServicio(null);
+
     setUsaFormulaColor(esSinBasculaSrv);
     const varsExt = servicioActual.perfilExtendido?.['variablesActivas'];
     if (Array.isArray(varsExt)) {
@@ -375,6 +411,7 @@ export default function ConfiguracionPreciosPage() {
     }
 
     const prodMatch = productos.find((p) => {
+      if (!p.activo) return false;
       if (semilla.slug === 'balayage') return p.tipo === 'decolorante';
       if (semilla.slug === 'tinte-global') return p.tipo === 'tinte';
       if (semilla.slug === 'alisado-organico') return p.unidad === 'ml' && p.tipo === 'tratamiento';
@@ -386,13 +423,7 @@ export default function ConfiguracionPreciosPage() {
     }
 
     if (plant) {
-      const precioPlantilla =
-        hairClinical.packActivo &&
-        (semilla.slug === 'balayage' || semilla.slug === 'hidratacion') &&
-        plant.precioBase === 120000
-          ? semilla.tarifaBaseCop
-          : plant.precioBase || semilla.tarifaBaseCop;
-      setPrecioBase(precioPlantilla);
+      setPrecioBase(Math.max(0, plant.precioBase));
       setRedondeo(plant.redondeo || 1000);
       setVigenciaDias(plant.vigenciaDias || 15);
       setAjustesEdit(normalizarAjustesVelvetStudio(plant.ajustes, verticalOrg));
@@ -404,22 +435,20 @@ export default function ConfiguracionPreciosPage() {
         setInsumosFijos(Math.max(0, Math.round(cons.insumosFijos ?? 0)));
       } else {
         const gramosNorm =
-          semilla.slug === 'balayage' && cons.gramosTinteBase === 90
-            ? semilla.gramosBase
-            : semilla.slug === 'hidratacion' && (!cons.gramosTinteBase || cons.gramosTinteBase === 60)
-              ? semilla.gramosBase
-              : cons.gramosTinteBase ?? semilla.gramosBase;
+          typeof cons.gramosTinteBase === 'number'
+            ? Math.max(0, cons.gramosTinteBase)
+            : semilla.gramosBase;
         setGramosTinteBase(gramosNorm);
         const propNorm =
-          semilla.ratioPeroxido === 0
-            ? 0
-            : semilla.slug === 'tinte-global' && cons.proporcionOxidante === 1.5
-              ? semilla.ratioPeroxido
-              : typeof cons.proporcionOxidante === 'number'
-                ? cons.proporcionOxidante
-                : semilla.ratioPeroxido;
+          typeof cons.proporcionOxidante === 'number'
+            ? Math.max(0, cons.proporcionOxidante)
+            : semilla.ratioPeroxido;
         setProporcionOxidante(propNorm);
-        setInsumosFijos(Math.max(semilla.insumosFijosCop, cons.insumosFijos ?? 0));
+        setInsumosFijos(
+          typeof cons.insumosFijos === 'number'
+            ? Math.max(0, Math.round(cons.insumosFijos))
+            : semilla.insumosFijosCop
+        );
       }
       setFactoresConsumo({
         largo: { ...FACTORES_CONSUMO_DEFECTO.largo, ...(cons.factores?.largo ?? {}) },
@@ -475,14 +504,27 @@ export default function ConfiguracionPreciosPage() {
   };
 
   const handleCrearServicio = async () => {
-    if (!nuevoServicioNombre.trim()) {
+    const nombreLimpio = nuevoServicioNombre.trim();
+    if (!nombreLimpio) {
       showToast('Escribe el nombre del servicio', 'error');
       return;
     }
-    const validacion = validarTerminosRestringidosColombia(nuevoServicioNombre);
+    if (!esDuracionServicioValida(nuevoServicioDuracion)) {
+      showToast('Selecciona una duración válida en múltiplos de 15 minutos', 'error');
+      return;
+    }
+    const validacion = validarTerminosRestringidosColombia(nombreLimpio);
     if (!validacion.permitido) {
       setErrorRestriccionServicio(validacion.orientacionPreventiva);
       showToast('Nombre bloqueado por lineamiento sanitario preventivo', 'error');
+      return;
+    }
+    const duplicado = servicios.some(
+      (s) =>
+        s.activo && normalizarTextoBusqueda(s.nombre) === normalizarTextoBusqueda(nombreLimpio)
+    );
+    if (duplicado) {
+      showToast('Ya tienes un servicio activo con ese nombre', 'error');
       return;
     }
     setErrorRestriccionServicio(null);
@@ -491,9 +533,10 @@ export default function ConfiguracionPreciosPage() {
         hairClinical.packActivo &&
         (nuevoServicioCategoria === 'color' || nuevoServicioCategoria === 'decoloracion');
       const creado = await crearServicioSalon({
-        nombre: nuevoServicioNombre.trim(),
+        nombre: nombreLimpio,
         categoria: nuevoServicioCategoria,
         usaFormulaColor: esColorCapilar,
+        duracionMinutos: nuevoServicioDuracion,
         orden: servicios.length,
         perfilExtendido: {
           costTrackingMode: esColorCapilar ? 'sin_bascula_mezcla' : 'por_servicio_fijo',
@@ -502,6 +545,7 @@ export default function ConfiguracionPreciosPage() {
       setServicios((prev) => [...prev, creado]);
       setServicioId(creado.id);
       setNuevoServicioNombre('');
+      setNuevoServicioDuracion(60);
       setCreandoServicio(false);
       showToast('Servicio agregado al menú', 'success');
     } catch (err) {
@@ -540,6 +584,7 @@ export default function ConfiguracionPreciosPage() {
             unidadBase: item.unidadBase,
             esPrecioDesde: item.esPrecioDesde,
             cicloRetornoDias: item.cicloRetornoDias,
+            categoriaVitrina: item.categoriaVitrina ?? null,
           },
         });
 
@@ -610,10 +655,39 @@ export default function ConfiguracionPreciosPage() {
 
   const handleGuardarServicio = async () => {
     if (!servicioActual) return;
+    const nombreLimpio = servicioNombreEdit.trim();
+    if (!nombreLimpio || nombreLimpio.length > 80) {
+      showToast('Ingresa un nombre de servicio válido (1 a 80 caracteres)', 'error');
+      return;
+    }
+    if (!esDuracionServicioValida(servicioDuracionEdit)) {
+      showToast('La duración del servicio debe ser múltiplo de 15 minutos (15 a 720 min)', 'error');
+      return;
+    }
+    const validacion = validarTerminosRestringidosColombia(nombreLimpio);
+    if (!validacion.permitido) {
+      setErrorEditServicio(validacion.orientacionPreventiva);
+      showToast('Nombre bloqueado por lineamiento sanitario preventivo', 'error');
+      return;
+    }
+    const duplicadoActivo = servicios.some(
+      (s) =>
+        s.id !== servicioActual.id &&
+        s.activo &&
+        normalizarTextoBusqueda(s.nombre) === normalizarTextoBusqueda(nombreLimpio)
+    );
+    if (duplicadoActivo) {
+      showToast('Otro servicio activo ya usa ese nombre', 'error');
+      return;
+    }
+    setErrorEditServicio(null);
     setGuardandoServicio(true);
     try {
       const esSinBasculaGuardar = hairClinical.packActivo ? usaFormulaColor : false;
       const srvActualizado = await actualizarServicioSalon(servicioActual.id, {
+        nombre: nombreLimpio,
+        categoria: servicioCategoriaEdit,
+        duracionMinutos: servicioDuracionEdit,
         usaFormulaColor: esSinBasculaGuardar,
         perfilExtendido: {
           ...servicioActual.perfilExtendido,
@@ -627,8 +701,8 @@ export default function ConfiguracionPreciosPage() {
 
       const consumoPayload: Record<string, unknown> = {
         usaFormulaColor: esSinBasculaGuardar,
-        gramosTinteBase: esSinBasculaGuardar ? gramosTinteBase : 0,
-        proporcionOxidante: esSinBasculaGuardar ? proporcionOxidante : 0,
+        gramosTinteBase: esSinBasculaGuardar ? Math.max(0, gramosTinteBase) : 0,
+        proporcionOxidante: esSinBasculaGuardar ? Math.max(0, proporcionOxidante) : 0,
         insumosFijos: Math.max(0, Math.round(insumosFijos)),
         factores: factoresConsumo,
       };
@@ -646,12 +720,140 @@ export default function ConfiguracionPreciosPage() {
       if (vigente) {
         setPlantillasMap((prev) => ({ ...prev, [servicioActual.id]: vigente }));
       }
-      showToast(`Cambios de ${servicioActual.nombre} guardados`, 'success');
+      showToast(`Cambios de ${srvActualizado.nombre} guardados`, 'success');
     } catch (err) {
       console.error('[precios.guardarServicio]', err);
       showToast('No se pudieron guardar los cambios del servicio', 'error');
     } finally {
       setGuardandoServicio(false);
+    }
+  };
+
+  const handleToggleActivoServicio = async (srv: ServicioSalon) => {
+    setGuardandoServicio(true);
+    try {
+      const actualizado = await actualizarServicioSalon(srv.id, { activo: !srv.activo });
+      setServicios((prev) => prev.map((s) => (s.id === actualizado.id ? actualizado : s)));
+      showToast(
+        actualizado.activo ? 'Servicio reactivado en tu menú' : 'Servicio archivado del menú',
+        'success'
+      );
+    } catch (err) {
+      console.error('[precios.toggleServicio]', err);
+      showToast('No se pudo actualizar el estado del servicio', 'error');
+    } finally {
+      setGuardandoServicio(false);
+    }
+  };
+
+  const iniciarEdicionEstilista = (est: EstilistaSalon) => {
+    setEditEstId(est.id);
+    setEditEstNombre(est.nombre);
+  };
+
+  const handleGuardarEdicionEstilista = async () => {
+    if (!editEstId) return;
+    const nombreLimpio = editEstNombre.trim();
+    if (!nombreLimpio || nombreLimpio.length > 80) {
+      showToast('Ingresa un nombre válido para el especialista', 'error');
+      return;
+    }
+    setProcesandoEstId(editEstId);
+    try {
+      const actualizada = await actualizarEstilista(editEstId, { nombre: nombreLimpio });
+      setEstilistas((prev) => prev.map((e) => (e.id === actualizada.id ? actualizada : e)));
+      setEditEstId(null);
+      setEditEstNombre('');
+      showToast('Nombre del especialista actualizado', 'success');
+    } catch (err) {
+      console.error('[precios.editarEstilista]', err);
+      showToast('No se pudo renombrar el especialista', 'error');
+    } finally {
+      setProcesandoEstId(null);
+    }
+  };
+
+  const handleToggleActivoEstilista = async (est: EstilistaSalon) => {
+    setProcesandoEstId(est.id);
+    try {
+      const actualizada = await actualizarEstilista(est.id, { activo: !est.activo });
+      setEstilistas((prev) => prev.map((e) => (e.id === actualizada.id ? actualizada : e)));
+      showToast(
+        actualizada.activo ? 'Especialista activado' : 'Especialista desactivado',
+        'success'
+      );
+    } catch (err) {
+      console.error('[precios.toggleEstilista]', err);
+      showToast('No se pudo actualizar el estado del especialista', 'error');
+    } finally {
+      setProcesandoEstId(null);
+    }
+  };
+
+  const iniciarEdicionProducto = (prod: ProductoSalon) => {
+    setEditProdId(prod.id);
+    setEditProdNombre(prod.nombre);
+    setEditProdMarca(prod.marca ?? '');
+    setEditProdTipo(prod.tipo);
+    setEditProdUnidad(prod.unidad);
+    setEditProdCantidad(String(prod.presentacionCantidad));
+    setEditProdCosto(String(prod.precioCompra));
+    setErrorEditProd(null);
+  };
+
+  const handleGuardarEdicionProducto = async () => {
+    if (!editProdId) return;
+    const cant = Number(editProdCantidad);
+    const costo = Number(editProdCosto.replace(/\D/g, ''));
+    if (!editProdNombre.trim() || !(cant > 0) || !Number.isFinite(costo) || costo < 0) {
+      showToast('Completa nombre, presentación (> 0) y costo válido', 'error');
+      return;
+    }
+    const validacion = validarTerminosRestringidosColombia(
+      `${editProdNombre} ${editProdMarca}`
+    );
+    if (!validacion.permitido) {
+      setErrorEditProd(validacion.orientacionPreventiva);
+      showToast('Insumo bloqueado por lineamiento sanitario preventivo', 'error');
+      return;
+    }
+    setErrorEditProd(null);
+    setProcesandoProdId(editProdId);
+    try {
+      const actualizado = await actualizarProductoSalon(editProdId, {
+        nombre: editProdNombre.trim(),
+        marca: editProdMarca.trim() || null,
+        tipo: editProdTipo,
+        unidad: editProdUnidad,
+        presentacionCantidad: cant,
+        precioCompra: costo,
+      });
+      setProductos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)));
+      setEditProdId(null);
+      showToast('Insumo actualizado en el catálogo', 'success');
+    } catch (err) {
+      console.error('[precios.editarProducto]', err);
+      showToast('No se pudo actualizar el insumo', 'error');
+    } finally {
+      setProcesandoProdId(null);
+    }
+  };
+
+  const handleToggleActivoProducto = async (prod: ProductoSalon) => {
+    setProcesandoProdId(prod.id);
+    try {
+      const actualizado = await actualizarProductoSalon(prod.id, { activo: !prod.activo });
+      setProductos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)));
+      if (editProdId === prod.id) setEditProdId(null);
+      showToast(
+        actualizado.activo ? 'Insumo reactivado en tu catálogo' : 'Insumo archivado',
+        'success'
+      );
+    } catch (err) {
+      console.error('[precios.toggleProducto]', err);
+      showToast('No se pudo actualizar el estado del insumo', 'error');
+    } finally {
+      setProcesandoProdId(null);
     }
   };
 
@@ -797,7 +999,7 @@ export default function ConfiguracionPreciosPage() {
 
     const resPrecio = calcularPrecioCotizacion(
       {
-        precioBase: precioBase || semillaSim.tarifaBaseCop,
+        precioBase: Math.max(0, precioBase),
         ajustes: normalizarAjustesVelvetStudio(ajustesEdit, verticalOrg),
         variablesActivas,
         redondeo,
@@ -810,29 +1012,30 @@ export default function ConfiguracionPreciosPage() {
       }
     );
 
+    const productosActivosSim = productos.filter((p) => p.activo);
+
     const prodTinteReal =
-      productos.find((p) => {
+      productosActivosSim.find((p) => {
         if (semillaSim.slug === 'balayage') return p.tipo === 'decolorante';
         if (semillaSim.slug === 'tinte-global') return p.tipo === 'tinte';
         if (semillaSim.slug === 'alisado-organico') return p.unidad === 'ml' && p.tipo === 'tratamiento';
         if (semillaSim.slug === 'hidratacion') return p.unidad === 'g' && p.tipo === 'tratamiento';
         return p.id === simTinteId;
       }) ??
-      productos.find((p) => p.id === simTinteId) ??
-      productos.find((p) => p.unidad === 'g');
+      productosActivosSim.find((p) => p.id === simTinteId) ??
+      productosActivosSim.find((p) => p.unidad === 'g');
 
     const prodOxReal =
-      productos.find((p) => p.tipo === 'oxidante' && p.unidad === 'ml') ??
-      productos.find((p) => p.id === simOxidanteId) ??
-      productos.find((p) => p.unidad === 'ml');
+      productosActivosSim.find((p) => p.tipo === 'oxidante' && p.unidad === 'ml') ??
+      productosActivosSim.find((p) => p.id === simOxidanteId) ??
+      productosActivosSim.find((p) => p.unidad === 'ml');
 
     const prodTinteUsado = prodTinteReal ?? {
       nombre: semillaSim.nombre,
       precioUnitario: semillaSim.costoGramoBaseCop,
     };
 
-    const usaOx =
-      (proporcionOxidante ?? semillaSim.ratioPeroxido) > 0 && semillaSim.ratioPeroxido > 0;
+    const usaOx = proporcionOxidante > 0;
     const prodOxUsado = usaOx
       ? prodOxReal ?? {
           nombre: 'Loción Activadora / Peróxido',
@@ -840,8 +1043,8 @@ export default function ConfiguracionPreciosPage() {
         }
       : { nombre: 'Sin peróxido', precioUnitario: 0 };
 
-    const gramosEfectivos = gramosTinteBase > 0 ? gramosTinteBase : semillaSim.gramosBase;
-    const insumosEfectivos = Math.max(semillaSim.insumosFijosCop, insumosFijos);
+    const gramosEfectivos = Math.max(0, gramosTinteBase);
+    const insumosEfectivos = Math.max(0, insumosFijos);
 
     const resCosto = calcularCostoProducto({
       variables: {
@@ -1053,21 +1256,39 @@ export default function ConfiguracionPreciosPage() {
 
             {creandoServicio && (
               <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
-                <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                    Nombre del servicio
-                  </label>
-                  <input
-                    type="text"
-                    value={nuevoServicioNombre}
-                    onChange={(e) => setNuevoServicioNombre(e.target.value)}
-                    placeholder={
-                      hairClinical.packActivo
-                        ? 'Ej. Balayage Alta Precisión, Hidratación profunda…'
-                        : 'Ej. Manicura Rusa, Corte + Barba, Limpieza Facial…'
-                    }
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      Nombre del servicio
+                    </label>
+                    <input
+                      type="text"
+                      value={nuevoServicioNombre}
+                      onChange={(e) => setNuevoServicioNombre(e.target.value)}
+                      placeholder={
+                        hairClinical.packActivo
+                          ? 'Ej. Balayage Alta Precisión, Hidratación profunda…'
+                          : 'Ej. Manicura Rusa, Diseño de Barba, Protocolo Hidratante…'
+                      }
+                      className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      Duración (múltiplo 15 min)
+                    </label>
+                    <select
+                      value={nuevoServicioDuracion}
+                      onChange={(e) => setNuevoServicioDuracion(Number(e.target.value))}
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                    >
+                      {DURACIONES_SERVICIO_MINUTOS.map((min) => (
+                        <option key={min} value={min}>
+                          {min} min
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <div>
                   <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
@@ -1117,37 +1338,45 @@ export default function ConfiguracionPreciosPage() {
             ) : (
               <div className="flex gap-2 flex-wrap">
                 {servicios.map((srv) => {
-                  const activo = srv.id === servicioId;
+                  const seleccionado = srv.id === servicioId;
                   const plant = plantillasMap[srv.id];
                   const semillaSrv = obtenerSemillaServicio(srv);
-                  const tarifaChip =
-                    plant &&
-                    !(
-                      hairClinical.packActivo &&
-                      (semillaSrv.slug === 'balayage' || semillaSrv.slug === 'hidratacion') &&
-                      plant.precioBase === 120000
-                    )
-                      ? plant.precioBase
-                      : semillaSrv.tarifaBaseCop;
+                  const tarifaChip = plant ? plant.precioBase : semillaSrv.tarifaBaseCop;
                   return (
                     <button
                       key={srv.id}
                       type="button"
                       onClick={() => setServicioId(srv.id)}
                       className={`min-h-[46px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                        activo
+                        seleccionado
                           ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:border-[#E4E4E7]'
+                          : !srv.activo
+                            ? 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7] opacity-75'
+                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:border-[#E4E4E7]'
                       }`}
                     >
                       <span className="capitalize">{srv.nombre}</span>
                       <span
                         className={`tabular-nums text-[11px] font-semibold ${
-                          activo ? 'text-[#E4E4E7]' : 'text-[#52525B]'
+                          seleccionado ? 'text-[#E4E4E7]' : 'text-[#52525B]'
                         }`}
                       >
                         · {formatearPrecioCop(tarifaChip)}
                       </span>
+                      {srv.duracionMinutos ? (
+                        <span
+                          className={`font-mono tabular-nums text-[10px] ${
+                            seleccionado ? 'text-[#E4E4E7]' : 'text-[#71717A]'
+                          }`}
+                        >
+                          ({srv.duracionMinutos}m)
+                        </span>
+                      ) : null}
+                      {!srv.activo && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-[#F4F4F5] text-[#52525B] text-[10px] font-bold">
+                          Inactivo
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -1162,18 +1391,114 @@ export default function ConfiguracionPreciosPage() {
               <div className="flex justify-between items-center flex-wrap gap-2">
                 <div>
                   <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                    Tarifa y reglas de cobro
+                    Identidad, duración y reglas de cobro
                   </span>
                   <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     {servicioActual.nombre}
                   </h2>
                 </div>
-                {plantillasMap[servicioActual.id] && (
-                  <span className="px-3 py-1 rounded-full bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-xs font-bold">
-                    Tarifa activa
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {plantillasMap[servicioActual.id] && servicioActual.activo && (
+                    <span className="px-3 py-1 rounded-full bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-xs font-bold">
+                      Tarifa activa · v{plantillasMap[servicioActual.id].version}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={guardandoServicio}
+                    onClick={() => handleToggleActivoServicio(servicioActual)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] hover:text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {servicioActual.activo ? (
+                      <>
+                        <Archive size={13} />
+                        <span>Desactivar</span>
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw size={13} />
+                        <span>Reactivar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
+
+              {/* Edición de nombre, categoría y duración en agenda */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                <div className="md:col-span-5">
+                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Nombre del servicio
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={servicioNombreEdit}
+                    onChange={(e) => {
+                      setServicioNombreEdit(e.target.value);
+                      if (errorEditServicio) setErrorEditServicio(null);
+                    }}
+                    className="w-full min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                  />
+                </div>
+
+                <div className="md:col-span-4">
+                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Categoría ({verticalOrg === 'hair_studio' ? 'Estudio' : 'Giro activo'})
+                  </label>
+                  <select
+                    value={servicioCategoriaEdit}
+                    onChange={(e) =>
+                      setServicioCategoriaEdit(e.target.value as CategoriaServicioDB)
+                    }
+                    className="w-full min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                  >
+                    {categoriasDisponibles.map((cat) => (
+                      <option key={`${cat.valor}-${cat.etiqueta}`} value={cat.valor}>
+                        {cat.etiqueta}
+                      </option>
+                    ))}
+                    {!categoriasDisponibles.some((c) => c.valor === servicioCategoriaEdit) && (
+                      <option value={servicioCategoriaEdit}>{servicioCategoriaEdit}</option>
+                    )}
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Duración en agenda
+                  </label>
+                  <div className="relative">
+                    <Clock
+                      size={14}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
+                    />
+                    <select
+                      value={servicioDuracionEdit}
+                      onChange={(e) => setServicioDuracionEdit(Number(e.target.value))}
+                      className="w-full min-h-[46px] pl-8 pr-3 py-2 rounded-lg border border-[#E4E4E7] bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                    >
+                      {DURACIONES_SERVICIO_MINUTOS.map((min) => (
+                        <option key={min} value={min}>
+                          {min} min
+                        </option>
+                      ))}
+                      {!DURACIONES_SERVICIO_MINUTOS.includes(
+                        servicioDuracionEdit as (typeof DURACIONES_SERVICIO_MINUTOS)[number]
+                      ) && <option value={servicioDuracionEdit}>{servicioDuracionEdit} min</option>}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {errorEditServicio && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626]"
+                >
+                  {errorEditServicio}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
@@ -1625,20 +1950,159 @@ export default function ConfiguracionPreciosPage() {
               )}
 
               {productos.length > 0 && (
-                <div className="space-y-2 pt-1">
+                <div className="space-y-2.5 pt-1">
                   {productos.map((p) => {
                     const unitario = Math.round(calcularPrecioUnitarioProducto(p));
+                    const enEdicionProd = editProdId === p.id;
+                    const ocupadoProd = procesandoProdId === p.id;
+
+                    if (enEdicionProd) {
+                      return (
+                        <div
+                          key={p.id}
+                          className="p-4 rounded-xl bg-[#FAFAFA] border border-[#111111] space-y-3"
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                Nombre del insumo
+                              </label>
+                              <input
+                                type="text"
+                                value={editProdNombre}
+                                onChange={(e) => {
+                                  setEditProdNombre(e.target.value);
+                                  if (errorEditProd) setErrorEditProd(null);
+                                }}
+                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-semibold text-[#111111]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                Marca comercial
+                              </label>
+                              <input
+                                type="text"
+                                value={editProdMarca}
+                                onChange={(e) => {
+                                  setEditProdMarca(e.target.value);
+                                  if (errorEditProd) setErrorEditProd(null);
+                                }}
+                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs text-[#111111]"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                Unidad
+                              </label>
+                              <select
+                                value={editProdUnidad}
+                                onChange={(e) =>
+                                  setEditProdUnidad(e.target.value as 'g' | 'ml' | 'unidad')
+                                }
+                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white font-mono text-xs font-bold text-[#111111]"
+                              >
+                                <option value="g">g (gramos)</option>
+                                <option value="ml">ml (mililitros)</option>
+                                <option value="unidad">unidad</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                Presentación ({editProdUnidad})
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                value={editProdCantidad}
+                                onChange={(e) => setEditProdCantidad(e.target.value)}
+                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white font-mono text-xs font-bold text-[#111111] tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                Costo compra ($ COP)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                step={500}
+                                value={editProdCosto}
+                                onChange={(e) => setEditProdCosto(e.target.value)}
+                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-bold text-[#111111] tabular-nums"
+                              />
+                            </div>
+                          </div>
+
+                          {errorEditProd && (
+                            <div
+                              role="alert"
+                              className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626]"
+                            >
+                              {errorEditProd}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={ocupadoProd}
+                                onClick={handleGuardarEdicionProducto}
+                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Check size={14} />
+                                <span>Guardar cambios</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={ocupadoProd}
+                                onClick={() => {
+                                  setEditProdId(null);
+                                  setErrorEditProd(null);
+                                }}
+                                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={ocupadoProd}
+                              onClick={() => handleToggleActivoProducto(p)}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#B45309] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Archive size={13} />
+                              <span>{p.activo ? 'Desactivar insumo' : 'Reactivar insumo'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={p.id}
-                        className="flex justify-between items-center gap-3 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]"
+                        className={`flex flex-wrap justify-between items-center gap-3 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] ${
+                          !p.activo ? 'opacity-65' : ''
+                        }`}
                       >
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold text-[#111111] truncate">
-                            {p.nombre}
-                            {p.marca ? (
-                              <span className="font-normal text-[#52525B]"> · {p.marca}</span>
-                            ) : null}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-[#111111] truncate">
+                              {p.nombre}
+                              {p.marca ? (
+                                <span className="font-normal text-[#52525B]"> · {p.marca}</span>
+                              ) : null}
+                            </span>
+                            {!p.activo && (
+                              <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#52525B]">
+                                Archivado
+                              </span>
+                            )}
                           </div>
                           <div className="text-xs text-[#71717A] tabular-nums mt-0.5">
                             Presentación:{' '}
@@ -1649,9 +2113,32 @@ export default function ConfiguracionPreciosPage() {
                             · Compra: {formatearPrecioCop(p.precioCompra)}
                           </div>
                         </div>
-                        <span className="shrink-0 px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
-                          {formatearPrecioCop(unitario)} / {p.unidad}
-                        </span>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
+                            {formatearPrecioCop(unitario)} / {p.unidad}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={ocupadoProd}
+                            onClick={() => iniciarEdicionProducto(p)}
+                            aria-label={`Editar ${p.nombre}`}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 size={13} />
+                            <span>Editar</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ocupadoProd}
+                            onClick={() => handleToggleActivoProducto(p)}
+                            aria-label={p.activo ? `Desactivar ${p.nombre}` : `Reactivar ${p.nombre}`}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {p.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
+                            <span>{p.activo ? 'Archivar' : 'Activar'}</span>
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -1697,15 +2184,93 @@ export default function ConfiguracionPreciosPage() {
               </div>
 
               {estilistas.length > 0 ? (
-                <div className="flex gap-2 flex-wrap">
-                  {estilistas.map((e) => (
-                    <span
-                      key={e.id}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] capitalize"
-                    >
-                      {e.nombre}
-                    </span>
-                  ))}
+                <div className="space-y-2">
+                  {estilistas.map((e) => {
+                    const enEdicionEst = editEstId === e.id;
+                    const ocupadoEst = procesandoEstId === e.id;
+
+                    if (enEdicionEst) {
+                      return (
+                        <div
+                          key={e.id}
+                          className="p-3 rounded-xl bg-[#FAFAFA] border border-[#111111] flex flex-wrap items-center gap-2"
+                        >
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={editEstNombre}
+                            onChange={(ev) => setEditEstNombre(ev.target.value)}
+                            className="flex-1 min-w-[180px] min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#111111]"
+                          />
+                          <button
+                            type="button"
+                            disabled={ocupadoEst}
+                            onClick={handleGuardarEdicionEstilista}
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check size={13} />
+                            <span>Guardar</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ocupadoEst}
+                            onClick={() => {
+                              setEditEstId(null);
+                              setEditEstNombre('');
+                            }}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={e.id}
+                        className={`p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2 ${
+                          !e.activo ? 'opacity-65' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs sm:text-sm font-bold text-[#111111] capitalize truncate">
+                            {e.nombre}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              e.activo
+                                ? 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/25'
+                                : 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]'
+                            }`}
+                          >
+                            {e.activo ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={ocupadoEst}
+                            onClick={() => iniciarEdicionEstilista(e)}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 size={13} />
+                            <span>Renombrar</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ocupadoEst}
+                            onClick={() => handleToggleActivoEstilista(e)}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {e.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
+                            <span>{e.activo ? 'Desactivar' : 'Activar'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="m-0 text-xs text-[#71717A]">
