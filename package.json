@@ -7,9 +7,7 @@
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "kb:sql": "node scripts/generar-seed-kb-sql.mjs",
-    "kb:auditoria": "node scripts/generar-auditoria-reglas.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@sentry/nextjs": "^10.57.0",
@@ -31,7 +29,6 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/uuid": "^10.0.0",
-    "docx": "^9.7.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.8"
