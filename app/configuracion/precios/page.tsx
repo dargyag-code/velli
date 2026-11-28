@@ -53,6 +53,7 @@ import {
   listarComisionesVigentes,
   crearReglaComision,
   cerrarReglaComision,
+  reemplazarReglaComision,
   type ClaveVariable,
   type CategoriaServicioDB,
   type ValorLargo,
@@ -82,7 +83,11 @@ import {
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
 import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
-import { obtenerContextoOrganizacionActivaCliente } from '@/lib/organizations';
+import {
+  listarMiembrosOrganizacionCliente,
+  obtenerContextoOrganizacionActivaCliente,
+  type MiembroOrganizacionConPerfil,
+} from '@/lib/organizations';
 import {
   normalizarTextoBusqueda,
   obtenerPackPopularPorVertical,
@@ -232,10 +237,15 @@ export default function ConfiguracionPreciosPage() {
     useState<FactoresConsumoPlantilla>(FACTORES_CONSUMO_DEFECTO);
 
   const [nuevaEstilistaNombre, setNuevaEstilistaNombre] = useState('');
+  const [nuevaEstilistaTelefono, setNuevaEstilistaTelefono] = useState('');
+  const [nuevaEstilistaMemberId, setNuevaEstilistaMemberId] = useState('');
   const [guardandoEstilista, setGuardandoEstilista] = useState(false);
   const [editEstId, setEditEstId] = useState<string | null>(null);
   const [editEstNombre, setEditEstNombre] = useState('');
+  const [editEstTelefono, setEditEstTelefono] = useState('');
+  const [editEstMemberId, setEditEstMemberId] = useState('');
   const [procesandoEstId, setProcesandoEstId] = useState<string | null>(null);
+  const [miembrosOrg, setMiembrosOrg] = useState<MiembroOrganizacionConPerfil[]>([]);
 
   const [prodNombre, setProdNombre] = useState('');
   const [prodMarca, setProdMarca] = useState('');
@@ -260,6 +270,7 @@ export default function ConfiguracionPreciosPage() {
   const [comTipo, setComTipo] = useState<TipoComision>('porcentaje');
   const [comValor, setComValor] = useState<string>('40');
   const [comBase, setComBase] = useState<BaseComision>('precio_menos_producto');
+  const [editComReglaId, setEditComReglaId] = useState<string | null>(null);
   const [guardandoCom, setGuardandoCom] = useState(false);
 
   const [simLargo, setSimLargo] = useState<ValorLargo>('medio');
@@ -299,6 +310,11 @@ export default function ConfiguracionPreciosPage() {
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
       setVerticalOrg(verticalActiva);
+      if (orgCtx?.id) {
+        listarMiembrosOrganizacionCliente(supabase, orgCtx.id)
+          .then(setMiembrosOrg)
+          .catch(() => setMiembrosOrg([]));
+      }
       if (verticalActiva === 'hair_studio') {
         setProdTipo('tinte');
         setProdUnidad('g');
@@ -749,6 +765,8 @@ export default function ConfiguracionPreciosPage() {
   const iniciarEdicionEstilista = (est: EstilistaSalon) => {
     setEditEstId(est.id);
     setEditEstNombre(est.nombre);
+    setEditEstTelefono(est.telefono ?? '');
+    setEditEstMemberId(est.memberId ?? '');
   };
 
   const handleGuardarEdicionEstilista = async () => {
@@ -760,14 +778,20 @@ export default function ConfiguracionPreciosPage() {
     }
     setProcesandoEstId(editEstId);
     try {
-      const actualizada = await actualizarEstilista(editEstId, { nombre: nombreLimpio });
+      const actualizada = await actualizarEstilista(editEstId, {
+        nombre: nombreLimpio,
+        telefono: editEstTelefono.trim() || null,
+        memberId: editEstMemberId.trim() || null,
+      });
       setEstilistas((prev) => prev.map((e) => (e.id === actualizada.id ? actualizada : e)));
       setEditEstId(null);
       setEditEstNombre('');
-      showToast('Nombre del especialista actualizado', 'success');
+      setEditEstTelefono('');
+      setEditEstMemberId('');
+      showToast('Datos del especialista actualizados', 'success');
     } catch (err) {
       console.error('[precios.editarEstilista]', err);
-      showToast('No se pudo renombrar el especialista', 'error');
+      showToast('No se pudo actualizar el especialista', 'error');
     } finally {
       setProcesandoEstId(null);
     }
@@ -861,9 +885,16 @@ export default function ConfiguracionPreciosPage() {
     if (!nuevaEstilistaNombre.trim()) return;
     setGuardandoEstilista(true);
     try {
-      const creada = await crearEstilista({ nombre: nuevaEstilistaNombre.trim(), activo: true });
+      const creada = await crearEstilista({
+        nombre: nuevaEstilistaNombre.trim(),
+        activo: true,
+        telefono: nuevaEstilistaTelefono.trim() || null,
+        memberId: nuevaEstilistaMemberId.trim() || null,
+      });
       setEstilistas((prev) => [...prev, creada]);
       setNuevaEstilistaNombre('');
+      setNuevaEstilistaTelefono('');
+      setNuevaEstilistaMemberId('');
       showToast('Especialista agregado al equipo', 'success');
     } catch (err) {
       console.error('[precios.estilista]', err);
@@ -914,6 +945,16 @@ export default function ConfiguracionPreciosPage() {
     }
   };
 
+  const iniciarEdicionReglaComision = (regla: ReglaComision) => {
+    if (!regla.id || regla.id === 'regla-saludable-defecto') return;
+    setEditComReglaId(regla.id);
+    setComEstilistaId(regla.estilistaId ?? '');
+    setComServicioId(regla.servicioId ?? '');
+    setComTipo(regla.tipo);
+    setComValor(String(regla.valor));
+    setComBase(regla.base ?? 'precio_menos_producto');
+  };
+
   const handleAgregarComision = async () => {
     const val = Number(comValor);
     if (!Number.isFinite(val) || val < 0) {
@@ -922,15 +963,38 @@ export default function ConfiguracionPreciosPage() {
     }
     setGuardandoCom(true);
     try {
-      const creada = await crearReglaComision({
-        estilistaId: comEstilistaId || null,
-        servicioId: comServicioId || null,
-        tipo: comTipo,
-        valor: val,
-        base: comBase,
-      });
-      setComisiones((prev) => [creada, ...prev]);
-      showToast('Regla de comisión guardada', 'success');
+      const alcanceCoincidente = comisiones.find(
+        (c) =>
+          (c.estilistaId ?? null) === (comEstilistaId || null) &&
+          (c.servicioId ?? null) === (comServicioId || null)
+      );
+      const idACerrar = editComReglaId ?? alcanceCoincidente?.id ?? null;
+
+      if (idACerrar) {
+        const nuevaVersion = await reemplazarReglaComision(idACerrar, {
+          estilistaId: comEstilistaId || null,
+          servicioId: comServicioId || null,
+          tipo: comTipo,
+          valor: val,
+          base: comBase,
+        });
+        setComisiones((prev) => [
+          nuevaVersion,
+          ...prev.filter((c) => c.id !== idACerrar && c.id !== alcanceCoincidente?.id),
+        ]);
+        setEditComReglaId(null);
+        showToast('Nueva versión de comisión publicada (historial preservado)', 'success');
+      } else {
+        const creada = await crearReglaComision({
+          estilistaId: comEstilistaId || null,
+          servicioId: comServicioId || null,
+          tipo: comTipo,
+          valor: val,
+          base: comBase,
+        });
+        setComisiones((prev) => [creada, ...prev]);
+        showToast('Regla de comisión guardada', 'success');
+      }
     } catch (err) {
       console.error('[precios.comision]', err);
       showToast('No se pudo guardar la regla de comisión', 'error');
@@ -2165,14 +2229,35 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                 <input
                   type="text"
                   value={nuevaEstilistaNombre}
                   onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
                   placeholder="Nombre del especialista…"
-                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                  className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                 />
+                <input
+                  type="tel"
+                  value={nuevaEstilistaTelefono}
+                  onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
+                  placeholder="WhatsApp (ej. 300 123 4567)"
+                  className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-xs tabular-nums text-[#111111] placeholder-[#71717A]"
+                />
+                <select
+                  value={nuevaEstilistaMemberId}
+                  onChange={(e) => setNuevaEstilistaMemberId(e.target.value)}
+                  className="min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs text-[#111111]"
+                >
+                  <option value="">Sin cuenta vinculada (solo nómina)</option>
+                  {miembrosOrg.map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.displayLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <Btn
                   size="md"
                   variant="primary"
@@ -2188,40 +2273,67 @@ export default function ConfiguracionPreciosPage() {
                   {estilistas.map((e) => {
                     const enEdicionEst = editEstId === e.id;
                     const ocupadoEst = procesandoEstId === e.id;
+                    const miembroVinculado = miembrosOrg.find((m) => m.userId === e.memberId);
 
                     if (enEdicionEst) {
                       return (
                         <div
                           key={e.id}
-                          className="p-3 rounded-xl bg-[#FAFAFA] border border-[#111111] flex flex-wrap items-center gap-2"
+                          className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#111111] space-y-2.5"
                         >
-                          <input
-                            type="text"
-                            maxLength={80}
-                            value={editEstNombre}
-                            onChange={(ev) => setEditEstNombre(ev.target.value)}
-                            className="flex-1 min-w-[180px] min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#111111]"
-                          />
-                          <button
-                            type="button"
-                            disabled={ocupadoEst}
-                            onClick={handleGuardarEdicionEstilista}
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Check size={13} />
-                            <span>Guardar</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={ocupadoEst}
-                            onClick={() => {
-                              setEditEstId(null);
-                              setEditEstNombre('');
-                            }}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={editEstNombre}
+                              onChange={(ev) => setEditEstNombre(ev.target.value)}
+                              placeholder="Nombre del especialista"
+                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#111111]"
+                            />
+                            <input
+                              type="tel"
+                              value={editEstTelefono}
+                              onChange={(ev) => setEditEstTelefono(ev.target.value)}
+                              placeholder="WhatsApp (ej. 300 123 4567)"
+                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-mono text-xs tabular-nums text-[#111111]"
+                            />
+                            <select
+                              value={editEstMemberId}
+                              onChange={(ev) => setEditEstMemberId(ev.target.value)}
+                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#111111]"
+                            >
+                              <option value="">Sin cuenta vinculada</option>
+                              {miembrosOrg.map((m) => (
+                                <option key={m.userId} value={m.userId}>
+                                  {m.displayLabel}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={ocupadoEst}
+                              onClick={handleGuardarEdicionEstilista}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer border-none"
+                            >
+                              <Check size={13} />
+                              <span>Guardar cambios</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={ocupadoEst}
+                              onClick={() => {
+                                setEditEstId(null);
+                                setEditEstNombre('');
+                                setEditEstTelefono('');
+                                setEditEstMemberId('');
+                              }}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
                         </div>
                       );
                     }
@@ -2233,19 +2345,29 @@ export default function ConfiguracionPreciosPage() {
                           !e.activo ? 'opacity-65' : ''
                         }`}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-xs sm:text-sm font-bold text-[#111111] capitalize truncate">
-                            {e.nombre}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                              e.activo
-                                ? 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/25'
-                                : 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]'
-                            }`}
-                          >
-                            {e.activo ? 'Activo' : 'Inactivo'}
-                          </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs sm:text-sm font-bold text-[#111111] capitalize truncate">
+                              {e.nombre}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                e.activo
+                                  ? 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/25'
+                                  : 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]'
+                              }`}
+                            >
+                              {e.activo ? 'Activo' : 'Inactivo'}
+                            </span>
+                            {miembroVinculado && (
+                              <span className="px-2 py-0.5 rounded-md bg-white border border-[#E4E4E7] text-[10px] font-semibold text-[#111111]">
+                                Cuenta vinculada: {miembroVinculado.displayLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#71717A] mt-0.5 font-mono tabular-nums">
+                            {e.telefono ? `WA: ${e.telefono}` : 'Sin WhatsApp registrado'}
+                          </div>
                         </div>
 
                         <div className="flex items-center gap-1.5">
@@ -2256,7 +2378,7 @@ export default function ConfiguracionPreciosPage() {
                             className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Edit3 size={13} />
-                            <span>Renombrar</span>
+                            <span>Editar</span>
                           </button>
                           <button
                             type="button"
@@ -2448,15 +2570,27 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Btn
                   size="md"
                   variant="primary"
                   disabled={guardandoCom}
                   onClick={handleAgregarComision}
                 >
-                  Guardar regla de comisión
+                  {editComReglaId
+                    ? 'Publicar nueva versión de comisión'
+                    : 'Guardar regla de comisión'}
                 </Btn>
+                {editComReglaId && (
+                  <button
+                    type="button"
+                    disabled={guardandoCom}
+                    onClick={() => setEditComReglaId(null)}
+                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                  >
+                    Cancelar edición
+                  </button>
+                )}
               </div>
 
               {reglasComisionEfectivas.length > 0 && (
@@ -2489,14 +2623,25 @@ export default function ConfiguracionPreciosPage() {
                           </span>
                         </div>
                         {c.id && c.id !== 'regla-saludable-defecto' && (
-                          <button
-                            type="button"
-                            onClick={() => handleEliminarComision(c.id!)}
-                            aria-label="Eliminar regla"
-                            className="min-w-[40px] min-h-[40px] rounded-xl bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-[#B45309] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => iniciarEdicionReglaComision(c)}
+                              aria-label="Editar regla (crea versión nueva)"
+                              className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 size={13} />
+                              <span>Versionar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEliminarComision(c.id!)}
+                              aria-label="Eliminar regla"
+                              className="min-w-[38px] min-h-[38px] rounded-lg bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-[#B45309] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         )}
                       </div>
                     );

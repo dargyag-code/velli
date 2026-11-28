@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import * as Sentry from '@sentry/nextjs';
 import { requireUser } from '@/lib/api/auth';
 import { checkoutLimiter, checkRateLimit } from '@/lib/api/rateLimit';
+import { obtenerMembresiaActivaServidor } from '@/lib/organizations/servidor';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPaymentProvider } from '@/lib/payments';
 import { PLANES, PLAN_IDS_COMERCIALES, resolverPlanId } from '@/lib/subscription/plans';
@@ -16,6 +17,15 @@ export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   const { user } = auth;
+
+  // Facturación reservada estrictamente al titular `owner` de la organización (`rbac.ts` · A7)
+  const membership = await obtenerMembresiaActivaServidor();
+  if (membership && membership.role !== 'owner') {
+    return Response.json(
+      { error: 'Solo el titular del estudio puede gestionar pagos y suscripciones.' },
+      { status: 403 }
+    );
+  }
 
   const rl = await checkRateLimit(checkoutLimiter(), user.id);
   if (!rl.ok) {
