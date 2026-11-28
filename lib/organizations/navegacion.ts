@@ -1,18 +1,9 @@
 // ══════════════════════════════════════════════════════════════════════════
 // Navegación y guardias de rutas por rol (`owner` | `manager` | `specialist`)
-//
-// Reglas operativas:
-// - `specialist` accede a Workspace Silla (`/`), Agenda (`/agenda`),
-//   Clientas CRM (`/clientas`) y su cuenta básica (`/configuracion`).
-// - Para `specialist`, se ocultan en navegación y layout autenticado:
-//   - `/reportes` (BI & Nómina / utilidad neta)
-//   - `/configuracion/precios` (Calibración de tarifas, costos químicos y comisiones)
-//   - `/planes` (Suscripción y facturación)
-//   - Administración de `/vitrina` (CRUD de catálogo retail y transición de pedidos)
-// - Si un `specialist` entra por URL directa a `/reportes`, `/configuracion/precios`
-//   o `/planes`, el servidor redirige limpiamente a `/agenda`.
+// y etiqueta operativa del Workspace adaptada a la vertical del estudio.
 // ══════════════════════════════════════════════════════════════════════════
 
+import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
 import type { OrgRole } from './rbac';
 
 export interface MainNavTabItem {
@@ -21,6 +12,59 @@ export interface MainNavTabItem {
   label: string;
   shortLabel: string;
   allowedRoles: readonly OrgRole[];
+}
+
+export interface EtiquetaWorkspaceVertical {
+  shortLabel: 'Silla' | 'Mesa' | 'Cabina' | 'Estación';
+  label: string;
+  accionAbrir: string;
+  enMinuscula: 'silla' | 'mesa' | 'cabina' | 'estación';
+  nombreGiro: string;
+}
+
+const ETIQUETAS_WORKSPACE_POR_VERTICAL: Record<VerticalSalon, EtiquetaWorkspaceVertical> = {
+  hair_studio: {
+    shortLabel: 'Silla',
+    label: 'Workspace (Silla)',
+    accionAbrir: 'Abrir silla',
+    enMinuscula: 'silla',
+    nombreGiro: 'Peluquería & Color',
+  },
+  barber_studio: {
+    shortLabel: 'Silla',
+    label: 'Workspace (Silla)',
+    accionAbrir: 'Abrir silla',
+    enMinuscula: 'silla',
+    nombreGiro: 'Barbería',
+  },
+  nail_bar: {
+    shortLabel: 'Mesa',
+    label: 'Workspace (Mesa)',
+    accionAbrir: 'Abrir mesa',
+    enMinuscula: 'mesa',
+    nombreGiro: 'Uñas & Nail Bar',
+  },
+  spa_estetica: {
+    shortLabel: 'Cabina',
+    label: 'Workspace (Cabina)',
+    accionAbrir: 'Abrir cabina',
+    enMinuscula: 'cabina',
+    nombreGiro: 'Spa & Estética',
+  },
+  beauty_lounge: {
+    shortLabel: 'Estación',
+    label: 'Workspace (Estación)',
+    accionAbrir: 'Abrir estación',
+    enMinuscula: 'estación',
+    nombreGiro: 'Cejas, Pestañas & Maquillaje',
+  },
+};
+
+export function obtenerEtiquetaWorkspacePorVertical(
+  vertical?: VerticalSalon | string | null
+): EtiquetaWorkspaceVertical {
+  const v = normalizarVerticalSalon(vertical);
+  return ETIQUETAS_WORKSPACE_POR_VERTICAL[v];
 }
 
 export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
@@ -78,17 +122,31 @@ export const SPECIALIST_RESTRICTED_PREFIXES = [
 export const SPECIALIST_FALLBACK_ROUTE = '/agenda' as const;
 
 /**
- * Devuelve las pestañas visibles en `VelvetTopHeader` según el rol activo.
- * Cuando `role` es `null`/`undefined` (cuentas previas sin migración aplicada),
- * conserva la navegación completa de titular del salón.
+ * Devuelve las pestañas visibles en `VelvetTopHeader` según el rol activo y,
+ * opcionalmente, adapta la etiqueta del Workspace a la vertical de la organización.
  */
 export function obtenerTabsNavegacionPorRol(
-  role: OrgRole | null | undefined
+  role: OrgRole | null | undefined,
+  vertical?: VerticalSalon | string | null
 ): readonly MainNavTabItem[] {
-  if (role === 'specialist') {
-    return MAIN_NAV_TABS.filter((tab) => tab.allowedRoles.includes('specialist'));
-  }
-  return MAIN_NAV_TABS;
+  const base =
+    role === 'specialist'
+      ? MAIN_NAV_TABS.filter((tab) => tab.allowedRoles.includes('specialist'))
+      : MAIN_NAV_TABS;
+
+  if (!vertical) return base;
+  const ws = obtenerEtiquetaWorkspacePorVertical(vertical);
+  if (ws.shortLabel === 'Silla') return base;
+
+  return base.map((tab) =>
+    tab.key === 'workspace'
+      ? {
+          ...tab,
+          label: ws.label,
+          shortLabel: ws.shortLabel,
+        }
+      : tab
+  );
 }
 
 export function mostrarAccesoPlanesPorRol(role: OrgRole | null | undefined): boolean {
@@ -109,11 +167,6 @@ export function esRutaRestringidaParaSpecialist(pathname: string): boolean {
   );
 }
 
-/**
- * Determina si una ruta privada requiere redirección limpia para el rol activo.
- * Retorna `'/agenda'` cuando un `specialist` intenta acceder a una ruta financiera
- * o administrativa restringida; en caso contrario retorna `null`.
- */
 export function resolverRedireccionPorRol(
   pathname: string,
   role: OrgRole | null | undefined

@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { VerticalSalon } from '@/lib/flags/verticales';
+import { obtenerContextoOrganizacionActivaCliente } from '@/lib/organizations';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { generarSlugProducto, sanitizarVariantesProducto } from './motor';
 import type {
@@ -12,8 +14,11 @@ import type {
 
 export interface OrganizacionPanelResumen {
   id: string;
+  organizationId: string;
   slug: string;
   name: string;
+  vertical: VerticalSalon;
+  featureFlags: Record<string, unknown>;
   city?: string | null;
   whatsappPhone?: string | null;
   role: 'owner' | 'manager' | 'specialist';
@@ -82,46 +87,19 @@ export async function obtenerOrganizacionActivaPanel(
   client?: SupabaseClient
 ): Promise<OrganizacionPanelResumen | null> {
   const supabase = getClient(client);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  const { data: memRows, error: memErr } = await supabase
-    .from('organization_members')
-    .select('organization_id, role')
-    .eq('user_id', user.id)
-    .eq('active', true)
-    .order('created_at', { ascending: true })
-    .limit(1);
-
-  if (memErr) {
-    if (esTablaInexistente(memErr)) return null;
-    throw memErr;
-  }
-
-  const mem = (memRows?.[0] ?? null) as {
-    organization_id?: string;
-    role?: 'owner' | 'manager' | 'specialist';
-  } | null;
-  if (!mem?.organization_id || !mem.role) return null;
-
-  const { data: orgRow, error: orgErr } = await supabase
-    .from('organizations')
-    .select('id, slug, name, city, whatsapp_phone')
-    .eq('id', mem.organization_id)
-    .maybeSingle();
-
-  if (orgErr || !orgRow) return null;
-  const o = orgRow as Record<string, unknown>;
+  const ctx = await obtenerContextoOrganizacionActivaCliente(supabase);
+  if (!ctx) return null;
 
   return {
-    id: String(o.id),
-    slug: String(o.slug),
-    name: String(o.name),
-    city: typeof o.city === 'string' ? o.city : null,
-    whatsappPhone: typeof o.whatsapp_phone === 'string' ? o.whatsapp_phone : null,
-    role: mem.role,
+    id: ctx.id,
+    organizationId: ctx.organizationId,
+    slug: ctx.slug,
+    name: ctx.name,
+    vertical: ctx.vertical,
+    featureFlags: ctx.featureFlags,
+    city: ctx.city,
+    whatsappPhone: ctx.whatsappPhone,
+    role: ctx.role,
   };
 }
 

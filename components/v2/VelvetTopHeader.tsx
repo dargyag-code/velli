@@ -16,8 +16,10 @@ import {
   Store,
   Users,
 } from 'lucide-react';
+import type { VerticalSalon } from '@/lib/flags/verticales';
 import {
   mostrarAccesoPlanesPorRol,
+  obtenerEtiquetaWorkspacePorVertical,
   obtenerTabsNavegacionPorRol,
   type MainNavTabItem,
   type OrgRole,
@@ -29,6 +31,17 @@ import SubscriptionBanner from '@/components/subscription/SubscriptionBanner';
 
 let rolOrganizacionCacheado: OrgRole | null | undefined;
 let slugOrganizacionCacheado: string | null | undefined;
+let verticalOrganizacionCacheada: VerticalSalon | null | undefined;
+
+export function actualizarCacheOrganizacionHeader(patch: {
+  rol?: OrgRole | null;
+  slug?: string | null;
+  vertical?: VerticalSalon | null;
+}) {
+  if (patch.rol !== undefined) rolOrganizacionCacheado = patch.rol;
+  if (patch.slug !== undefined) slugOrganizacionCacheado = patch.slug;
+  if (patch.vertical !== undefined) verticalOrganizacionCacheada = patch.vertical;
+}
 
 export function VeliLogoMark({
   collapsed = false,
@@ -81,29 +94,30 @@ const TAB_ICONS: Record<
 export interface VelvetTopHeaderProps {
   nombreSalon?: string;
   ciudadSalon?: string;
-  tienePlanIA?: boolean;
-  cupoIA?: { usados: number; tope: number };
   rolOrganizacion?: OrgRole | null;
+  verticalOrganizacion?: VerticalSalon | null;
 }
 
 export default function VelvetTopHeader({
   nombreSalon: nombreProp,
   ciudadSalon: ciudadProp,
-  tienePlanIA: planIAProp,
-  cupoIA,
   rolOrganizacion: rolProp,
+  verticalOrganizacion: verticalProp,
 }: VelvetTopHeaderProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [nombreLocal, setNombreLocal] = useState('Tu Estudio');
   const [ciudadLocal, setCiudadLocal] = useState('Colombia');
-  const [planIALocal, setPlanIALocal] = useState(true);
+  const [esProPlus, setEsProPlus] = useState(false);
   const [subLocal, setSubLocal] = useState<SuscripcionEfectiva | null>(null);
   const [slugLocal, setSlugLocal] = useState<string | null>(
     slugOrganizacionCacheado ?? null
   );
   const [rolLocal, setRolLocal] = useState<OrgRole | null | undefined>(
     rolProp !== undefined ? rolProp : rolOrganizacionCacheado
+  );
+  const [verticalLocal, setVerticalLocal] = useState<VerticalSalon | null | undefined>(
+    verticalProp !== undefined ? verticalProp : verticalOrganizacionCacheada
   );
 
   useEffect(() => {
@@ -135,10 +149,18 @@ export default function VelvetTopHeader({
   }, [rolProp]);
 
   useEffect(() => {
+    if (verticalProp !== undefined) {
+      verticalOrganizacionCacheada = verticalProp;
+      setVerticalLocal(verticalProp);
+    }
+  }, [verticalProp]);
+
+  useEffect(() => {
     const necesitaPerfil = nombreProp === undefined || ciudadProp === undefined;
     const necesitaSub = true;
     const necesitaOrg =
       (rolProp === undefined && rolOrganizacionCacheado === undefined) ||
+      (verticalProp === undefined && verticalOrganizacionCacheada === undefined) ||
       slugOrganizacionCacheado === undefined;
     if (!necesitaPerfil && !necesitaSub && !necesitaOrg) return;
 
@@ -152,14 +174,18 @@ export default function VelvetTopHeader({
       if (org) {
         rolOrganizacionCacheado = org.role;
         slugOrganizacionCacheado = org.slug || null;
+        verticalOrganizacionCacheada = org.vertical;
         setRolLocal(org.role);
         setSlugLocal(org.slug || null);
+        setVerticalLocal(org.vertical);
         if (org.name?.trim()) setNombreLocal(org.name.trim());
         if (org.city?.trim()) setCiudadLocal(org.city.trim());
       } else if (necesitaOrg) {
         rolOrganizacionCacheado = null;
         slugOrganizacionCacheado = null;
+        verticalOrganizacionCacheada = null;
         setRolLocal(null);
+        setVerticalLocal(null);
       }
       if (prof) {
         if (!org?.name?.trim()) {
@@ -170,13 +196,13 @@ export default function VelvetTopHeader({
       }
       if (sub) {
         setSubLocal(sub);
-        setPlanIALocal(sub.plan === 'pro_ia' || sub.estado === 'trialing');
+        setEsProPlus(sub.plan === 'pro_ia');
       }
     });
     return () => {
       cancelado = true;
     };
-  }, [nombreProp, ciudadProp, planIAProp, rolProp]);
+  }, [nombreProp, ciudadProp, rolProp, verticalProp]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -192,9 +218,10 @@ export default function VelvetTopHeader({
 
   const nombreEfectivo = nombreProp ?? nombreLocal;
   const ciudadEfectiva = ciudadProp ?? ciudadLocal;
-  const tienePlanIA = planIAProp ?? planIALocal;
   const rolEfectivo = rolProp !== undefined ? rolProp : rolLocal;
-  const tabsVisibles = obtenerTabsNavegacionPorRol(rolEfectivo);
+  const verticalEfectiva = verticalProp !== undefined ? verticalProp : verticalLocal;
+  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
+  const tabsVisibles = obtenerTabsNavegacionPorRol(rolEfectivo, verticalEfectiva);
   const mostrarPlanes = mostrarAccesoPlanesPorRol(rolEfectivo);
 
   const isTabActive = (href: string) => {
@@ -230,7 +257,7 @@ export default function VelvetTopHeader({
             </Link>
             {!collapsed && mostrarPlanes && (
               <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-                {tienePlanIA ? 'Pro+IA' : 'Pro'}
+                {esProPlus ? 'Pro+' : 'Studio'}
               </span>
             )}
           </div>
@@ -294,13 +321,7 @@ export default function VelvetTopHeader({
             >
               <span className="inline-flex items-center gap-2.5 truncate">
                 <Sparkles size={16} className="text-[#71717A] shrink-0" />
-                {!collapsed && (
-                  <span>
-                    {tienePlanIA
-                      ? `Plan Pro + IA${cupoIA ? ` (${cupoIA.usados}/${cupoIA.tope})` : ''}`
-                      : 'Planes'}
-                  </span>
-                )}
+                {!collapsed && <span>{esProPlus ? 'Plan Estudio Pro+' : 'Planes'}</span>}
               </span>
             </Link>
           )}
@@ -377,7 +398,7 @@ export default function VelvetTopHeader({
             ) : (
               <>
                 <Scissors size={14} />
-                <span>Abrir silla</span>
+                <span>{etiquetaWorkspace.accionAbrir}</span>
               </>
             )}
           </Link>
