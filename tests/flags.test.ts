@@ -11,7 +11,6 @@ import {
   filtrarFlujos, flagsActivos, flujosOcultos, overridesDelEntorno,
   parsearFlagsEntorno, sanitizarFlagsSalon, type FlagsEvaluados,
 } from '../lib/flags';
-import { FLUJO_CRECIMIENTO } from '../lib/kb/seed/cortes';
 import { PLANES, iaFacialHabilitada } from '../lib/subscription/plans';
 import { featuresEfectivas } from '../lib/subscription/estado';
 
@@ -50,8 +49,8 @@ describe('registro de flags', () => {
     expect(FLAGS.resenas_publicas.estado).toBe('retirado');
   });
 
-  it('el flujo de remolinos que oculta cortes es el del seed de cortes', () => {
-    expect(FLAGS.cortes.flujosKB).toContain(FLUJO_CRECIMIENTO.clave);
+  it('el flujo de remolinos que oculta cortes coincide con la clave flujo.crecimiento', () => {
+    expect(FLAGS.cortes.flujosKB).toContain('flujo.crecimiento');
   });
 });
 
