@@ -16,6 +16,8 @@ import {
   UserCheck,
   UserX,
   CalendarClock,
+  AlertTriangle,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
@@ -42,7 +44,18 @@ import {
   type AppointmentStatus,
   type SpecialistScheduleRule,
 } from '@/lib/agenda/disponibilidad';
+import {
+  evaluarGuardarrailesCitaAppointments,
+  type PruebaSensibilidad,
+} from '@/lib/agenda/guardarrailesCapilares';
+import {
+  listarConsentimientos,
+  listarPruebasSensibilidad,
+  type ConsentimientoClienta,
+} from '@/lib/consentimientos';
+import { useVerticalPacks } from '@/lib/flags';
 import { obtenerEtiquetaWorkspacePorVertical } from '@/lib/organizations';
+import { createClient } from '@/lib/supabase/client';
 import {
   listarEstilistas,
   listarServiciosSalon,
@@ -112,6 +125,7 @@ export default function AgendaPage() {
   const router = useRouter();
 
   const [cargando, setCargando] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [org, setOrg] = useState<OrganizacionPanelResumen | null>(null);
   const [vista, setVista] = useState<'dia' | 'semana'>('dia');
   const [fechaBaseYmd, setFechaBaseYmd] = useState<string>(() =>
@@ -136,6 +150,11 @@ export default function AgendaPage() {
     formatearFechaBogotaYmd(new Date())
   );
   const [nuevaHora, setNuevaHora] = useState<string>('10:00');
+  const [duracionOverrideNueva, setDuracionOverrideNueva] = useState<number | null>(null);
+  const [pruebasClienteNueva, setPruebasClienteNueva] = useState<PruebaSensibilidad[]>([]);
+  const [consentimientosClienteNueva, setConsentimientosClienteNueva] = useState<
+    ConsentimientoClienta[]
+  >([]);
   const [nuevasNotas, setNuevasNotas] = useState('');
   const [guardandoCita, setGuardandoCita] = useState(false);
   const [citasExtraModalNueva, setCitasExtraModalNueva] = useState<AppointmentRecord[] | null>(
@@ -157,7 +176,25 @@ export default function AgendaPage() {
   const [guardandoHorarioDia, setGuardandoHorarioDia] = useState<number | null>(null);
 
   const esAdmin = org?.role === 'owner' || org?.role === 'manager';
+  const esSpecialist = org?.role === 'specialist';
+  const { hairClinical } = useVerticalPacks(org);
   const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(org?.vertical ?? 'hair_studio');
+
+  const miEspecialistaVinculada = useMemo(() => {
+    if (!esSpecialist || !currentUserId) return null;
+    return estilistas.find((e) => e.memberId === currentUserId) ?? null;
+  }, [esSpecialist, currentUserId, estilistas]);
+
+  const specialistSinVinculo = esSpecialist && !miEspecialistaVinculada;
+  const estilistasOperables = useMemo(
+    () =>
+      esSpecialist
+        ? miEspecialistaVinculada
+          ? [miEspecialistaVinculada]
+          : []
+        : estilistas,
+    [esSpecialist, miEspecialistaVinculada, estilistas]
+  );
 
   const rangoConsulta = useMemo(() => {
     if (vista === 'dia') {
@@ -175,19 +212,27 @@ export default function AgendaPage() {
   const cargarAgenda = useCallback(async () => {
     setCargando(true);
     try {
-      const [orgActiva, ests, svcs, clis] = await Promise.all([
+      const supabase = createClient();
+      const [authRes, orgActiva, ests, svcs, clis] = await Promise.all([
+        supabase.auth.getUser().catch(() => ({ data: { user: null } })),
         obtenerOrganizacionActivaPanel().catch(() => null),
         listarEstilistas({ soloActivas: true }).catch(() => [] as EstilistaSalon[]),
         listarServiciosSalon({ soloActivos: true }).catch(() => [] as ServicioSalon[]),
         getAllClientas().catch(() => [] as Clienta[]),
       ]);
 
+      const uidActual = authRes.data.user?.id ?? null;
+      setCurrentUserId(uidActual);
       setOrg(orgActiva);
       setEstilistas(ests);
       setServicios(svcs);
       setClientas(clis);
 
-      if (ests[0]) {
+      if (orgActiva?.role === 'specialist') {
+        const propia = uidActual ? ests.find((e) => e.memberId === uidActual) ?? null : null;
+        setNuevaEspecialistaId(propia?.id ?? '');
+        setFiltroEspecialistaId(propia?.id ?? 'sin_vinculo');
+      } else if (ests[0]) {
         setNuevaEspecialistaId((prev) => prev || ests[0].id);
         setHorarioSpecId((prev) => prev || ests[0].id);
       }
@@ -196,16 +241,21 @@ export default function AgendaPage() {
       }
 
       if (orgActiva) {
-        const [citasRango, reglasHorario] = await Promise.all([
-          listarAppointmentsRango({
-            organizationId: orgActiva.id,
-            desdeIso: rangoConsulta.desde,
-            hastaIso: rangoConsulta.hasta,
-          }),
-          listarSchedulesOrg(orgActiva.id),
-        ]);
-        setAppointments(citasRango);
-        setSchedules(reglasHorario);
+        if (orgActiva.role === 'specialist' && (!uidActual || !ests.some((e) => e.memberId === uidActual))) {
+          setAppointments([]);
+          setSchedules([]);
+        } else {
+          const [citasRango, reglasHorario] = await Promise.all([
+            listarAppointmentsRango({
+              organizationId: orgActiva.id,
+              desdeIso: rangoConsulta.desde,
+              hastaIso: rangoConsulta.hasta,
+            }),
+            listarSchedulesOrg(orgActiva.id),
+          ]);
+          setAppointments(citasRango);
+          setSchedules(reglasHorario);
+        }
       }
     } finally {
       setCargando(false);
@@ -216,13 +266,36 @@ export default function AgendaPage() {
     cargarAgenda();
   }, [cargarAgenda]);
 
-  const citasFiltradas = useMemo(
-    () =>
-      filtroEspecialistaId === 'todas'
-        ? appointments
-        : appointments.filter((c) => c.specialistId === filtroEspecialistaId),
-    [appointments, filtroEspecialistaId]
-  );
+  // Carga prerrequisitos clínicos solo en `hair_studio` (`hairClinical.packActivo === true`)
+  useEffect(() => {
+    if (!modalNueva || !hairClinical.packActivo || !nuevaClientaId) {
+      setPruebasClienteNueva([]);
+      setConsentimientosClienteNueva([]);
+      return;
+    }
+    let activo = true;
+    Promise.all([
+      listarPruebasSensibilidad(nuevaClientaId).catch(() => [] as PruebaSensibilidad[]),
+      listarConsentimientos(nuevaClientaId).catch(() => [] as ConsentimientoClienta[]),
+    ]).then(([pruebas, firmas]) => {
+      if (!activo) return;
+      setPruebasClienteNueva(pruebas);
+      setConsentimientosClienteNueva(firmas);
+    });
+    return () => {
+      activo = false;
+    };
+  }, [modalNueva, hairClinical.packActivo, nuevaClientaId]);
+
+  const citasFiltradas = useMemo(() => {
+    if (esSpecialist) {
+      if (!miEspecialistaVinculada) return [];
+      return appointments.filter((c) => c.specialistId === miEspecialistaVinculada.id);
+    }
+    return filtroEspecialistaId === 'todas'
+      ? appointments
+      : appointments.filter((c) => c.specialistId === filtroEspecialistaId);
+  }, [appointments, esSpecialist, miEspecialistaVinculada, filtroEspecialistaId]);
 
   const moverPeriodo = (direccion: -1 | 1) => {
     const salto = vista === 'dia' ? direccion : direccion * 7;
@@ -237,6 +310,41 @@ export default function AgendaPage() {
   };
 
   const cambiarEstado = async (cita: AppointmentRecord, next: AppointmentStatus) => {
+    if (esSpecialist && (!miEspecialistaVinculada || cita.specialistId !== miEspecialistaVinculada.id)) {
+      showToast('Solo puedes gestionar tus propias citas asignadas.', 'error');
+      return;
+    }
+
+    // Guardarraíl clínico capilar al confirmar cita en `hair_studio` (A13)
+    if (next === 'confirmed' && hairClinical.packActivo && cita.clientaId) {
+      const cli = clientas.find((c) => c.id === cita.clientaId);
+      const srv = cita.serviceId ? servicios.find((s) => s.id === cita.serviceId) : undefined;
+      if (cli) {
+        const [pruebas, firmas] = await Promise.all([
+          listarPruebasSensibilidad(cli.id).catch(() => [] as PruebaSensibilidad[]),
+          listarConsentimientos(cli.id).catch(() => [] as ConsentimientoClienta[]),
+        ]);
+        const evalGuard = evaluarGuardarrailesCitaAppointments({
+          hairClinicalPackActivo: hairClinical.packActivo,
+          servicioNombre: cita.serviceName ?? srv?.nombre ?? null,
+          servicioCategoria: srv?.categoria ?? null,
+          fechaCita: new Date(cita.startsAt),
+          cliente: {
+            id: cli.id,
+            nuevaEnColor: cli.nuevaEnColor,
+            cambioMarcaQuimica: cli.cambioMarcaQuimica,
+            tipoCabelloPrincipal: cli.tipoRizoPrincipal,
+          },
+          pruebas,
+          consentimientos: firmas,
+        });
+        if (evalGuard.bloqueosConfirmacion.length > 0) {
+          showToast(evalGuard.bloqueosConfirmacion[0].mensaje, 'error');
+          return;
+        }
+      }
+    }
+
     try {
       const actualizada = await actualizarEstadoAppointment(cita.id, next);
       setAppointments((prev) => prev.map((a) => (a.id === actualizada.id ? actualizada : a)));
@@ -272,17 +380,61 @@ export default function AgendaPage() {
 
   const busyModalNueva = citasExtraModalNueva ?? appointments;
 
+  const srvModalNueva = useMemo(
+    () => servicios.find((s) => s.id === nuevoServicioId) ?? null,
+    [servicios, nuevoServicioId]
+  );
+  const duracionModalNueva = duracionOverrideNueva ?? srvModalNueva?.duracionMinutos ?? 60;
+
   const slotsModalNueva = useMemo(() => {
     if (!nuevaEspecialistaId) return [];
-    const srv = servicios.find((s) => s.id === nuevoServicioId);
     return calcularSlotsDisponiblesBogota({
       fechaYmd: nuevaFecha,
       specialistId: nuevaEspecialistaId,
-      durationMinutes: srv?.duracionMinutos ?? 60,
+      durationMinutes: duracionModalNueva,
       schedules,
       busyIntervals: busyModalNueva,
     });
-  }, [nuevaFecha, nuevaEspecialistaId, nuevoServicioId, servicios, schedules, busyModalNueva]);
+  }, [nuevaFecha, nuevaEspecialistaId, duracionModalNueva, schedules, busyModalNueva]);
+
+  const guardarrailesNuevaCita = useMemo(() => {
+    const horaRef = sincronizarHoraConSlotsDisponibles(nuevaHora, slotsModalNueva);
+    let fechaRef: Date;
+    try {
+      fechaRef = bogotaLocalToUtcDate(nuevaFecha, horaRef);
+    } catch {
+      fechaRef = new Date();
+    }
+    const cli = nuevaClientaId ? clientas.find((c) => c.id === nuevaClientaId) : null;
+    return evaluarGuardarrailesCitaAppointments({
+      hairClinicalPackActivo: hairClinical.packActivo,
+      servicioNombre: srvModalNueva?.nombre ?? null,
+      servicioCategoria: srvModalNueva?.categoria ?? null,
+      duracionActualMinutos: duracionModalNueva,
+      fechaCita: fechaRef,
+      cliente: cli
+        ? {
+            id: cli.id,
+            nuevaEnColor: cli.nuevaEnColor,
+            cambioMarcaQuimica: cli.cambioMarcaQuimica,
+            tipoCabelloPrincipal: cli.tipoRizoPrincipal,
+          }
+        : null,
+      pruebas: pruebasClienteNueva,
+      consentimientos: consentimientosClienteNueva,
+    });
+  }, [
+    hairClinical.packActivo,
+    srvModalNueva,
+    duracionModalNueva,
+    nuevaFecha,
+    nuevaHora,
+    slotsModalNueva,
+    nuevaClientaId,
+    clientas,
+    pruebasClienteNueva,
+    consentimientosClienteNueva,
+  ]);
 
   // Sincronización automática de hora inicial/seleccionada con el primer slot libre real (M4)
   useEffect(() => {
@@ -294,9 +446,13 @@ export default function AgendaPage() {
     e.preventDefault();
     if (!org || !nuevaEspecialistaId || guardandoCita) return;
 
+    if (esSpecialist && (!miEspecialistaVinculada || nuevaEspecialistaId !== miEspecialistaVinculada.id)) {
+      showToast('Solo puedes agendar citas en tu propia agenda asignada.', 'error');
+      return;
+    }
+
     const horaEfectiva = sincronizarHoraConSlotsDisponibles(nuevaHora, slotsModalNueva);
-    const srv = servicios.find((s) => s.id === nuevoServicioId);
-    const duracion = srv?.duracionMinutos ?? 60;
+    const duracion = duracionModalNueva;
     const startUtc = bogotaLocalToUtcDate(nuevaFecha, horaEfectiva);
     const endUtc = new Date(startUtc.getTime() + duracion * 60_000);
 
@@ -304,6 +460,12 @@ export default function AgendaPage() {
       showToast('El especialista ya tiene una cita en ese horario', 'error');
       return;
     }
+
+    const tieneBloqueoConfirmacionCapilar =
+      hairClinical.packActivo && guardarrailesNuevaCita.bloqueosConfirmacion.length > 0;
+    const estadoInicialCita: AppointmentStatus = tieneBloqueoConfirmacionCapilar
+      ? 'pending'
+      : 'confirmed';
 
     setGuardandoCita(true);
     try {
@@ -317,7 +479,7 @@ export default function AgendaPage() {
         startsAtIso: startUtc.toISOString(),
         endsAtIso: endUtc.toISOString(),
         notes: nuevasNotas,
-        status: 'confirmed',
+        status: estadoInicialCita,
       });
       if (rangoConsulta.diasYmd.includes(formatearFechaBogotaYmd(creada.startsAt))) {
         setAppointments((prev) =>
@@ -330,8 +492,14 @@ export default function AgendaPage() {
       setNuevaClientaId('');
       setNuevoNombre('');
       setNuevoTelefono('');
+      setDuracionOverrideNueva(null);
       setNuevasNotas('');
-      showToast('Cita agendada correctamente', 'success');
+      showToast(
+        tieneBloqueoConfirmacionCapilar
+          ? 'Cita registrada como pendiente hasta completar parche/consentimiento químico'
+          : 'Cita agendada correctamente',
+        'success'
+      );
     } catch (err) {
       console.error('[agenda.crear]', err);
       showToast('No se pudo guardar la cita (verifica horario o solapamiento)', 'error');
@@ -341,8 +509,12 @@ export default function AgendaPage() {
   };
 
   const abrirModalReprogramar = (cita: AppointmentRecord) => {
+    if (esSpecialist && (!miEspecialistaVinculada || cita.specialistId !== miEspecialistaVinculada.id)) {
+      showToast('Solo puedes reprogramar tus propias citas asignadas.', 'error');
+      return;
+    }
     setCitaReprogramando(cita);
-    setReprogEspecialistaId(cita.specialistId);
+    setReprogEspecialistaId(esSpecialist && miEspecialistaVinculada ? miEspecialistaVinculada.id : cita.specialistId);
     setReprogFecha(formatearFechaBogotaYmd(cita.startsAt));
     setReprogHora(formatearHoraBogotaHm(cita.startsAt));
     setReprogNotas(cita.notes ?? '');
@@ -552,11 +724,16 @@ export default function AgendaPage() {
 
             <button
               type="button"
+              disabled={specialistSinVinculo}
               onClick={() => {
                 setNuevaFecha(fechaBaseYmd);
+                setDuracionOverrideNueva(null);
+                if (esSpecialist && miEspecialistaVinculada) {
+                  setNuevaEspecialistaId(miEspecialistaVinculada.id);
+                }
                 setModalNueva(true);
               }}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border-none"
+              className="min-h-[42px] px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 border-none"
             >
               <Plus size={14} />
               <span>Nueva cita</span>
@@ -622,8 +799,23 @@ export default function AgendaPage() {
           </div>
         </div>
 
-        {/* Filtro por especialista */}
-        {estilistas.length > 0 && (
+        {/* Aviso claro si una cuenta specialist aún no tiene perfil vinculado por el owner (A2) */}
+        {!cargando && specialistSinVinculo && (
+          <section className="rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 p-4 sm:p-5 flex items-start gap-3">
+            <AlertTriangle size={18} className="text-[#B45309] shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <h2 className="m-0 font-sans text-sm font-bold text-[#111111]">
+                Cuenta de especialista pendiente de vinculación
+              </h2>
+              <p className="m-0 mt-1 text-xs text-[#52525B] leading-relaxed">
+                Por privacidad, tu perfil solo muestra tus propias citas asignadas. Pide al titular del estudio vincular tu cuenta de usuario en Calibración → Especialistas.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {/* Filtro por especialista (oculto para rol specialist · A2) */}
+        {!esSpecialist && estilistas.length > 0 && (
           <div className="v-noscroll flex gap-2 overflow-x-auto pb-1">
             <button
               type="button"
@@ -868,11 +1060,12 @@ export default function AgendaPage() {
                   </span>
                   <select
                     required
+                    disabled={esSpecialist}
                     value={nuevaEspecialistaId}
                     onChange={(e) => setNuevaEspecialistaId(e.target.value)}
-                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
+                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111] disabled:opacity-75"
                   >
-                    {estilistas.map((e) => (
+                    {estilistasOperables.map((e) => (
                       <option key={e.id} value={e.id}>
                         {e.nombre}
                       </option>
@@ -886,7 +1079,10 @@ export default function AgendaPage() {
                   </span>
                   <select
                     value={nuevoServicioId}
-                    onChange={(e) => setNuevoServicioId(e.target.value)}
+                    onChange={(e) => {
+                      setNuevoServicioId(e.target.value);
+                      setDuracionOverrideNueva(null);
+                    }}
                     className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
                   >
                     {servicios.map((s) => (
@@ -897,6 +1093,53 @@ export default function AgendaPage() {
                   </select>
                 </label>
               </div>
+
+              {/* Guardarraíles clínicos capilares exclusivos de hair_studio (A13) */}
+              {hairClinical.packActivo &&
+                (guardarrailesNuevaCita.sugerenciaDuracionTipo4Minutos ||
+                  guardarrailesNuevaCita.alertaParche48h ||
+                  guardarrailesNuevaCita.bloqueoConsentimientoDecoloracion) && (
+                  <div className="space-y-2">
+                    {guardarrailesNuevaCita.sugerenciaDuracionTipo4Minutos && (
+                      <div className="p-3 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[#111111] font-medium">
+                          Sugerencia tipo 4: reservar bloque extendido de{' '}
+                          <strong className="font-mono tabular-nums">
+                            {guardarrailesNuevaCita.sugerenciaDuracionTipo4Minutos} min
+                          </strong>
+                          .
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDuracionOverrideNueva(
+                              guardarrailesNuevaCita.sugerenciaDuracionTipo4Minutos
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#111111] text-white text-[11px] font-bold cursor-pointer border-none"
+                        >
+                          Aplicar {guardarrailesNuevaCita.sugerenciaDuracionTipo4Minutos} min
+                        </button>
+                      </div>
+                    )}
+
+                    {guardarrailesNuevaCita.alertaParche48h && (
+                      <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#B45309]/30 flex items-start gap-2 text-xs text-[#B45309]">
+                        <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                        <span>{guardarrailesNuevaCita.alertaParche48h}</span>
+                      </div>
+                    )}
+
+                    {guardarrailesNuevaCita.bloqueoConsentimientoDecoloracion && (
+                      <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 flex items-start gap-2 text-xs text-[#DC2626]">
+                        <ShieldAlert size={15} className="shrink-0 mt-0.5" />
+                        <span>
+                          {guardarrailesNuevaCita.bloqueoConsentimientoDecoloracion} (se guardará por confirmar).
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
@@ -1005,11 +1248,12 @@ export default function AgendaPage() {
                 </span>
                 <select
                   required
+                  disabled={esSpecialist}
                   value={reprogEspecialistaId}
                   onChange={(e) => setReprogEspecialistaId(e.target.value)}
-                  className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
+                  className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111] disabled:opacity-75"
                 >
-                  {estilistas.map((e) => (
+                  {estilistasOperables.map((e) => (
                     <option key={e.id} value={e.id}>
                       {e.nombre}
                     </option>

@@ -1,10 +1,10 @@
 // ══════════════════════════════════════════════════════════════════════════
-// Brand Settings · Velvet Studio (`public.brand_settings`)
+// Brand Settings · Base Neutra Veli (`public.brand_settings`)
 //
 // Parametriza identidad pública por organización (nombre comercial, logotipo,
-// color primario/acento, dominio personalizado, tagline y pie legal) usando
-// siempre la paleta Velvet Studio (`#3B0D1E` / `#E8CFC8`) como fallback seguro
-// y rechazando colores inválidos, negro puro (`#000000`) o valores maliciosos.
+// color primario/acento, dominio personalizado, tagline, pie legal y slug)
+// usando `#111111` / `#F4F4F5` como fallback seguro y rechazando colores
+// heredados prohibidos (`#3B0D1E`, `#FAF7F5`, `#7C3AED`, `#000000`, `#2D5A27`).
 // ══════════════════════════════════════════════════════════════════════════
 
 export const VELVET_DEFAULT_PRIMARY_COLOR = '#111111';
@@ -13,11 +13,42 @@ export const VELI_DEFAULT_PRIMARY_COLOR = VELVET_DEFAULT_PRIMARY_COLOR;
 export const VELI_DEFAULT_ACCENT_COLOR = VELVET_DEFAULT_ACCENT_COLOR;
 
 const HEX_6_REGEX = /^#[0-9A-Fa-f]{6}$/;
+const SLUG_ORG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DOMINIO_SEGURO_REGEX =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/i;
 
-// Colores heredados o prohibidos por el sistema Velvet Studio (`AGENTS.md` §2)
-const COLORES_RECHAZADOS = new Set(['#000000', '#2D5A27']);
+// Colores heredados o prohibidos por el sistema de diseño Base Neutra Veli (`AGENTS.md` §2)
+export const COLORES_MARCA_PROHIBIDOS = new Set([
+  '#000000',
+  '#2D5A27',
+  '#3B0D1E',
+  '#FAF7F5',
+  '#7C3AED',
+  '#6E4F5D',
+]);
+
+export const PRESETS_COLOR_PRIMARIO_VELI: ReadonlyArray<{
+  hex: string;
+  label: string;
+}> = [
+  { hex: '#111111', label: 'Carbón Veli' },
+  { hex: '#27272A', label: 'Grafito' },
+  { hex: '#1E293B', label: 'Pizarra' },
+  { hex: '#0F4C5C', label: 'Petróleo' },
+  { hex: '#14532D', label: 'Bosque' },
+  { hex: '#44403C', label: 'Piedra' },
+] as const;
+
+export const PRESETS_COLOR_ACENTO_VELI: ReadonlyArray<{
+  hex: string;
+  label: string;
+}> = [
+  { hex: '#F4F4F5', label: 'Neutro Sutil' },
+  { hex: '#FAFAFA', label: 'Lienzo Blanco' },
+  { hex: '#E4E4E7', label: 'Gris Borde' },
+  { hex: '#E2E8F0', label: 'Bruma Fría' },
+  { hex: '#E7E5E4', label: 'Arena Neutra' },
+] as const;
 
 export interface BrandSettingsInput {
   organizationId: string;
@@ -50,14 +81,26 @@ export interface LegacySalonBrandFallback {
   colorPrimario?: string | null;
 }
 
+export function esColorMarcaProhibido(color: string | null | undefined): boolean {
+  if (typeof color !== 'string') return false;
+  return COLORES_MARCA_PROHIBIDOS.has(color.trim().toUpperCase());
+}
+
 export function normalizarHexVelvet(
   color: string | null | undefined,
   fallback: string = VELVET_DEFAULT_PRIMARY_COLOR
 ): string {
-  if (typeof color !== 'string') return fallback;
+  const fallbackSeguro =
+    typeof fallback === 'string' &&
+    HEX_6_REGEX.test(fallback.trim()) &&
+    !COLORES_MARCA_PROHIBIDOS.has(fallback.trim().toUpperCase())
+      ? fallback.trim().toUpperCase()
+      : VELVET_DEFAULT_PRIMARY_COLOR;
+
+  if (typeof color !== 'string') return fallbackSeguro;
   const limpio = color.trim().toUpperCase();
-  if (!HEX_6_REGEX.test(limpio)) return fallback;
-  if (COLORES_RECHAZADOS.has(limpio)) return fallback;
+  if (!HEX_6_REGEX.test(limpio)) return fallbackSeguro;
+  if (COLORES_MARCA_PROHIBIDOS.has(limpio)) return fallbackSeguro;
   return limpio;
 }
 
@@ -156,6 +199,25 @@ export function generarSlugOrganizacion(
   const raiz = base || 'salon';
   if (!sufijoUuid) return raiz.slice(0, 80);
 
-  const sufijo = sufijoUuid.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 8);
-  return sufijo ? `${raiz.slice(0, 80)}-${sufijo}` : raiz.slice(0, 80);
+  const suffix = sufijoUuid.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 8);
+  return suffix ? `${raiz.slice(0, 80)}-${suffix}` : raiz.slice(0, 80);
+}
+
+/** Normaliza un slug editable por el usuario a kebab-case limpio (`2..96` caracteres). */
+export function normalizarSlugOrganizacion(input: string | null | undefined): string {
+  return (input ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 96)
+    .replace(/-+$/g, '');
+}
+
+/** Valida formato de slug público de organización (`organizations_slug_format_check`). */
+export function esSlugOrganizacionValido(slug: unknown): slug is string {
+  if (typeof slug !== 'string') return false;
+  const limpio = slug.trim().toLowerCase();
+  return limpio.length >= 2 && limpio.length <= 96 && SLUG_ORG_REGEX.test(limpio);
 }

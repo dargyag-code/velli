@@ -8,15 +8,17 @@
 // - Prerrequisitos legales: antes de mostrar un plan de decoloración se
 //   verifican los MISMOS requisitos que exige el trigger citas_guard_legal
 //   (parche negativo en ventana 48 h–14 días + consentimiento_quimico
-//   vigente), reutilizando lib/agenda/reglas.ts. Así la estilista ve el
+//   vigente), reutilizando lib/agenda/guardarrailesCapilares.ts. Así la estilista ve el
 //   motivo accionable en la calculadora en vez de chocarse con el bloqueo
 //   al confirmar la cita.
 // ══════════════════════════════════════════════════════════════════════════
 
 import { getConsultasByClienta } from '@/lib/db';
-import { listarConsentimientos } from '@/lib/consentimientos';
-import { listarPruebasSensibilidad } from '@/lib/agenda/citas';
-import { evaluarConfirmacionCita, traducirErrorAgenda } from '@/lib/agenda/reglas';
+import { listarConsentimientos, listarPruebasSensibilidad } from '@/lib/consentimientos';
+import {
+  evaluarConfirmacionCita,
+  traducirErrorAgenda,
+} from '@/lib/agenda/guardarrailesCapilares';
 import { listarMarcas, listarMarcasActivasIds, type MarcaKBRow } from '@/lib/kb/marcas';
 import type { Clienta, Consulta } from '@/lib/types';
 import type { Bloqueo, DiagnosticoColor } from './tipos';

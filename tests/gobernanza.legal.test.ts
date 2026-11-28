@@ -11,7 +11,7 @@
 //      la ventana de 48 h; bloque de 2–4 h para servicios tipo 4.
 //
 // Los bloqueos 2 y 3 se testean sobre las reglas puras (lib/consentimientos,
-// lib/agenda/reglas). El bloqueo 1 vive en SQL: se verifica leyendo la
+// lib/agenda/guardarrailesCapilares). El bloqueo 1 vive en SQL: se verifica leyendo la
 // migración, que es la fuente de la RLS desplegada.
 // ══════════════════════════════════════════════════════════════════════════
 
@@ -31,7 +31,7 @@ import {
   traducirErrorAgenda,
   BLOQUEO_TIPO4_MIN_MINUTOS,
   BLOQUEO_TIPO4_MAX_MINUTOS,
-} from '../lib/agenda/reglas';
+} from '../lib/agenda/guardarrailesCapilares';
 import { CONSENTIMIENTO_VERSIONES, TipoConsentimiento } from '../lib/legal';
 
 // La migración vive en supabase/ hasta que se aplica en prod y pasa a

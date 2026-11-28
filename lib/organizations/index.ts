@@ -6,6 +6,12 @@ import {
 } from '@/lib/flags/verticales';
 import { esOrgRole, type OrgRole, type OrganizationMemberRecord } from './rbac';
 import {
+  VELI_DEFAULT_ACCENT_COLOR,
+  VELI_DEFAULT_PRIMARY_COLOR,
+  esSlugOrganizacionValido,
+  generarSlugOrganizacion,
+  normalizarHexVelvet,
+  normalizarSlugOrganizacion,
   resolverBrandSettings,
   type BrandSettingsResolved,
   type LegacySalonBrandFallback,
@@ -242,5 +248,303 @@ export async function actualizarContextoOrganizacionCliente(
       typeof row.vertical === 'string' ? row.vertical : (params.vertical ?? null)
     ),
     city: typeof row.city === 'string' ? row.city : null,
+  };
+}
+
+export interface MiembroOrganizacionConPerfil extends OrganizationMemberRecord {
+  displayLabel: string;
+}
+
+/**
+ * Lista los miembros activos de una organización para vincular cuentas `specialist`
+ * con filas operativas de `public.estilistas` (`estilistas.member_id = user_id` · A2).
+ */
+export async function listarMiembrosOrganizacionCliente(
+  supabase: SupabaseClient,
+  organizationId: string
+): Promise<MiembroOrganizacionConPerfil[]> {
+  if (!organizationId?.trim()) return [];
+
+  const { data, error } = await supabase
+    .from('organization_members')
+    .select('id, organization_id, user_id, role, active, created_at')
+    .eq('organization_id', organizationId.trim())
+    .eq('active', true)
+    .order('created_at', { ascending: true });
+
+  if (error || !Array.isArray(data)) {
+    return [];
+  }
+
+  const filas = data.filter((r) => Boolean(r && typeof r === 'object' && esOrgRole(r.role)));
+  if (filas.length === 0) return [];
+
+  const userIds = filas.map((r) => String(r.user_id)).filter(Boolean);
+  const nombresPorUserId = new Map<string, string>();
+
+  try {
+    const { data: profs } = await supabase
+      .from('profiles')
+      .select('id, nombre')
+      .in('id', userIds);
+    for (const p of profs ?? []) {
+      const pr = p as { id?: string; nombre?: string | null };
+      if (pr.id && pr.nombre?.trim()) {
+        nombresPorUserId.set(pr.id, pr.nombre.trim());
+      }
+    }
+  } catch {
+    // RLS de profiles puede limitar lectura cruzada; se usa etiqueta de rol + ID corto
+  }
+
+  const etiquetaRol: Record<OrgRole, string> = {
+    owner: 'Titular',
+    manager: 'Administración',
+    specialist: 'Especialista',
+  };
+
+  return filas.map((row) => {
+    const uid = String(row.user_id);
+    const role = row.role as OrgRole;
+    const nombrePerfil = nombresPorUserId.get(uid);
+    const corto = uid.slice(0, 8);
+    const displayLabel = nombrePerfil
+      ? `${nombrePerfil} · ${etiquetaRol[role]} (${corto})`
+      : `${etiquetaRol[role]} · usuario ${corto}`;
+
+    return {
+      id: String(row.id),
+      organizationId: String(row.organization_id),
+      userId: uid,
+      role,
+      active: Boolean(row.active),
+      createdAt: String(row.created_at ?? ''),
+      displayLabel,
+    };
+  });
+}
+
+export interface ResultadoDisponibilidadSlug {
+  valido: boolean;
+  disponible: boolean;
+  slugNormalizado: string;
+  motivo?: string;
+}
+
+export async function verificarDisponibilidadSlugOrganizacion(
+  supabase: SupabaseClient,
+  slugInput: string,
+  excludeOrganizationId?: string
+): Promise<ResultadoDisponibilidadSlug> {
+  const slugNormalizado = normalizarSlugOrganizacion(slugInput);
+  if (!esSlugOrganizacionValido(slugNormalizado)) {
+    return {
+      valido: false,
+      disponible: false,
+      slugNormalizado,
+      motivo: 'Usa al menos 2 caracteres con letras minúsculas, números y guiones.',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('organizations')
+    .select('id')
+    .eq('slug', slugNormalizado)
+    .limit(2);
+
+  if (error) {
+    if (esTablaInexistenteOrg(error)) {
+      return { valido: true, disponible: true, slugNormalizado };
+    }
+    throw error;
+  }
+
+  const conflicto = (data ?? []).some(
+    (r) => String((r as { id?: string }).id ?? '') !== (excludeOrganizationId ?? '')
+  );
+
+  if (conflicto) {
+    return {
+      valido: true,
+      disponible: false,
+      slugNormalizado,
+      motivo: 'Este enlace público ya está en uso por otro estudio.',
+    };
+  }
+
+  return { valido: true, disponible: true, slugNormalizado };
+}
+
+/**
+ * Sincroniza `organizations` (`name`, `city`, `whatsapp_phone`, y `slug` si seguía en
+ * placeholder inicial) y `brand_settings` (`display_name`) al guardar en `/onboarding` o
+ * `/configuracion` (A8).
+ */
+export async function sincronizarIdentidadEstudioCliente(
+  supabase: SupabaseClient,
+  params: {
+    organizationId: string;
+    displayName?: string | null;
+    city?: string | null;
+    whatsappPhone?: string | null;
+    vertical?: VerticalSalon;
+    currentSlug?: string | null;
+    regenerarSlugSiPlaceholder?: boolean;
+  }
+): Promise<{ slugActualizado?: string }> {
+  const orgId = params.organizationId?.trim();
+  if (!orgId) return {};
+
+  const nombreLimpio = params.displayName?.trim().slice(0, 120) || undefined;
+  let slugNuevo: string | undefined;
+
+  if (
+    params.regenerarSlugSiPlaceholder &&
+    nombreLimpio &&
+    params.currentSlug &&
+    /^(mi-salon|mi-estudio|salon)-[a-z0-9]{8}$/i.test(params.currentSlug.trim())
+  ) {
+    const candidato = generarSlugOrganizacion(nombreLimpio, orgId);
+    const disp = await verificarDisponibilidadSlugOrganizacion(supabase, candidato, orgId).catch(
+      () => null
+    );
+    if (disp?.valido && disp.disponible) {
+      slugNuevo = disp.slugNormalizado;
+    }
+  }
+
+  const orgPatch: Record<string, unknown> = {};
+  if (nombreLimpio) orgPatch.name = nombreLimpio;
+  if (params.city !== undefined) orgPatch.city = params.city?.trim() || null;
+  if (params.whatsappPhone !== undefined) {
+    orgPatch.whatsapp_phone = params.whatsappPhone?.trim() || null;
+  }
+  if (params.vertical !== undefined && esVerticalSalon(params.vertical)) {
+    orgPatch.vertical = params.vertical;
+  }
+  if (slugNuevo) {
+    orgPatch.slug = slugNuevo;
+  }
+
+  if (Object.keys(orgPatch).length > 0) {
+    const { data, error } = await supabase
+      .from('organizations')
+      .update(orgPatch)
+      .eq('id', orgId)
+      .select('id, slug');
+    if (error && !esTablaInexistenteOrg(error)) {
+      throw error;
+    }
+    if (Array.isArray(data) && data[0] && typeof (data[0] as { slug?: unknown }).slug === 'string') {
+      slugNuevo = (data[0] as { slug: string }).slug;
+    }
+  }
+
+  if (nombreLimpio) {
+    const { data: brandExistente } = await supabase
+      .from('brand_settings')
+      .select('organization_id')
+      .eq('organization_id', orgId)
+      .maybeSingle();
+
+    if (brandExistente) {
+      const { error: errUpd } = await supabase
+        .from('brand_settings')
+        .update({ display_name: nombreLimpio })
+        .eq('organization_id', orgId);
+      if (errUpd && !esTablaInexistenteOrg(errUpd)) throw errUpd;
+    } else {
+      const { error: errIns } = await supabase.from('brand_settings').insert({
+        organization_id: orgId,
+        display_name: nombreLimpio,
+        primary_color: VELI_DEFAULT_PRIMARY_COLOR,
+        accent_color: VELI_DEFAULT_ACCENT_COLOR,
+      });
+      if (errIns && !esTablaInexistenteOrg(errIns)) throw errIns;
+    }
+  }
+
+  return { slugActualizado: slugNuevo };
+}
+
+/**
+ * Guarda la identidad de marca completa de la organización (`brand_settings` + `organizations.slug` / `name` · M9).
+ */
+export async function guardarBrandSettingsOrganizacion(
+  supabase: SupabaseClient,
+  params: {
+    organizationId: string;
+    displayName: string;
+    logoUrl?: string | null;
+    primaryColor?: string | null;
+    accentColor?: string | null;
+    publicTagline?: string | null;
+    legalFooter?: string | null;
+    slug?: string | null;
+    currentSlug?: string | null;
+  }
+): Promise<{ brand: BrandSettingsResolved; slug: string | null }> {
+  const orgId = params.organizationId.trim();
+  if (!orgId) {
+    throw new Error('ORG_ID_REQUERIDO: Se requiere organizationId para guardar la marca.');
+  }
+
+  const displayName = params.displayName.trim().slice(0, 120) || 'Mi Estudio';
+  const primaryColor = normalizarHexVelvet(params.primaryColor, VELI_DEFAULT_PRIMARY_COLOR);
+  const accentColor = normalizarHexVelvet(params.accentColor, VELI_DEFAULT_ACCENT_COLOR);
+  const logoUrl = params.logoUrl?.trim() || null;
+  const publicTagline = params.publicTagline?.trim().slice(0, 180) || null;
+  const legalFooter = params.legalFooter?.trim().slice(0, 280) || null;
+
+  let slugFinal: string | null = params.currentSlug?.trim() || null;
+  if (typeof params.slug === 'string' && params.slug.trim()) {
+    const checkSlug = await verificarDisponibilidadSlugOrganizacion(supabase, params.slug, orgId);
+    if (!checkSlug.valido || !checkSlug.disponible) {
+      throw new Error(checkSlug.motivo ?? 'El enlace público elegido no está disponible.');
+    }
+    slugFinal = checkSlug.slugNormalizado;
+  }
+
+  const orgPatch: Record<string, unknown> = { name: displayName };
+  if (slugFinal && slugFinal !== params.currentSlug) {
+    orgPatch.slug = slugFinal;
+  }
+
+  const { error: orgErr } = await supabase
+    .from('organizations')
+    .update(orgPatch)
+    .eq('id', orgId);
+  if (orgErr && !esTablaInexistenteOrg(orgErr)) {
+    throw orgErr;
+  }
+
+  const { error: brandErr } = await supabase.from('brand_settings').upsert(
+    {
+      organization_id: orgId,
+      display_name: displayName,
+      logo_url: logoUrl,
+      primary_color: primaryColor,
+      accent_color: accentColor,
+      public_tagline: publicTagline,
+      legal_footer: legalFooter,
+    },
+    { onConflict: 'organization_id' }
+  );
+
+  if (brandErr && !esTablaInexistenteOrg(brandErr)) {
+    throw brandErr;
+  }
+
+  return {
+    brand: resolverBrandSettings({
+      organizationId: orgId,
+      displayName,
+      logoUrl,
+      primaryColor,
+      accentColor,
+      publicTagline,
+      legalFooter,
+    }),
+    slug: slugFinal,
   };
 }
