@@ -321,7 +321,7 @@ export default function VelvetTopHeader({
             >
               <span className="inline-flex items-center gap-2.5 truncate">
                 <Sparkles size={16} className="text-[#71717A] shrink-0" />
-                {!collapsed && <span>{esProPlus ? 'Plan Estudio Pro+' : 'Planes'}</span>}
+                {!collapsed && <span>{esProPlus ? 'Plan Corporativo' : 'Planes'}</span>}
               </span>
             </Link>
           )}

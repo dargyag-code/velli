@@ -1,36 +1,54 @@
 // ── Planes y feature flags de Veli ─────────────────────────────────────────
-// Fuente de verdad de precios y límites en código. Las constantes de días
-// (trial 14, periodo 30, gracia 3) se espejan en
-// supabase/migration-suscripciones.sql — mantener sincronizados ambos lados.
+// Fuente de verdad de precios, límites y beneficios multi-vertical en código.
+// Los identificadores canónicos de base de datos ('basico' | 'pro' | 'pro_ia')
+// se conservan intactos para compatibilidad total con CHECK constraints y RPCs
+// existentes sin migraciones SQL:
+//   - 'basico'  → Plan Estudio ($99.000 COP / 30 días · 1–2 especialistas)
+//   - 'pro'     → Plan Salón ($179.000 COP / 30 días · hasta 6 especialistas · Más elegido)
+//   - 'pro_ia'  → Plan Corporativo ($299.000 COP / 30 días · especialistas ilimitados + marca blanca)
 
 import { flagsActivos } from '@/lib/flags';
 
 export type PlanId = 'basico' | 'pro' | 'pro_ia';
 
+export type PlanCodigoComercial = 'estudio' | 'salon' | 'corporativo';
+
+export type PlanAliasCompatible =
+  | PlanId
+  | PlanCodigoComercial
+  | 'studio_bi'
+  | 'salon_pro'
+  | 'salon_pro_ia'
+  | 'estudio_pro';
+
 export interface PlanFeatures {
-  /** null = ilimitados */
+  /** null = clientes ilimitados */
   maxClientas: number | null;
+  /** null = especialistas ilimitados */
+  maxEspecialistas: number | null;
   reportes: boolean;
-  /** Exportación a Excel (Pro+). El respaldo JSON de Configuración nunca se bloquea. */
-  exportacionExcel: boolean;
+  /** Respaldo completo en JSON desde Configuración (disponible en todos los planes). */
+  respaldoJson: boolean;
   marcaPersonalizada: boolean;
   calculadoraColor: boolean;
   iaFacial: boolean;
   /** Cotizador ágil y plantillas de precio inmutables (todos los planes). */
   cotizador: boolean;
-  /** Rentabilidad: costos de insumos, comisiones y margen por servicio (Pro+). */
+  /** Rentabilidad: costos de insumos, comisiones y margen por servicio (Plan Salón+). */
   rentabilidad: boolean;
   /** Propiedad conservada en `false` por compatibilidad tras retiro del módulo de cámara IA. */
   diagnosticoIA: boolean;
   /** Tope conservado en `0` por compatibilidad de esquema. */
   topeAnalisisIAMensual: number;
-  /** Comprobante público (/c/[token]) sin sello de marca Veli (Estudio Pro+). */
+  /** Vitrina (/s/[slug]) y comprobante público (/c/[token]) 100% marca blanca sin sello Veli (Corporativo). */
   cotizacionSinMarca: boolean;
 }
 
 export interface PlanDef {
   id: PlanId;
+  codigoComercial: PlanCodigoComercial;
   nombre: string;
+  etiquetaCapacidad: string;
   precioCop: number; // por periodo de 30 días, sin decimales
   tagline: string;
   beneficios: string[];
@@ -41,27 +59,31 @@ export interface PlanDef {
 export const TRIAL_DIAS = 14;
 export const PERIODO_DIAS = 30;
 export const GRACIA_DIAS = 3;
+/** Constante conservada por compatibilidad con mensajes de triggers históricos. */
 export const LIMITE_CLIENTAS_BASICO = 50;
 
 export const PLANES: Record<PlanId, PlanDef> = {
   basico: {
     id: 'basico',
-    nombre: 'Básico',
-    precioCop: 25_000,
-    tagline: 'Para iniciar la operación digital de tu estudio',
+    codigoComercial: 'estudio',
+    nombre: 'Estudio',
+    etiquetaCapacidad: '1–2 especialistas',
+    precioCop: 99_000,
+    tagline: 'Agenda online, vitrina pública y cotizador profesional sin comisiones por cita',
     beneficios: [
-      'Hasta 50 clientes registrados',
-      'Cotizador ágil con enlace por WhatsApp',
-      'Agenda e historial de visitas por cliente',
-      'Ficha de sensibilidades y notas del servicio',
-      'Respaldo completo de tus datos',
+      '1 a 2 especialistas activos y clientes ilimitados',
+      'Agenda online 24/7 con 0% de comisión por cita',
+      'Vitrina pública /s/[slug] de servicios y productos',
+      'Cotizador ágil en silla y comprobantes por WhatsApp (/c/[token])',
+      'CRM con fichas de sensibilidades y respaldo completo en JSON',
     ],
     features: {
-      maxClientas: LIMITE_CLIENTAS_BASICO,
+      maxClientas: null,
+      maxEspecialistas: 2,
       reportes: false,
-      exportacionExcel: false,
-      marcaPersonalizada: false,
-      calculadoraColor: false,
+      respaldoJson: true,
+      marcaPersonalizada: true,
+      calculadoraColor: true,
       iaFacial: false,
       cotizador: true,
       rentabilidad: false,
@@ -72,20 +94,24 @@ export const PLANES: Record<PlanId, PlanDef> = {
   },
   pro: {
     id: 'pro',
-    nombre: 'Studio BI',
-    precioCop: 89_000,
-    tagline: 'Control de precios, costos de insumos y rentabilidad real por servicio',
+    codigoComercial: 'salon',
+    nombre: 'Salón',
+    etiquetaCapacidad: 'Hasta 6 especialistas',
+    precioCop: 179_000,
+    tagline: 'Rentabilidad real, control de insumos y liquidación de especialistas en tiempo real',
+    destacado: true,
     beneficios: [
-      'Cotizador ilimitado adaptado a tu giro',
-      'Cierre financiero en 1 toque («Por Cobrar»)',
-      'Comprobantes digitales por WhatsApp (/c/[token])',
-      'Dashboard BI de Utilidad Neta y Liquidación de Especialistas',
-      'Clientes ilimitados, vitrina pública /s/[slug] y agenda online',
+      'Todo lo incluido en Plan Estudio, hasta 6 especialistas',
+      'Dashboard BI de utilidad neta, margen real y ticket promedio',
+      'Control de costos de insumos por servicio o mezcla Sin Báscula',
+      'Liquidación automática de comisiones por especialista',
+      'Roles operativos (administración y especialistas) y tienda de vitrina',
     ],
     features: {
       maxClientas: null,
+      maxEspecialistas: 6,
       reportes: true,
-      exportacionExcel: true,
+      respaldoJson: true,
       marcaPersonalizada: true,
       calculadoraColor: true,
       iaFacial: false,
@@ -98,21 +124,23 @@ export const PLANES: Record<PlanId, PlanDef> = {
   },
   pro_ia: {
     id: 'pro_ia',
-    nombre: 'Estudio Pro+',
-    precioCop: 149_000,
-    tagline: 'Operación multi-especialista, marca blanca total y atención prioritaria',
-    destacado: true,
+    codigoComercial: 'corporativo',
+    nombre: 'Corporativo',
+    etiquetaCapacidad: 'Especialistas ilimitados',
+    precioCop: 299_000,
+    tagline: 'Escala multi-equipo sin límite de especialistas, marca blanca total y soporte prioritario',
     beneficios: [
-      'Todo lo incluido en Plan Studio BI',
-      'Comprobante público (/c/[token]) 100% marca blanca sin sello Veli',
-      'Múltiples especialistas con reglas avanzadas de comisión',
-      'Reactivación inteligente de clientes (30, 45 y 60 días) por WhatsApp',
-      'Acompañamiento de calibración inicial y soporte prioritario',
+      'Todo lo incluido en Plan Salón con especialistas ilimitados',
+      'Marca blanca 100% sin sello Veli en vitrina (/s/[slug]) y comprobantes (/c/[token])',
+      'Reglas avanzadas de comisión por servicio, especialista y rol',
+      'Motor inteligente de reactivación de clientes (30, 45 y 60 días) por WhatsApp',
+      'Acompañamiento de calibración financiera y atención prioritaria',
     ],
     features: {
       maxClientas: null,
+      maxEspecialistas: null,
       reportes: true,
-      exportacionExcel: true,
+      respaldoJson: true,
       marcaPersonalizada: true,
       calculadoraColor: true,
       iaFacial: false,
@@ -127,11 +155,52 @@ export const PLANES: Record<PlanId, PlanDef> = {
 
 export const PLAN_IDS = Object.keys(PLANES) as PlanId[];
 
-/** Planes activos comercialmente en Veli (sin plan básico legado). */
-export const PLAN_IDS_COMERCIALES: readonly PlanId[] = ['pro', 'pro_ia'];
+/** Los 3 planes comerciales activos multi-vertical: Estudio ($99k), Salón ($179k) y Corporativo ($299k). */
+export const PLAN_IDS_COMERCIALES: readonly PlanId[] = ['basico', 'pro', 'pro_ia'];
+
+/**
+ * Mapa bidireccional de códigos comerciales actuales y códigos históricos hacia
+ * el `PlanId` canónico persistido en Postgres (`payments`, `subscriptions`, `organizations`).
+ */
+export const MAPA_CODIGOS_PLAN: Readonly<Record<string, PlanId>> = {
+  // Códigos canónicos DB
+  basico: 'basico',
+  pro: 'pro',
+  pro_ia: 'pro_ia',
+  // Códigos comerciales actuales
+  estudio: 'basico',
+  salon: 'pro',
+  corporativo: 'pro_ia',
+  // Alias históricos (suscripciones activas previas a Ola C1)
+  studio_bi: 'pro',
+  salon_pro: 'pro_ia',
+  salon_pro_ia: 'pro_ia',
+  estudio_pro: 'pro_ia',
+};
 
 export function esPlanId(v: unknown): v is PlanId {
   return typeof v === 'string' && v in PLANES;
+}
+
+/**
+ * Normaliza cualquier código de plan (canónico DB, comercial o alias legado)
+ * al `PlanId` válido en base de datos, o `null` si no existe.
+ */
+export function resolverPlanId(v: unknown): PlanId | null {
+  if (typeof v !== 'string') return null;
+  const limpio = v.trim().toLowerCase();
+  if (!limpio) return null;
+  return MAPA_CODIGOS_PLAN[limpio] ?? null;
+}
+
+export function obtenerPlanPorCodigo(v: unknown): PlanDef | null {
+  const id = resolverPlanId(v);
+  return id ? PLANES[id] : null;
+}
+
+export function tieneMarcaBlancaPlan(v: unknown): boolean {
+  const def = obtenerPlanPorCodigo(v);
+  return Boolean(def?.features.cotizacionSinMarca);
 }
 
 export function iaFacialHabilitada(): boolean {

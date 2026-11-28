@@ -1,5 +1,11 @@
 import { createClient } from '@/lib/supabase/client';
-import { PLANES, iaFacialHabilitada, type PlanFeatures, type PlanId, esPlanId } from './plans';
+import {
+  PLANES,
+  iaFacialHabilitada,
+  resolverPlanId,
+  type PlanFeatures,
+  type PlanId,
+} from './plans';
 
 // ── Estado efectivo de la suscripción (lado cliente) ───────────────────────
 // Envuelve la RPC public.suscripcion_efectiva(): el estado REAL considerando
@@ -29,20 +35,21 @@ export async function getSuscripcionEfectiva(): Promise<SuscripcionEfectiva | nu
   if (!row) return null;
   return {
     estado: row.estado as EstadoSuscripcion,
-    plan: esPlanId(row.plan) ? row.plan : null,
+    plan: resolverPlanId(row.plan),
     vence: (row.vence as string | null) ?? null,
     diasRestantes: (row.dias_restantes as number | null) ?? null,
   };
 }
 
-/** Features visibles según el estado efectivo. Durante el trial la estilista
- *  prueba la experiencia completa (Pro+IA). Vencida (expired) conserva
- *  lectura pero pierde features premium de UI. */
+/** Features visibles según el estado efectivo. Durante el trial el estudio
+ *  prueba la experiencia completa (Plan Corporativo). Vencida (expired) conserva
+ *  lectura y respaldo JSON pero pierde features premium de UI. */
 export function featuresEfectivas(sub: SuscripcionEfectiva | null): PlanFeatures {
   const sinPlan: PlanFeatures = {
     maxClientas: PLANES.basico.features.maxClientas,
+    maxEspecialistas: PLANES.basico.features.maxEspecialistas,
     reportes: false,
-    exportacionExcel: false,
+    respaldoJson: true,
     marcaPersonalizada: false,
     calculadoraColor: false,
     iaFacial: false,
@@ -60,7 +67,8 @@ export function featuresEfectivas(sub: SuscripcionEfectiva | null): PlanFeatures
   } else if (sub.estado === 'expired') {
     return sinPlan;
   } else {
-    base = sub.plan ? PLANES[sub.plan].features : sinPlan;
+    const planResuelto = resolverPlanId(sub.plan);
+    base = planResuelto ? PLANES[planResuelto].features : sinPlan;
   }
 
   // IA facial exige además el flag global de rollout.
