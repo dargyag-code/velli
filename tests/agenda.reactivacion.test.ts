@@ -33,6 +33,7 @@ import {
   formatearFechaBogotaYmd,
   formatearHoraBogotaHm,
   haySolapamientoCitas,
+  sumarDiasYmd,
   type BusyInterval,
   type SpecialistScheduleRule,
 } from '@/lib/agenda/disponibilidad';
@@ -217,6 +218,10 @@ describe('2. Prevención de solapamiento, API de reserva y puente "Abrir en Sill
   it('POST /api/public/appointments rechaza con 409 si el slot ya está ocupado', async () => {
     const specUuid = '550e8400-e29b-41d4-a716-446655440001';
     const srvUuid = '550e8400-e29b-41d4-a716-446655440002';
+    const hoyYmd = formatearFechaBogotaYmd(new Date());
+    const candidatoYmd = sumarDiasYmd(hoyYmd, 3);
+    const fechaFuturaHab =
+      diaSemanaBogota(candidatoYmd) === 0 ? sumarDiasYmd(candidatoYmd, 1) : candidatoYmd;
 
     mockCheckRateLimit.mockResolvedValue({ ok: true, remaining: 10, reset: Date.now() + 60_000 });
     mockFromAdmin.mockImplementation((tabla: string) => {
@@ -279,8 +284,8 @@ describe('2. Prevención de solapamiento, API de reserva y puente "Abrir en Sill
                         {
                           id: 'appt-existente',
                           specialist_id: specUuid,
-                          starts_at: bogotaLocalToUtcDate('2026-11-26', '10:00').toISOString(),
-                          ends_at: bogotaLocalToUtcDate('2026-11-26', '11:00').toISOString(),
+                          starts_at: bogotaLocalToUtcDate(fechaFuturaHab, '10:00').toISOString(),
+                          ends_at: bogotaLocalToUtcDate(fechaFuturaHab, '11:00').toISOString(),
                           status: 'confirmed',
                         },
                       ],
@@ -317,7 +322,7 @@ describe('2. Prevención de solapamiento, API de reserva y puente "Abrir en Sill
           organizationSlug: 'atelier-velvet',
           serviceId: srvUuid,
           specialistId: specUuid,
-          date: '2026-11-26',
+          date: fechaFuturaHab,
           time: '10:30',
           customerName: 'Paula Castro',
           customerPhone: '300 111 2233',
@@ -326,6 +331,42 @@ describe('2. Prevención de solapamiento, API de reserva y puente "Abrir en Sill
     );
 
     expect(res.status).toBe(409);
+
+    // QA-07: rechaza fechas en el pasado con 400 y horarios fuera de jornada con 409
+    const fechaPasada = sumarDiasYmd(hoyYmd, -2);
+    const resPasado = await POST(
+      new Request('http://localhost/api/public/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organizationSlug: 'atelier-velvet',
+          serviceId: srvUuid,
+          specialistId: specUuid,
+          date: fechaPasada,
+          time: '10:30',
+          customerName: 'Paula Castro',
+          customerPhone: '300 111 2233',
+        }),
+      })
+    );
+    expect(resPasado.status).toBe(400);
+
+    const resMadrugada = await POST(
+      new Request('http://localhost/api/public/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organizationSlug: 'atelier-velvet',
+          serviceId: srvUuid,
+          specialistId: specUuid,
+          date: fechaFuturaHab,
+          time: '04:00',
+          customerName: 'Paula Castro',
+          customerPhone: '300 111 2233',
+        }),
+      })
+    );
+    expect(resMadrugada.status).toBe(409);
   });
 });
 
