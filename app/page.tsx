@@ -13,6 +13,8 @@ import {
   FlaskConical,
   SlidersHorizontal,
   Package,
+  Search,
+  X,
 } from 'lucide-react';
 import type { Clienta, Consulta } from '@/lib/types';
 import { getAllClientas, getConsultasByClienta, createClienta } from '@/lib/db';
@@ -24,7 +26,10 @@ import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import { showToast } from '@/lib/toast';
 import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
-import { obtenerPackPopularPorVertical } from '@/lib/catalogos/catalogoMaestroColombia';
+import {
+  normalizarTextoBusqueda,
+  obtenerPackPopularPorVertical,
+} from '@/lib/catalogos/catalogoMaestroColombia';
 import { mapearCategoriaCatalogoADb } from '@/components/catalogos/SelectorCatalogoColombia';
 import {
   obtenerOrganizacionActivaPanel,
@@ -153,22 +158,35 @@ function construirServiciosRespaldoLocal(vertical: VerticalSalon): ServicioSalon
 const PASOS_AJUSTE_COMERCIAL = [-15, -10, -5, 0, 5, 10, 15] as const;
 
 const ETIQUETA_ESTADO_COMPACTA: Record<ValorEstadoFibra, string> = {
-  sana: 'Baja (Sana)',
-  procesada: 'Media (Porosa)',
-  sensibilizada: 'Alta (Sensibilizada)',
+  sana: 'Baja (sana)',
+  procesada: 'Media (porosa)',
+  sensibilizada: 'Alta (sensibilizada)',
 };
 
 const ETIQUETA_LARGO_TICKET: Record<ValorLargo, string> = {
   corto: 'Corto',
   medio: 'Medio',
   largo: 'Largo',
-  extra_largo: 'Extra Largo',
+  extra_largo: 'Extra largo',
 };
 
 const ETIQUETA_DENSIDAD_TICKET: Record<ValorDensidad, string> = {
-  baja: 'Densidad Baja',
-  media: 'Densidad Media',
-  alta: 'Densidad Alta',
+  baja: 'Densidad baja',
+  media: 'Densidad media',
+  alta: 'Densidad alta',
+};
+
+const ETIQUETA_CATEGORIA_SERVICIO: Record<string, string> = {
+  corte: 'Corte',
+  color: 'Color',
+  decoloracion: 'Decoloración',
+  alisado: 'Alisado',
+  tratamiento: 'Tratamiento',
+  rizos: 'Rizos',
+  peinado: 'Peinado y diseño',
+  cuero_cabelludo: 'Cuero cabelludo',
+  extensiones: 'Extensiones',
+  otro: 'Otros',
 };
 
 function precioBaseSugeridoPorServicio(srv?: ServicioSalon | null): number {
@@ -235,7 +253,7 @@ function VelliWorkspaceInner() {
   const [refreshCierre, setRefreshCierre] = useState(0);
   const [porCobrarCount, setPorCobrarCount] = useState(0);
 
-  const [nombreSalon, setNombreSalon] = useState('Tu Estudio');
+  const [nombreSalon, setNombreSalon] = useState('Mi estudio');
   const [ciudadSalon, setCiudadSalon] = useState('Colombia');
   const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
   const [conMarcaVelli, setConMarcaVelli] = useState(true);
@@ -255,12 +273,15 @@ function VelliWorkspaceInner() {
 
   const [clientaSeleccionada, setClientaSeleccionada] = useState<Clienta | null>(null);
   const [modoClientaRapida, setModoClientaRapida] = useState(false);
+  const [busquedaCliente, setBusquedaCliente] = useState('');
   const [consultaVigente, setConsultaVigente] = useState<Consulta | null>(null);
   const [nombreClientaTexto, setNombreClientaTexto] = useState('');
   const [telefonoClientaTexto, setTelefonoClientaTexto] = useState('');
   const [estilistaId, setEstilistaId] = useState('');
 
   const [servicioId, setServicioId] = useState<string>('');
+  const [busquedaServicio, setBusquedaServicio] = useState('');
+  const [categoriaServicioFiltro, setCategoriaServicioFiltro] = useState<string>('todas');
   const [precioBaseRapido, setPrecioBaseRapido] = useState<string>('45000');
 
   const [manuales, setManuales] = useState<{
@@ -342,7 +363,8 @@ function VelliWorkspaceInner() {
           : listarCotizacionesPorCobrar().catch(() => []),
       ]);
 
-      if (!esSpecialistCarga && prof && prof.onboardingCompleted === false) {
+      const puedeEjecutarOnboarding = !org || org.role === 'owner';
+      if (puedeEjecutarOnboarding && prof && prof.onboardingCompleted === false) {
         router.replace('/onboarding');
         return;
       }
@@ -424,9 +446,16 @@ function VelliWorkspaceInner() {
       }
       setTodasClientas(clientasUnicas);
 
+      const estVinculadaMiembro =
+        esSpecialistCarga && prof?.id
+          ? estsEfectivas.find((e) => e.memberId === prof.id)
+          : undefined;
+
       try {
         if (estilistaIdUrl && estsEfectivas.some((e) => e.id === estilistaIdUrl)) {
           setEstilistaId(estilistaIdUrl);
+        } else if (estVinculadaMiembro) {
+          setEstilistaId(estVinculadaMiembro.id);
         } else {
           const guardada = window.localStorage.getItem(STORAGE_ULTIMA_ESTILISTA);
           if (guardada && estsEfectivas.some((e) => e.id === guardada)) {
@@ -438,6 +467,8 @@ function VelliWorkspaceInner() {
       } catch {
         if (estilistaIdUrl && estsEfectivas.some((e) => e.id === estilistaIdUrl)) {
           setEstilistaId(estilistaIdUrl);
+        } else if (estVinculadaMiembro) {
+          setEstilistaId(estVinculadaMiembro.id);
         } else if (estsEfectivas.length > 0) {
           setEstilistaId(estsEfectivas[0].id);
         }
@@ -964,21 +995,73 @@ function VelliWorkspaceInner() {
       setAppointmentIdVinculada(null);
     }
     setModoClientaRapida(false);
+    setBusquedaCliente('');
     setClientaSeleccionada(c);
     setNombreClientaTexto(c.nombre);
     setTelefonoClientaTexto(c.telefono ?? '');
   };
 
-  const activarClientaRapida = () => {
+  const activarClientaRapida = (nombrePrefill?: string) => {
     if (appointmentIdVinculada) {
       setAppointmentIdVinculada(null);
     }
     setModoClientaRapida(true);
     setClientaSeleccionada(null);
     setConsultaVigente(null);
-    setNombreClientaTexto('');
+    setNombreClientaTexto(nombrePrefill?.trim() ?? '');
     setTelefonoClientaTexto('');
+    setBusquedaCliente('');
   };
+
+  const clientasFiltradas = useMemo(() => {
+    const q = normalizarTextoBusqueda(busquedaCliente);
+    const digitos = busquedaCliente.replace(/\D/g, '');
+    if (!q && !digitos) return todasClientas;
+    return todasClientas.filter((c) => {
+      const coincideNombre = q ? normalizarTextoBusqueda(c.nombre).includes(q) : false;
+      const coincideTel = digitos
+        ? (c.telefono ?? '').replace(/\D/g, '').includes(digitos)
+        : false;
+      return coincideNombre || coincideTel;
+    });
+  }, [todasClientas, busquedaCliente]);
+
+  const categoriasServicioPresentes = useMemo(() => {
+    const vistas = new Set<string>();
+    const lista: Array<{ valor: string; etiqueta: string }> = [
+      { valor: 'todas', etiqueta: 'Todos' },
+    ];
+    for (const s of servicios) {
+      const cat = s.categoria || 'otro';
+      if (vistas.has(cat)) continue;
+      vistas.add(cat);
+      lista.push({
+        valor: cat,
+        etiqueta: ETIQUETA_CATEGORIA_SERVICIO[cat] ?? cat,
+      });
+    }
+    return lista;
+  }, [servicios]);
+
+  const serviciosVisibles = useMemo(() => {
+    const q = normalizarTextoBusqueda(busquedaServicio);
+    return servicios.filter((srv) => {
+      if (categoriaServicioFiltro !== 'todas' && srv.categoria !== categoriaServicioFiltro) {
+        return false;
+      }
+      if (!q) return true;
+      const etqCat = ETIQUETA_CATEGORIA_SERVICIO[srv.categoria] ?? srv.categoria;
+      return (
+        normalizarTextoBusqueda(srv.nombre).includes(q) ||
+        normalizarTextoBusqueda(etqCat).includes(q)
+      );
+    });
+  }, [servicios, busquedaServicio, categoriaServicioFiltro]);
+
+  const tieneVariablesCapilaresActivas =
+    hairClinical.packActivo &&
+    (usaSinBasculaActual ||
+      (Array.isArray(variablesActivasServicio) && variablesActivasServicio.length > 0));
 
   const handleConfirmarCotizacion = async (modo: 'whatsapp' | 'cierre') => {
     if (guardandoModo || !servicioActual || !calculoPrecio) return;
@@ -1093,6 +1176,7 @@ function VelliWorkspaceInner() {
               ajusteManualMotivo: difierePrecio ? motivoEfectivo : null,
               vigenciaHasta,
               conMarcaVelli,
+              appointmentId: appointmentIdParaCotizacion,
             })
           : await crearCotizacion({
               clientaId: clientaFinal?.id ?? null,
@@ -1158,11 +1242,11 @@ function VelliWorkspaceInner() {
         window.open(urlWhatsApp, '_blank', 'noopener,noreferrer');
         setRefreshCierre((n) => n + 1);
         setPorCobrarCount((n) => n + 1);
-        showToast('Cotización enviada por WhatsApp y lista en Por Cobrar', 'success');
+        showToast('Cotización enviada por WhatsApp y guardada en por cobrar', 'success');
       } else {
         setRefreshCierre((n) => n + 1);
         setPorCobrarCount((n) => n + 1);
-        showToast('Guardada en Por Cobrar', 'success');
+        showToast('Guardada en por cobrar', 'success');
         setTab('cierre');
       }
     } catch (err) {
@@ -1204,38 +1288,35 @@ function VelliWorkspaceInner() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight font-display">
-              Workspace · {etiquetaWorkspace.shortLabel}
+              Atención en {etiquetaWorkspace.enMinuscula}
             </h1>
-            <p className="text-xs text-[#52525B]">
-              {hairClinical.packActivo
-                ? 'Diagnóstico táctil, cotización precisa sin báscula y cierre en 1 toque'
-                : `Cotización rápida por servicio, control de insumos y cierre en 1 toque`}
-              {cargando ? ' · Sincronizando estudio…' : ''}
-            </p>
+            {cargando && (
+              <p className="text-xs text-[#52525B] mt-0.5">Sincronizando estudio…</p>
+            )}
           </div>
 
-          <div className="inline-flex bg-white p-1.5 rounded-xl border border-[#E4E4E7] self-start">
+          <div className="inline-flex flex-wrap bg-white p-1.5 rounded-xl border border-[#E4E4E7] self-start">
             <button
               type="button"
               onClick={() => setTab('cotizar')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 tab === 'cotizar'
                   ? 'bg-[#111111] text-white'
                   : 'text-[#52525B] hover:text-[#111111]'
               }`}
             >
-              Cotizar en {etiquetaWorkspace.shortLabel}
+              Cotizar en {etiquetaWorkspace.enMinuscula}
             </button>
             <button
               type="button"
               onClick={() => setTab('cierre')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
                 tab === 'cierre'
                   ? 'bg-[#111111] text-white'
                   : 'text-[#52525B] hover:text-[#111111]'
               }`}
             >
-              Por Cobrar
+              Por cobrar
               <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#B45309] text-white font-bold tabular-nums">
                 {porCobrarCount}
               </span>
@@ -1261,20 +1342,15 @@ function VelliWorkspaceInner() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7 space-y-5">
-              {/* ── TARJETA 1: Cliente, Especialista y Servicio ───────── */}
+              {/* ── TARJETA 1: Cliente, especialista y servicio ───────── */}
               <section className="bg-white rounded-xl p-5 border border-[#E4E4E7]">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
-                      1
-                    </span>
-                    <h2 className="font-sans text-base font-bold tracking-tight text-[#111111]">
-                      Cliente, Especialista y Servicio
-                    </h2>
-                  </div>
+                  <h2 className="font-sans text-base font-bold tracking-tight text-[#111111]">
+                    Cliente, especialista y servicio
+                  </h2>
                   {appointmentIdVinculada && (
                     <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold text-[#111111]">
-                      <span>Cita vinculada desde Agenda</span>
+                      <span>Cita vinculada desde agenda</span>
                       <button
                         type="button"
                         onClick={() => setAppointmentIdVinculada(null)}
@@ -1288,10 +1364,10 @@ function VelliWorkspaceInner() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
                   {/* Columna A: CLIENTE */}
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="min-w-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <label className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        CLIENTE EN {etiquetaWorkspace.shortLabel.toUpperCase()}
+                        Cliente en {etiquetaWorkspace.enMinuscula}
                       </label>
                       <Link
                         href="/clientas/nueva"
@@ -1301,92 +1377,166 @@ function VelliWorkspaceInner() {
                       </Link>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {todasClientas.slice(0, 6).map((c) => {
-                        const seleccionada = !modoClientaRapida && clientaSeleccionada?.id === c.id;
-                        const texturaBadge = hairClinical.packActivo
-                          ? c.tipoRizoPrincipal ||
-                            (seleccionada ? consultaVigente?.tipoRizoPrincipal : undefined)
-                          : undefined;
-
-                        return (
+                    {todasClientas.length > 0 && (
+                      <div className="relative">
+                        <Search
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
+                        />
+                        <input
+                          type="search"
+                          value={busquedaCliente}
+                          onChange={(e) => setBusquedaCliente(e.target.value)}
+                          placeholder={`Buscar entre ${todasClientas.length} clientes…`}
+                          aria-label="Buscar cliente por nombre o teléfono"
+                          className="w-full min-w-0 min-h-[40px] pl-8 pr-8 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
+                        />
+                        {busquedaCliente && (
                           <button
-                            key={c.id}
                             type="button"
-                            onClick={() => elegirClientaExistente(c)}
-                            className={`px-3 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                              seleccionada
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
-                            }`}
+                            onClick={() => setBusquedaCliente('')}
+                            aria-label="Limpiar búsqueda de cliente"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111111] cursor-pointer"
                           >
-                            <span className="truncate max-w-[130px] capitalize">{c.nombre}</span>
-                            {texturaBadge && (
-                              <span
-                                className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${
-                                  seleccionada
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-[#E4E4E7]/80 text-[#52525B]'
-                                }`}
-                              >
-                                {texturaBadge}
-                              </span>
-                            )}
+                            <X size={13} />
                           </button>
-                        );
-                      })}
+                        )}
+                      </div>
+                    )}
 
-                      <button
-                        type="button"
-                        onClick={activarClientaRapida}
-                        className={`px-3 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                          modoClientaRapida || todasClientas.length === 0
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
-                        }`}
-                      >
-                        <span>
-                          {todasClientas.length === 0
-                            ? 'Cliente directo'
-                            : `En ${etiquetaWorkspace.enMinuscula} (rápido)`}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${
+                    {busquedaCliente.trim() ? (
+                      <div className="rounded-lg border border-[#E4E4E7] bg-white max-h-48 overflow-y-auto divide-y divide-[#F4F4F5]">
+                        {clientasFiltradas.slice(0, 30).map((c) => {
+                          const seleccionada =
+                            !modoClientaRapida && clientaSeleccionada?.id === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => elegirClientaExistente(c)}
+                              className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                seleccionada
+                                  ? 'bg-[#111111] text-white font-semibold'
+                                  : 'bg-white hover:bg-[#FAFAFA] text-[#111111]'
+                              }`}
+                            >
+                              <span className="truncate font-medium">{c.nombre}</span>
+                              {c.telefono && (
+                                <span
+                                  className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                                    seleccionada ? 'text-[#E4E4E7]' : 'text-[#71717A]'
+                                  }`}
+                                >
+                                  {c.telefono}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => activarClientaRapida(busquedaCliente)}
+                          className="w-full px-3 py-2 text-left text-xs font-semibold text-[#52525B] hover:text-[#111111] hover:bg-[#FAFAFA] cursor-pointer"
+                        >
+                          Atender sin ficha como &ldquo;{busquedaCliente.trim()}&rdquo;
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {todasClientas.slice(0, 5).map((c) => {
+                          const seleccionada =
+                            !modoClientaRapida && clientaSeleccionada?.id === c.id;
+                          const texturaBadge = hairClinical.packActivo
+                            ? c.tipoRizoPrincipal ||
+                              (seleccionada ? consultaVigente?.tipoRizoPrincipal : undefined)
+                            : undefined;
+
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => elegirClientaExistente(c)}
+                              className={`px-3 py-2 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                                seleccionada
+                                  ? 'bg-[#111111] text-white border-[#111111]'
+                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
+                              }`}
+                            >
+                              <span className="truncate max-w-[140px]">{c.nombre}</span>
+                              {texturaBadge && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${
+                                    seleccionada
+                                      ? 'bg-white/20 text-white'
+                                      : 'bg-[#E4E4E7]/80 text-[#52525B]'
+                                  }`}
+                                >
+                                  {texturaBadge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+
+                        {!modoClientaRapida &&
+                          clientaSeleccionada &&
+                          !todasClientas
+                            .slice(0, 5)
+                            .some((c) => c.id === clientaSeleccionada.id) && (
+                            <button
+                              type="button"
+                              onClick={() => elegirClientaExistente(clientaSeleccionada)}
+                              className="px-3 py-2 rounded-lg text-xs font-semibold border bg-[#111111] text-white border-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <span className="truncate max-w-[140px]">
+                                {clientaSeleccionada.nombre}
+                              </span>
+                            </button>
+                          )}
+
+                        <button
+                          type="button"
+                          onClick={() => activarClientaRapida()}
+                          className={`px-3 py-2 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                             modoClientaRapida || todasClientas.length === 0
-                              ? 'bg-white/20 text-white'
-                              : 'bg-[#E4E4E7]/80 text-[#52525B]'
+                              ? 'bg-[#111111] text-white border-[#111111]'
+                              : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                           }`}
                         >
-                          Express
-                        </span>
-                      </button>
-                    </div>
+                          <span>
+                            {todasClientas.length === 0
+                              ? 'Cliente directo'
+                              : 'Atención sin ficha'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
 
                     {(modoClientaRapida || todasClientas.length === 0) && (
-                      <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div className="pt-1 grid grid-cols-1 gap-2">
                         <input
                           type="text"
                           value={nombreClientaTexto}
                           onChange={(e) => setNombreClientaTexto(e.target.value)}
                           placeholder="Nombre del cliente (opcional)"
-                          className="px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#111111] placeholder-[#71717A] outline-none focus:border-[#111111]"
+                          className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
                         />
                         <input
                           type="tel"
                           value={telefonoClientaTexto}
                           onChange={(e) => setTelefonoClientaTexto(e.target.value)}
                           placeholder="WhatsApp (opcional)"
-                          className="px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#111111] placeholder-[#71717A] outline-none focus:border-[#111111] tabular-nums"
+                          className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111] tabular-nums"
                         />
                       </div>
                     )}
                   </div>
 
                   {/* Columna B: ESPECIALISTA */}
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <label className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        ESPECIALISTA
+                        Especialista
                       </label>
                       {!esSpecialist && (
                         <Link
@@ -1399,10 +1549,10 @@ function VelliWorkspaceInner() {
                     </div>
 
                     {estilistas.length === 0 ? (
-                      <div className="px-3 py-2 rounded-xl bg-[#111111] text-white border border-[#111111] inline-flex items-center gap-1.5 text-xs font-semibold">
-                        <span>Especialista Principal</span>
+                      <div className="px-3 py-2 rounded-lg bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7] inline-flex items-center gap-1.5 text-xs font-semibold">
+                        <span>Especialista principal</span>
                         {!esSpecialist && (
-                          <span className="font-mono text-[11px] bg-white/20 px-1.5 py-0.5 rounded-md tabular-nums">
+                          <span className="font-mono text-[11px] bg-white border border-[#E4E4E7] text-[#52525B] px-1.5 py-0.5 rounded-md tabular-nums">
                             40%
                           </span>
                         )}
@@ -1417,13 +1567,13 @@ function VelliWorkspaceInner() {
                               key={est.id}
                               type="button"
                               onClick={() => cambiarEstilista(est.id)}
-                              className={`px-3 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                              className={`px-3 py-2 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                                 activa
                                   ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
+                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                               }`}
                             >
-                              <span className="capitalize">{est.nombre}</span>
+                              <span>{est.nombre}</span>
                               {!esSpecialist && (
                                 <span
                                   className={`font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
@@ -1443,107 +1593,172 @@ function VelliWorkspaceInner() {
                   </div>
                 </div>
 
-                {/* Fila Inferior: PROCEDIMIENTO / SERVICIO BASE */}
-                <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2.5">
-                    PROCEDIMIENTO / SERVICIO
-                  </label>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {servicios.map((srv) => {
-                      const active = servicioActual?.id === srv.id;
-                      const plant = plantillasPorServicio[srv.id];
-                      const semSrv = obtenerSemillaServicio(srv);
-                      const srvUsaSinBascula = esModoSinBasculaServicio(
-                        srv,
-                        plant ?? null,
-                        verticalEfectiva
-                      );
-                      const baseRef = plant
-                        ? plant.precioBase
-                        : precioBaseSugeridoPorServicio(srv);
-                      const gramosPlant = (plant?.consumo as ConsumoPlantillaInput | undefined)
-                        ?.gramosTinteBase;
-                      const gramosBaseSrv = srvUsaSinBascula
-                        ? typeof gramosPlant === 'number'
-                          ? Math.max(0, gramosPlant)
-                          : gramosBaseSugeridosPorServicio(srv)
-                        : 0;
-                      const sufijoUnidadSrv = semSrv.unidadFisica === 'onza_30ml' ? 'ml' : 'g';
-
-                      return (
-                        <button
-                          key={srv.id}
-                          type="button"
-                          onClick={() => seleccionarServicio(srv)}
-                          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="font-sans font-bold text-sm leading-snug capitalize">
-                              {srv.nombre}
-                            </span>
-                            <span
-                              className={`font-sans text-sm font-bold tabular-nums shrink-0 ${
-                                active ? 'text-white' : 'text-[#111111]'
-                              }`}
-                            >
-                              {formatearPrecioCop(baseRef)}
-                            </span>
-                          </div>
-
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <span
-                              className={`font-mono text-[11px] tabular-nums ${
-                                active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                              }`}
-                            >
-                              {srvUsaSinBascula
-                                ? `${gramosBaseSrv}${sufijoUnidadSrv} base`
-                                : srv.duracionMinutos
-                                  ? `${srv.duracionMinutos} min`
-                                  : 'Tarifa base'}
-                            </span>
-
-                            <span
-                              className={`px-2 py-0.5 rounded-md font-sans text-[10px] font-bold ${
-                                active
-                                  ? 'bg-white/15 text-[#E4E4E7]'
-                                  : 'bg-[#F4F4F5] text-[#52525B]'
-                              }`}
-                            >
-                              {srvUsaSinBascula
-                                ? semSrv.requiereQuimico
-                                  ? 'Fórmula / Mezcla'
-                                  : semSrv.categoria
-                                : 'Servicio'}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
+                {/* Fila Inferior: PROCEDIMIENTO / SERVICIO */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                      Procedimiento o servicio
+                    </label>
+                    <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                      {serviciosVisibles.length} de {servicios.length}
+                    </span>
                   </div>
+
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Search
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
+                      />
+                      <input
+                        type="search"
+                        value={busquedaServicio}
+                        onChange={(e) => setBusquedaServicio(e.target.value)}
+                        placeholder="Buscar servicio o categoría…"
+                        aria-label="Buscar servicio"
+                        className="w-full min-w-0 min-h-[40px] pl-8 pr-8 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
+                      />
+                      {busquedaServicio && (
+                        <button
+                          type="button"
+                          onClick={() => setBusquedaServicio('')}
+                          aria-label="Limpiar búsqueda de servicio"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
+
+                    {categoriasServicioPresentes.length > 2 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 v-noscroll">
+                        {categoriasServicioPresentes.map((cat) => {
+                          const activa = categoriaServicioFiltro === cat.valor;
+                          return (
+                            <button
+                              key={cat.valor}
+                              type="button"
+                              onClick={() => setCategoriaServicioFiltro(cat.valor)}
+                              className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                activa
+                                  ? 'bg-[#111111] text-white border-[#111111]'
+                                  : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
+                              }`}
+                            >
+                              {cat.etiqueta}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {serviciosVisibles.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-2">
+                      <p className="m-0 text-xs text-[#52525B]">
+                        Ningún servicio coincide con el filtro actual.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBusquedaServicio('');
+                          setCategoriaServicioFiltro('todas');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-semibold text-[#111111] cursor-pointer"
+                      >
+                        Mostrar todos los servicios
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {serviciosVisibles.map((srv) => {
+                        const active = servicioActual?.id === srv.id;
+                        const plant = plantillasPorServicio[srv.id];
+                        const semSrv = obtenerSemillaServicio(srv);
+                        const srvUsaSinBascula = esModoSinBasculaServicio(
+                          srv,
+                          plant ?? null,
+                          verticalEfectiva
+                        );
+                        const baseRef = plant
+                          ? plant.precioBase
+                          : precioBaseSugeridoPorServicio(srv);
+                        const gramosPlant = (plant?.consumo as ConsumoPlantillaInput | undefined)
+                          ?.gramosTinteBase;
+                        const gramosBaseSrv = srvUsaSinBascula
+                          ? typeof gramosPlant === 'number'
+                            ? Math.max(0, gramosPlant)
+                            : gramosBaseSugeridosPorServicio(srv)
+                          : 0;
+                        const sufijoUnidadSrv = semSrv.unidadFisica === 'onza_30ml' ? 'ml' : 'g';
+
+                        return (
+                          <button
+                            key={srv.id}
+                            type="button"
+                            onClick={() => seleccionarServicio(srv)}
+                            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-sans font-bold text-sm leading-snug">
+                                {srv.nombre}
+                              </span>
+                              <span
+                                className={`font-sans text-sm font-bold tabular-nums shrink-0 ${
+                                  active ? 'text-white' : 'text-[#111111]'
+                                }`}
+                              >
+                                {formatearPrecioCop(baseRef)}
+                              </span>
+                            </div>
+
+                            <div className="mt-2 flex items-center justify-between gap-2">
+                              <span
+                                className={`font-mono text-[11px] tabular-nums ${
+                                  active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
+                                }`}
+                              >
+                                {srvUsaSinBascula
+                                  ? `${gramosBaseSrv}${sufijoUnidadSrv} base`
+                                  : srv.duracionMinutos
+                                    ? `${srv.duracionMinutos} min`
+                                    : 'Tarifa base'}
+                              </span>
+
+                              {srvUsaSinBascula && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-sans text-[10px] font-bold ${
+                                    active
+                                      ? 'bg-white/15 text-[#E4E4E7]'
+                                      : 'bg-[#F4F4F5] text-[#52525B]'
+                                  }`}
+                                >
+                                  Dosificación {sufijoUnidadSrv}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </section>
 
-              {/* ── TARJETA 2: Diagnóstico Capilar Táctil (solo `hairClinical.packActivo`) ── */}
-              {hairClinical.packActivo && (
+              {/* ── TARJETA 2: Variables capilares (solo cuando el servicio activo usa variables capilares) ── */}
+              {tieneVariablesCapilaresActivas && (
                 <section className="bg-white rounded-xl p-5 border border-[#E4E4E7] space-y-4">
-                  <div className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0 mt-0.5">
-                      2
-                    </span>
-                    <div>
-                      <h2 className="font-sans text-base font-bold tracking-tight text-[#111111]">
-                        Diagnóstico Capilar Táctil
-                      </h2>
-                      <p className="font-sans text-xs text-[#52525B]">
-                        Recalcula gramos, mililitros y tarifa en tiempo real
-                      </p>
-                    </div>
+                  <div>
+                    <h2 className="font-sans text-base font-bold tracking-tight text-[#111111]">
+                      Variables capilares
+                    </h2>
+                    <p className="font-sans text-xs text-[#52525B] mt-0.5">
+                      Ajusta gramos, mililitros y tarifa según el cabello
+                    </p>
                   </div>
 
                   <div className="space-y-3.5">
@@ -1552,7 +1767,7 @@ function VelliWorkspaceInner() {
                       <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                         Longitud
                       </label>
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {CATALOGO_VARIABLES.largo.map((item) => {
                           const active = variablesEfectivas.largo?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -1570,7 +1785,7 @@ function VelliWorkspaceInner() {
                               className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer ${
                                 active
                                   ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
+                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                               }`}
                             >
                               <div className="font-bold leading-tight truncate">
@@ -1609,13 +1824,13 @@ function VelliWorkspaceInner() {
                               onClick={() =>
                                 setManuales((prev) => ({ ...prev, densidad: item.valor }))
                               }
-                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer ${
+                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer min-w-0 ${
                                 active
                                   ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
+                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                               }`}
                             >
-                              <div className="font-bold leading-tight">{item.etiqueta}</div>
+                              <div className="font-bold leading-tight truncate">{item.etiqueta}</div>
                               <div
                                 className={`mt-0.5 font-mono text-[10px] tabular-nums ${
                                   active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
@@ -1634,7 +1849,7 @@ function VelliWorkspaceInner() {
                       <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                         Porosidad
                       </label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         {CATALOGO_VARIABLES.estado.map((item) => {
                           const active = variablesEfectivas.estado?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -1654,10 +1869,10 @@ function VelliWorkspaceInner() {
                               onClick={() =>
                                 setManuales((prev) => ({ ...prev, estado: item.valor }))
                               }
-                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer ${
+                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer min-w-0 ${
                                 active
                                   ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
+                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                               }`}
                             >
                               <div className="font-bold leading-tight truncate">
@@ -1679,7 +1894,7 @@ function VelliWorkspaceInner() {
                     {/* Canas */}
                     <div>
                       <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                        Porcentaje de Canas
+                        Porcentaje de canas
                       </label>
 
                       {derivacion.canasPorPrecisar && (
@@ -1702,7 +1917,7 @@ function VelliWorkspaceInner() {
                         </div>
                       )}
 
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {CATALOGO_VARIABLES.canas.map((item) => {
                           const active = variablesEfectivas.canas?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -1723,7 +1938,7 @@ function VelliWorkspaceInner() {
                               className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer tabular-nums ${
                                 active
                                   ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white hover:border-[#E4E4E7]'
+                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                               }`}
                             >
                               <div className="font-bold leading-tight">{item.etiqueta}</div>
@@ -1741,11 +1956,11 @@ function VelliWorkspaceInner() {
                     </div>
                   </div>
 
-                  {/* Guardarraíles Clínicos (sin ruta interna expuesta) */}
+                  {/* Control preventivo de colorimetría */}
                   <div className="pt-3 border-t border-[#E4E4E7] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        Guardarraíles Clínicos de Colorimetría
+                        Control preventivo de colorimetría
                       </span>
                     </div>
 
@@ -1762,7 +1977,7 @@ function VelliWorkspaceInner() {
                             : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                         }`}
                       >
-                        <span className="leading-snug">Henna / Sales Metálicas</span>
+                        <span className="leading-snug">Henna o sales metálicas</span>
                         <ShieldAlert
                           size={14}
                           className={`shrink-0 ${hennaActiva ? 'text-[#B45309]' : 'text-[#71717A]'}`}
@@ -1781,7 +1996,7 @@ function VelliWorkspaceInner() {
                             : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                         }`}
                       >
-                        <span className="leading-snug">Elasticidad Baja / Tricoptilosis</span>
+                        <span className="leading-snug">Elasticidad baja</span>
                         <ShieldAlert
                           size={14}
                           className={`shrink-0 ${
@@ -1802,7 +2017,7 @@ function VelliWorkspaceInner() {
                             : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
                         }`}
                       >
-                        <span className="leading-snug">Cuero Cabelludo Irritado</span>
+                        <span className="leading-snug">Cuero cabelludo irritado</span>
                         <ShieldAlert
                           size={14}
                           className={`shrink-0 ${
@@ -1849,14 +2064,14 @@ function VelliWorkspaceInner() {
                             <button
                               type="button"
                               onClick={() => setPruebaMechonSuperada((v) => !v)}
-                              className={`px-3.5 py-2 rounded-xl font-sans text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                              className={`px-3.5 py-2 rounded-lg font-sans text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer ${
                                 pruebaMechonSuperada
                                   ? 'bg-[#15803D] text-white'
                                   : 'bg-white border border-[#15803D] text-[#15803D] hover:bg-[#F0FDF4]'
                               }`}
                             >
                               <ShieldCheck size={14} />
-                              <span>Prueba de Mechón Superada ✓</span>
+                              <span>Prueba de mechón superada</span>
                             </button>
                           )}
                       </div>
@@ -1881,52 +2096,47 @@ function VelliWorkspaceInner() {
             </div>
 
             {/* ══════════════════════════════════════════════════════════════
-                COLUMNA DERECHA (5 cols): TICKET FINANCIERO
+                COLUMNA DERECHA (5 cols): TICKET FINANCIERO BASE NEUTRA
                ══════════════════════════════════════════════════════════════ */}
             <div className="lg:col-span-5 lg:sticky lg:top-24">
               <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden">
-                <div className="bg-[#111111] text-white p-6">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-sans text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
-                      {usaSinBasculaActual
-                        ? 'MOTOR FINANCIERO SIN BÁSCULA'
-                        : 'RESUMEN FINANCIERO DEL SERVICIO'}
-                    </span>
-                    <span className="bg-white/10 px-2.5 py-1 rounded-full text-[11px] font-mono text-white">
-                      PRECIO PÚBLICO SUGERIDO
-                    </span>
-                  </div>
+                <div className="bg-[#FAFAFA] border-b border-[#E4E4E7] p-5 sm:p-6 text-[#111111]">
+                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+                    Total estimado
+                  </span>
 
-                  <div className="mt-3 flex items-end justify-between gap-3">
-                    <div className="font-display text-3xl font-bold tabular-nums tracking-tight text-white">
+                  <div className="mt-2 flex items-end justify-between gap-3">
+                    <div className="font-display text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
                       {formatearPrecioCop(precioCotizadoFinal)}
                     </div>
 
                     <div className="text-right min-w-0">
-                      <p className="font-sans text-xs font-bold !text-white truncate capitalize">
+                      <p className="font-sans text-xs font-bold text-[#111111] truncate">
                         {servicioActual?.nombre ?? 'Servicio'}
                       </p>
-                      <p className="font-sans text-[11px] text-[#E4E4E7] truncate mt-0.5">
-                        {resumenVariablesTicket}
+                      <p className="font-sans text-[11px] text-[#52525B] truncate mt-0.5">
+                        {tieneVariablesCapilaresActivas
+                          ? resumenVariablesTicket
+                          : etiquetaWorkspace.nombreGiro}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="p-6 space-y-4">
+                <div className="p-5 sm:p-6 space-y-4">
                   <div className="space-y-2 text-xs">
                     <div className="flex items-center justify-between text-[#52525B]">
-                      <span>Tarifa Base Servicio</span>
+                      <span>Tarifa base del servicio</span>
                       <span className="font-semibold text-[#111111] tabular-nums">
                         {formatearPrecioCop(precioBaseActual)}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between text-[#52525B]">
-                      <span className="inline-flex items-center gap-1.5">
+                    <div className="flex items-center justify-between text-[#52525B] gap-2">
+                      <span className="inline-flex items-center gap-1.5 flex-wrap">
                         <span>
-                          {hairClinical.packActivo
-                            ? 'Recargos Diagnóstico (Longitud/Densidad)'
+                          {tieneVariablesCapilaresActivas
+                            ? 'Ajuste por variables (longitud y densidad)'
                             : 'Ajuste comercial'}
                         </span>
                         <button
@@ -1943,14 +2153,14 @@ function VelliWorkspaceInner() {
                           <span>%</span>
                         </button>
                       </span>
-                      <span className="font-semibold text-[#111111] tabular-nums">
+                      <span className="font-semibold text-[#111111] tabular-nums shrink-0">
                         {recargosDiagnosticoCop >= 0 ? '+' : '-'}
                         {formatearPrecioCop(Math.abs(recargosDiagnosticoCop))}
                       </span>
                     </div>
 
                     {mostrarAjusteComercial && (
-                      <div className="pt-2 pb-1 px-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                      <div className="pt-2 pb-2 px-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
                             Ajuste comercial
@@ -1963,18 +2173,18 @@ function VelliWorkspaceInner() {
                             }}
                             className="font-sans text-[11px] font-bold text-[#111111] hover:underline cursor-pointer"
                           >
-                            {modoPrecioManual ? 'Usar %' : 'Valor manual'}
+                            {modoPrecioManual ? 'Usar porcentaje' : 'Valor manual'}
                           </button>
                         </div>
 
                         {!modoPrecioManual ? (
-                          <div className="grid grid-cols-7 gap-1">
+                          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
                             {PASOS_AJUSTE_COMERCIAL.map((pct) => (
                               <button
                                 key={pct}
                                 type="button"
                                 onClick={() => setAjustePorcentaje(pct)}
-                                className={`py-1.5 rounded-lg border font-mono text-[10px] font-bold tabular-nums cursor-pointer ${
+                                className={`min-h-[38px] py-1.5 rounded-lg border font-mono text-[10px] font-bold tabular-nums cursor-pointer ${
                                   ajustePorcentaje === pct
                                     ? 'bg-[#111111] text-white border-[#111111]'
                                     : 'bg-white text-[#52525B] border-[#E4E4E7]'
@@ -1985,7 +2195,7 @@ function VelliWorkspaceInner() {
                             ))}
                           </div>
                         ) : (
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
                               type="text"
                               inputMode="numeric"
@@ -1994,14 +2204,14 @@ function VelliWorkspaceInner() {
                                 setPrecioManualTexto(e.target.value.replace(/[^\d]/g, ''))
                               }
                               placeholder={String(calculoPrecio?.precioCalculado ?? 45000)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-xs font-bold text-[#111111] outline-none tabular-nums"
+                              className="min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-xs font-bold text-[#111111] outline-none tabular-nums"
                             />
                             <input
                               type="text"
                               value={motivoManual}
                               onChange={(e) => setMotivoManual(e.target.value)}
                               placeholder="Motivo del ajuste"
-                              className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none"
+                              className="min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none"
                             />
                           </div>
                         )}
@@ -2009,7 +2219,7 @@ function VelliWorkspaceInner() {
                     )}
                   </div>
 
-                  {/* Caja de Dosificación Sin Báscula vs. Insumos Limpios del Servicio */}
+                  {/* Caja de dosificación vs. insumos del servicio */}
                   {usaSinBasculaActual ? (
                     <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
@@ -2017,16 +2227,13 @@ function VelliWorkspaceInner() {
                           <FlaskConical size={14} />
                           <span>
                             {esSpecialist
-                              ? 'Dosificación en silla · Sin báscula'
-                              : 'Dosificación química · Sin báscula'}
+                              ? 'Dosificación en silla'
+                              : 'Dosificación química'}
                           </span>
-                        </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-[11px] font-medium text-[#52525B]">
-                          Mezcla en silla
                         </span>
                       </div>
 
-                      <div className="bg-white rounded-xl p-2.5 border border-[#F4F4F5] flex items-center justify-between gap-2">
+                      <div className="bg-white rounded-xl p-2.5 border border-[#E4E4E7] flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <span className="block font-sans text-[11px] text-[#52525B]">
                             Fórmula estimada (g / ml)
@@ -2070,7 +2277,7 @@ function VelliWorkspaceInner() {
                             <p className="font-mono text-[10px] text-[#111111] font-semibold tabular-nums mt-0.5">
                               Químico {formatearPrecioCop(ticketVivo.subtotalQuimicoPrincipalCop)}
                               {semillaActual.ratioPeroxido > 0
-                                ? ` + Peróxido ${formatearPrecioCop(ticketVivo.subtotalPeroxidoCop)} ($32/ml)`
+                                ? ` + Peróxido ${formatearPrecioCop(ticketVivo.subtotalPeroxidoCop)}`
                                 : ''}
                               {` + Insumos ${formatearPrecioCop(ticketVivo.costoInsumosCop)}`}
                             </p>
@@ -2086,7 +2293,7 @@ function VelliWorkspaceInner() {
                               )
                             }
                             aria-label="Restar 5 gramos"
-                            className="px-2.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer"
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer"
                           >
                             -5g
                           </button>
@@ -2094,7 +2301,7 @@ function VelliWorkspaceInner() {
                             type="button"
                             onClick={() => setDeltaGramosSilla((prev) => prev + 5)}
                             aria-label="Sumar 5 gramos"
-                            className="px-2.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer"
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer"
                           >
                             +5g
                           </button>
@@ -2104,7 +2311,7 @@ function VelliWorkspaceInner() {
                       {!esSpecialist && (
                         <div className="border-t border-[#E4E4E7] pt-2 flex items-center justify-between text-xs">
                           <span className="font-sans font-semibold text-[#111111]">
-                            Costo Químico Descontado
+                            Costo químico descontado
                           </span>
                           <span className="font-mono font-bold text-[#111111] tabular-nums">
                             -{formatearPrecioCop(calculoCosto.costoTotal)}
@@ -2119,19 +2326,16 @@ function VelliWorkspaceInner() {
                           <Package size={14} />
                           <span>Insumos del servicio</span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-[11px] font-medium text-[#52525B]">
-                          Por atención
-                        </span>
                       </div>
 
                       {esSpecialist ? (
                         <p className="m-0 font-sans text-xs text-[#52525B] leading-relaxed">
-                          Procedimiento cotizado por unidad de servicio en {etiquetaWorkspace.enMinuscula}.
+                          Procedimiento cotizado por servicio en {etiquetaWorkspace.enMinuscula}.
                         </p>
                       ) : (
                         <div className="flex items-center justify-between text-xs pt-1">
                           <span className="font-sans text-[#52525B]">
-                            Materiales / kit descontado
+                            Materiales descontados
                           </span>
                           <span className="font-mono font-bold text-[#111111] tabular-nums">
                             {calculoCosto.costoTotal > 0
@@ -2146,20 +2350,23 @@ function VelliWorkspaceInner() {
                   {!esSpecialist && (
                     <>
                       <div className="px-1 py-1 flex justify-between items-center gap-3">
-                        <div>
-                          <p className="font-sans text-xs font-bold text-[#111111]">
-                            Comisión Especialista (
-                            <span className="capitalize">
-                              {estSeleccionadaObj?.nombre ?? 'Especialista Principal'}
-                            </span>{' '}
-                            · {etiquetaPctEstilistaActiva})
+                        <div className="min-w-0">
+                          <p className="font-sans text-xs font-bold text-[#111111] truncate">
+                            Comisión de especialista (
+                            {estSeleccionadaObj?.nombre ?? 'Especialista principal'} ·{' '}
+                            {etiquetaPctEstilistaActiva})
                           </p>
                           <p className="font-sans text-[11px] text-[#52525B]">
-                            {etiquetaPctEstilistaActiva} sobre base libre de{' '}
-                            {usaSinBasculaActual ? 'química' : 'insumos'}
+                            {calculoComision.detalle.tipo === 'fijo'
+                              ? 'Monto fijo por servicio'
+                              : calculoComision.detalle.base === 'precio'
+                                ? `${etiquetaPctEstilistaActiva} sobre valor cobrado`
+                                : `${etiquetaPctEstilistaActiva} descontando ${
+                                    usaSinBasculaActual ? 'química' : 'insumos'
+                                  }`}
                           </p>
                         </div>
-                        <span className="font-semibold text-[#B45309] tabular-nums text-xs sm:text-sm shrink-0">
+                        <span className="font-semibold text-[#52525B] tabular-nums text-xs sm:text-sm shrink-0">
                           -{formatearPrecioCop(calculoComision.comision)}
                         </span>
                       </div>
@@ -2167,40 +2374,33 @@ function VelliWorkspaceInner() {
                       <div
                         className={`rounded-xl p-4 border flex items-center justify-between gap-3 ${
                           esRentabilidadOptima
-                            ? 'bg-[#F0FDF4] border-[#BBF7D0]'
+                            ? 'bg-[#FAFAFA] border-[#E4E4E7]'
                             : 'bg-[#FFFBEB] border-[#B45309]/40'
                         }`}
                       >
                         <div>
-                          <span
-                            className={`block font-sans text-[11px] font-bold uppercase ${
-                              esRentabilidadOptima ? 'text-[#15803D]' : 'text-[#B45309]'
-                            }`}
-                          >
-                            UTILIDAD NETA REAL DEL ESTUDIO
+                          <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
+                            Utilidad neta del estudio
                           </span>
-                          <div
-                            className={`font-display text-2xl font-bold tabular-nums mt-0.5 ${
-                              esRentabilidadOptima ? 'text-[#15803D]' : 'text-[#B45309]'
-                            }`}
-                          >
+                          <div className="font-display text-2xl font-bold tabular-nums mt-0.5 text-[#111111]">
                             {formatearPrecioCop(calculoComision.margenSalon)}
                           </div>
                         </div>
 
                         <div className="text-right shrink-0">
                           <span
-                            className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums text-white ${
-                              esRentabilidadOptima ? 'bg-[#15803D]' : 'bg-[#B45309]'
+                            className={`inline-block font-mono text-xs font-bold tabular-nums ${
+                              esRentabilidadOptima ? 'text-[#15803D]' : 'text-[#B45309]'
                             }`}
                           >
-                            Margen Neto: {margenPctEntero}%
+                            Margen neto: {margenPctEntero}%
                           </span>
-                          <span className="block font-sans text-[11px] text-[#52525B] mt-1">
-                            {esRentabilidadOptima
-                              ? 'Rentabilidad saludable'
-                              : `Sugerido 35%: ${formatearPrecioCop(ticketVivo.tarifaCalibradaSugeridaCop)}`}
-                          </span>
+                          {!esRentabilidadOptima && (
+                            <span className="block font-sans text-[11px] text-[#B45309] font-semibold mt-1 tabular-nums">
+                              Tarifa sugerida (35%):{' '}
+                              {formatearPrecioCop(ticketVivo.tarifaCalibradaSugeridaCop)}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </>
@@ -2211,15 +2411,15 @@ function VelliWorkspaceInner() {
                       type="button"
                       onClick={() => handleConfirmarCotizacion('whatsapp')}
                       disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                      className="w-full py-3.5 px-4 rounded-xl bg-[#111111] hover:bg-[#27272A] disabled:opacity-50 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] py-3.5 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-50 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <MessageCircle size={15} />
                       <span>
                         {guardandoModo === 'whatsapp'
                           ? 'Generando enlace…'
                           : esQuimicoActual
-                            ? 'Enviar Cotización y Consentimiento por WA (/c/token)'
-                            : 'Enviar Cotización por WhatsApp (/c/token)'}
+                            ? 'Enviar cotización y consentimiento por WhatsApp'
+                            : 'Enviar cotización por WhatsApp'}
                       </span>
                     </button>
 
@@ -2227,13 +2427,13 @@ function VelliWorkspaceInner() {
                       type="button"
                       onClick={() => handleConfirmarCotizacion('cierre')}
                       disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                      className="w-full py-3 px-4 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] disabled:opacity-50 text-[#111111] border border-[#E4E4E7] font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] py-3 px-4 rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] disabled:opacity-50 text-[#111111] border border-[#E4E4E7] font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <CheckCircle2 size={15} className="text-[#15803D]" />
                       <span>
                         {guardandoModo === 'cierre'
-                          ? 'Pasando a Por Cobrar…'
-                          : 'Pasar a "Por Cobrar" / Cierre en 1 Toque'}
+                          ? 'Guardando…'
+                          : 'Guardar en por cobrar'}
                       </span>
                     </button>
                   </div>
