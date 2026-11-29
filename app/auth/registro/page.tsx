@@ -119,7 +119,7 @@ export default function RegistroPage() {
               </div>
               <Link
                 href="/auth/login"
-                className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
+                className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
               >
                 <span>Ir a iniciar sesión</span>
                 <ArrowRight size={15} />
@@ -132,7 +132,7 @@ export default function RegistroPage() {
                   Activa tu estudio en Veli
                 </h1>
                 <p className="text-sm text-[#52525B] leading-relaxed">
-                  Cotiza sin báscula, protege tu margen químico y liquida comisiones con exactitud.
+                  Cotiza tus servicios, controla insumos y liquida comisiones desde el primer día.
                 </p>
               </div>
 
@@ -151,7 +151,7 @@ export default function RegistroPage() {
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
                       placeholder="Mateo Rojas"
-                      className="w-full h-10 px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                      className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
 
@@ -164,8 +164,8 @@ export default function RegistroPage() {
                       autoComplete="organization"
                       value={nombreSalon}
                       onChange={(e) => setNombreSalon(e.target.value)}
-                      placeholder="Atelier Norte"
-                      className="w-full h-10 px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                      placeholder="Estudio Norte"
+                      className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
                 </div>
@@ -180,7 +180,7 @@ export default function RegistroPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="hola@tuestudio.co"
-                    className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
 
@@ -195,7 +195,7 @@ export default function RegistroPage() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Mín. 6 caracteres"
-                      className="w-full h-10 px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                      className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
 
@@ -209,7 +209,7 @@ export default function RegistroPage() {
                       value={password2}
                       onChange={(e) => setPassword2(e.target.value)}
                       placeholder="Repite tu clave"
-                      className="w-full h-10 px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                      className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
                 </div>
@@ -229,7 +229,7 @@ export default function RegistroPage() {
                       rel="noopener noreferrer"
                       className="text-[#111111] font-semibold hover:underline"
                     >
-                      Términos de Uso
+                      Términos de uso
                     </Link>{' '}
                     y la{' '}
                     <Link
@@ -238,7 +238,7 @@ export default function RegistroPage() {
                       rel="noopener noreferrer"
                       className="text-[#111111] font-semibold hover:underline"
                     >
-                      Política de Privacidad
+                      Política de privacidad
                     </Link>
                     .
                   </span>
@@ -256,7 +256,7 @@ export default function RegistroPage() {
                 <button
                   type="submit"
                   disabled={loading || !acceptedLegal}
-                  className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
+                  className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
                 >
                   <span>{loading ? 'Creando cuenta…' : 'Crear cuenta en Veli'}</span>
                   <ArrowRight size={15} />
@@ -278,9 +278,9 @@ export default function RegistroPage() {
 
         <div className="flex items-center justify-between text-[11px] text-[#71717A] pt-4 border-t border-[#E4E4E7]">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck size={13} /> Datos aislados por organización
+            <ShieldCheck size={13} /> Información privada y exclusiva de tu negocio
           </span>
-          <span className="v-mono text-[11px]">Veli · 2026</span>
+          <span className="text-[11px]">Veli · 2026</span>
         </div>
       </div>
     </div>

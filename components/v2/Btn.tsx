@@ -16,21 +16,18 @@ interface BtnProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, '
 const variantStyles: Record<BtnVariant, React.CSSProperties> = {
   primary: {
     background: '#111111',
-    color: '#FAFAFA',
-    boxShadow: '0 10px 24px -6px rgba(59, 13, 30, 0.25)',
+    color: '#FFFFFF',
     border: '1px solid #111111',
   },
   gold: {
     background: '#F4F4F5',
     color: '#111111',
-    boxShadow: '0 4px 14px -4px rgba(59, 13, 30, 0.08)',
     border: '1px solid #E4E4E7',
   },
   dark: {
-    background: 'linear-gradient(180deg, #27272A, #111111)',
-    color: '#FAFAFA',
-    boxShadow: '0 10px 24px -6px rgba(59, 13, 30, 0.28)',
-    border: 'none',
+    background: '#111111',
+    color: '#FFFFFF',
+    border: '1px solid #111111',
   },
   ghost: {
     background: 'transparent',
@@ -50,9 +47,9 @@ const variantStyles: Record<BtnVariant, React.CSSProperties> = {
 };
 
 const sizeStyles: Record<BtnSize, React.CSSProperties> = {
-  sm: { minHeight: 40, padding: '8px 16px', fontSize: 12, borderRadius: 12 },
-  md: { minHeight: 44, padding: '10px 18px', fontSize: 13, borderRadius: 14 },
-  lg: { minHeight: 48, padding: '12px 22px', fontSize: 14, borderRadius: 16 },
+  sm: { minHeight: 40, padding: '8px 14px', fontSize: 12, borderRadius: 8 },
+  md: { minHeight: 44, padding: '10px 18px', fontSize: 13, borderRadius: 8 },
+  lg: { minHeight: 48, padding: '12px 22px', fontSize: 14, borderRadius: 8 },
 };
 
 export default function Btn({
@@ -72,7 +69,7 @@ export default function Btn({
   return (
     <button
       disabled={disabled}
-      className={`active:scale-[0.98] transition-all hover:opacity-95 ${className}`}
+      className={`active:scale-[0.98] transition-colors hover:opacity-95 ${className}`}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -82,7 +79,6 @@ export default function Btn({
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.5 : 1,
         fontFamily: 'var(--font-sans)',
-        letterSpacing: '0.01em',
         whiteSpace: 'nowrap',
         ...v,
         ...s,

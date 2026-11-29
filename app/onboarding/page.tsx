@@ -47,7 +47,6 @@ import {
 } from '@/lib/catalogos/referenciasMercadoColombia';
 import {
   GUIA_MEDICION_POR_VERTICAL,
-  LEMA_CULTURA_DATOS_VELI,
   NIVELES_PRECISION_VELI,
 } from '@/lib/datos/culturaDatos';
 import SelectorCatalogoColombia, {
@@ -129,6 +128,10 @@ export default function OnboardingExpressPage() {
         setCityCode(codInferido);
 
         if (orgCtx) {
+          if (orgCtx.role && orgCtx.role !== 'owner') {
+            router.replace('/');
+            return;
+          }
           setOrgId(orgCtx.organizationId);
           setOrgSlugActual(orgCtx.slug || null);
           setVertical(orgCtx.vertical);
@@ -423,23 +426,23 @@ export default function OnboardingExpressPage() {
       icono: <Store size={18} />,
     },
     2: {
-      titulo: 'Activa tu menú en 1 minuto',
+      titulo: 'Elige tus servicios iniciales',
       subtitulo:
-        'Elige la especialidad, ciudad y segmento de tu estudio. Precargamos referencias reales de Colombia que puedes ajustar libremente.',
+        'Selecciona la especialidad, ciudad y segmento de tu estudio. Precargamos referencias reales de Colombia que puedes ajustar libremente.',
       icono: <Sparkles size={18} />,
     },
     3: {
-      titulo: 'Motor de rentabilidad listo para operar',
+      titulo: 'Configura tu equipo y comisión base',
       subtitulo:
-        'Dejamos calibrada tu base de consumo y comisión para que desde el primer servicio conozcas tu margen real.',
+        'Dejamos lista tu base de insumos y comisión para que desde la primera atención conozcas tu ganancia real.',
       icono: <FlaskConical size={18} />,
     },
   }[paso];
 
   const PASOS_INDICADOR = [
-    { num: 1 as const, label: '1. Identidad y WhatsApp' },
-    { num: 2 as const, label: '2. Menú en 1 minuto' },
-    { num: 3 as const, label: '3. Precisión y Activación' },
+    { num: 1 as const, label: 'Datos del estudio' },
+    { num: 2 as const, label: 'Servicios iniciales' },
+    { num: 3 as const, label: 'Equipo y comisión' },
   ];
 
   return (
@@ -452,12 +455,7 @@ export default function OnboardingExpressPage() {
               <div className="w-9 h-9 rounded-lg bg-[#111111] text-white font-sans font-bold text-sm flex items-center justify-center">
                 V
               </div>
-              <div className="flex flex-col leading-none">
-                <span className="text-lg font-bold tracking-tight text-[#111111]">Veli</span>
-                <span className="text-[10px] uppercase tracking-[0.14em] font-semibold mt-0.5 text-[#71717A]">
-                  Rentabilidad & Operaciones
-                </span>
-              </div>
+              <span className="text-lg font-bold tracking-tight text-[#111111]">Veli</span>
             </div>
 
             <button
@@ -557,8 +555,7 @@ export default function OnboardingExpressPage() {
               </div>
               <div className="mt-2.5 p-3 rounded-lg bg-[#F0FDF4] border border-[#15803D]/20 text-xs text-[#111111] leading-relaxed">
                 <strong className="text-[#15803D]">Canal directo sin intermediarios:</strong>{' '}
-                Recibirás las reservas de tu vitrina <code className="font-mono text-[11px]">/s/[slug]</code> y las
-                aceptaciones de cotización <code className="font-mono text-[11px]">/c/[token]</code>.
+                Aquí llegarán las reservas desde tu página pública y las cotizaciones aprobadas por tus clientes.
               </div>
             </div>
 
@@ -619,24 +616,20 @@ export default function OnboardingExpressPage() {
             <div className="bg-white rounded-xl p-6 sm:p-7 border border-[#E4E4E7] space-y-5">
               <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#E4E4E7]">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#52525B]">
-                    Calibración Inicial Lista
-                  </span>
-                  <h2 className="text-lg font-bold text-[#111111] mt-0.5">
-                    {nombreSalon.trim() || 'Tu Estudio'} listo para proteger su margen
+                  <h2 className="text-lg font-bold text-[#111111]">
+                    {nombreSalon.trim() || 'Mi estudio'} listo para empezar
                   </h2>
+                  <p className="m-0 mt-0.5 text-xs text-[#52525B]">
+                    Resumen de tu configuración inicial
+                  </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-[11px] font-bold">
-                  Margen real
-                </span>
               </div>
 
-              {/* Filosofía "Cada dato cuenta": Nivel 1 -> Nivel 2 */}
               <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
                 <div className="flex items-center gap-2">
                   <Ruler size={16} className="text-[#111111]" />
                   <span className="text-xs font-bold text-[#111111]">
-                    {LEMA_CULTURA_DATOS_VELI}
+                    Cómo calcula Veli tus insumos
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -679,10 +672,10 @@ export default function OnboardingExpressPage() {
                   </div>
                   <div className="flex-1">
                     <p className="m-0 font-bold text-[#111111] text-sm">
-                      Especialista Inicial y Comisión Saludable (40% sobre neto)
+                      Especialista principal y comisión base (40 % sobre neto)
                     </p>
                     <p className="m-0 text-[#52525B] mt-0.5 leading-relaxed">
-                      Activamos tu <strong className="text-[#111111]">Especialista Principal</strong>{' '}
+                      Activamos tu <strong className="text-[#111111]">Especialista principal</strong>{' '}
                       descontando el costo de insumos del servicio antes de liquidar comisión.
                     </p>
                   </div>

@@ -182,12 +182,12 @@ function ConfirmacionInner() {
             </div>
           )
         }
-        eyebrow={agotado ? 'Verificación bancaria' : 'Validando con pasarela'}
+        eyebrow=""
         titulo={agotado ? 'Tu pago sigue en proceso' : 'Confirmando tu pago…'}
         detalle={
           agotado
             ? 'Algunos medios (como PSE) tardan unos minutos. Tu plan se activará automáticamente apenas el banco confirme; también puedes verificar ahora.'
-            : 'Estamos verificando con la pasarela de pago. Esto toma solo unos segundos.'
+            : 'Estamos verificando el estado de tu transacción. Esto toma solo unos segundos.'
         }
         accion={
           agotado ? (
@@ -223,9 +223,9 @@ function ConfirmacionInner() {
             className="min-h-[44px] inline-flex items-center gap-2 text-xs font-bold text-[#52525B] hover:text-[#111111] no-underline transition-colors"
           >
             <ArrowLeft size={16} />
-            Volver a Planes
+            Volver a planes
           </Link>
-          <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+          <span className="font-sans text-xs font-bold text-[#111111]">
             Veli
           </span>
         </div>
@@ -237,7 +237,7 @@ function ConfirmacionInner() {
         <div className="mt-6 flex items-start gap-2.5 text-xs text-[#52525B] leading-relaxed px-1">
           <ShieldCheck size={16} className="text-[#111111] shrink-0 mt-0.5" />
           <p className="m-0">
-            Transacción procesada de forma segura por Bold. Tu información operativa y las métricas de tu salón permanecen protegidas.
+            Transacción procesada de forma segura por Bold. Tu información operativa y los datos de tu estudio permanecen protegidos.
           </p>
         </div>
       </main>
@@ -261,10 +261,12 @@ function EstadoCard({
   return (
     <section className="bg-white rounded-xl border border-[#E4E4E7] p-7 sm:p-8 flex flex-col items-center text-center">
       {icono}
-      <span className="mt-4 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-        {eyebrow}
-      </span>
-      <h1 className="m-0 mt-1 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#111111]">
+      {eyebrow ? (
+        <span className="mt-4 font-sans text-xs font-semibold text-[#52525B]">
+          {eyebrow}
+        </span>
+      ) : null}
+      <h1 className="m-0 mt-3 font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
         {titulo}
       </h1>
       <p className="m-0 mt-2.5 text-sm text-[#52525B] font-sans leading-relaxed max-w-sm">
@@ -277,7 +279,13 @@ function EstadoCard({
 
 export default function ConfirmacionPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6 font-sans text-sm text-[#52525B]">
+          Verificando estado del pago…
+        </div>
+      }
+    >
       <ConfirmacionInner />
     </Suspense>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, CheckCircle2, MessageCircle, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, MessageCircle, ShieldCheck } from 'lucide-react';
 import { enlaceWhatsApp, numeroWhatsApp } from '@/lib/whatsapp';
 
 interface ConfirmacionPublicaCotizacionProps {
@@ -14,6 +14,52 @@ interface ConfirmacionPublicaCotizacionProps {
   vigente: boolean;
   confirmadoInicial?: boolean;
   primaryColor?: string;
+}
+
+export async function enviarAceptacionCotizacionPublica(
+  token: string,
+  fetcher: typeof fetch = fetch
+): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+  try {
+    const res = await fetcher(`/api/cotizaciones/${encodeURIComponent(token)}/aceptar`, {
+      method: 'POST',
+      keepalive: true,
+    });
+    if (!res.ok) {
+      let detalle = '';
+      try {
+        const payload = (await res.json()) as { error?: string };
+        detalle = (payload?.error ?? '').trim();
+      } catch {
+        // Ignorar cuerpo no JSON
+      }
+      if (res.status === 409) {
+        return {
+          ok: false,
+          mensaje:
+            detalle ||
+            'Esta cotización ya no se encuentra vigente. Solicita una cotización actualizada al estudio.',
+        };
+      }
+      if (res.status === 429) {
+        return {
+          ok: false,
+          mensaje: 'Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.',
+        };
+      }
+      return {
+        ok: false,
+        mensaje:
+          detalle || 'No pudimos registrar tu confirmación en este momento. Intenta de nuevo.',
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      mensaje: 'Revisa tu conexión a internet e intenta confirmar nuevamente.',
+    };
+  }
 }
 
 export default function ConfirmacionPublicaCotizacion({
@@ -30,30 +76,30 @@ export default function ConfirmacionPublicaCotizacion({
   const [aceptoCondiciones, setAceptoCondiciones] = useState(confirmadoInicial);
   const [enviando, setEnviando] = useState(false);
   const [confirmado, setConfirmado] = useState(confirmadoInicial);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const numeroSalonValido = numeroWhatsApp(salonWhatsapp);
 
   const handleConfirmar = async () => {
     if (!aceptoCondiciones || !vigente || enviando || confirmado) return;
     setEnviando(true);
+    setErrorMsg(null);
 
-    const peticionAceptar = fetch(`/api/cotizaciones/${encodeURIComponent(token)}/aceptar`, {
-      method: 'POST',
-      keepalive: true,
-    }).catch(() => null);
-
-    if (numeroSalonValido) {
-      const mensaje = `Hola ${salon}, acepto las condiciones del diagnóstico y procedimiento y confirmo mi cotización de *${servicio}* por *${precioFormateado} ${moneda}*.`;
-      const url = enlaceWhatsApp(numeroSalonValido, mensaje);
-      setConfirmado(true);
+    const resultado = await enviarAceptacionCotizacionPublica(token);
+    if (!resultado.ok) {
+      setErrorMsg(resultado.mensaje);
       setEnviando(false);
-      window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
 
-    await peticionAceptar;
     setConfirmado(true);
     setEnviando(false);
+
+    if (numeroSalonValido) {
+      const mensaje = `Hola ${salon}, acepto las condiciones del procedimiento y confirmo mi cotización de *${servicio}* por *${precioFormateado} ${moneda}*.`;
+      const url = enlaceWhatsApp(numeroSalonValido, mensaje);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   };
 
   if (!vigente && !confirmado) return null;
@@ -62,8 +108,8 @@ export default function ConfirmacionPublicaCotizacion({
     <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 space-y-4">
       <div className="flex items-center gap-1.5">
         <ShieldCheck size={14} className="text-[#111111] shrink-0" />
-        <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52525B]">
-          Consentimiento Informado
+        <span className="font-sans text-xs font-semibold text-[#111111]">
+          Consentimiento informado
         </span>
       </div>
 
@@ -79,7 +125,10 @@ export default function ConfirmacionPublicaCotizacion({
             type="checkbox"
             checked={aceptoCondiciones}
             disabled={confirmado}
-            onChange={(e) => setAceptoCondiciones(e.target.checked)}
+            onChange={(e) => {
+              setAceptoCondiciones(e.target.checked);
+              if (errorMsg) setErrorMsg(null);
+            }}
             className="peer sr-only"
           />
           <span
@@ -94,9 +143,19 @@ export default function ConfirmacionPublicaCotizacion({
           </span>
         </span>
         <span className="font-sans text-xs sm:text-[13px] text-[#111111] leading-relaxed font-medium">
-          He leído el alcance del servicio y acepto las condiciones del diagnóstico presencial y procedimiento en {salon}.
+          He leído el alcance del servicio y acepto las condiciones de la valoración presencial y el procedimiento en {salon}.
         </span>
       </label>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] font-sans text-xs font-medium flex items-start gap-2 leading-relaxed"
+        >
+          <AlertCircle size={15} className="shrink-0 mt-0.5" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
       {confirmado ? (
         <div className="space-y-2">
@@ -106,7 +165,7 @@ export default function ConfirmacionPublicaCotizacion({
           </div>
           <p className="font-sans text-xs text-center text-[#15803D] font-medium">
             {numeroSalonValido
-              ? 'Consentimiento registrado · WhatsApp abierto con el estudio'
+              ? 'Confirmación registrada y conversación abierta en WhatsApp'
               : 'El estudio ya recibió tu confirmación digital'}
           </p>
         </div>
@@ -120,7 +179,7 @@ export default function ConfirmacionPublicaCotizacion({
               ? { backgroundColor: primaryColor, color: '#FFFFFF' }
               : undefined
           }
-          className="disabled:bg-[#F4F4F5] disabled:text-[#71717A] text-white font-sans font-semibold text-sm py-3 px-5 rounded-lg w-full transition-opacity hover:opacity-95 flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed border-0"
+          className="disabled:bg-[#F4F4F5] disabled:text-[#71717A] text-white font-sans font-semibold text-sm py-3 px-5 rounded-lg w-full transition-opacity hover:opacity-95 flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed border-0 min-h-[44px]"
         >
           {numeroSalonValido ? <MessageCircle size={16} /> : <CheckCircle2 size={16} />}
           <span>
@@ -136,7 +195,7 @@ export default function ConfirmacionPublicaCotizacion({
       {!confirmado && (
         <div className="flex items-center justify-center gap-1.5 font-sans text-[11px] text-[#71717A]">
           <ShieldCheck size={13} className="text-[#15803D] shrink-0" />
-          <span>Trazabilidad digital instantánea para el estudio</span>
+          <span>Tu confirmación quedará registrada de inmediato con el estudio.</span>
         </div>
       )}
     </div>

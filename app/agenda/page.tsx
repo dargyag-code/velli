@@ -92,7 +92,7 @@ const STATUS_BADGE: Record<
     classes: 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]',
   },
   in_chair: {
-    label: 'En silla',
+    label: 'En atención',
     classes: 'bg-[#111111] text-white border-[#111111]',
   },
   completed: {
@@ -303,8 +303,37 @@ export default function AgendaPage() {
   };
 
   const abrirEnSilla = async (cita: AppointmentRecord) => {
+    if (cita.status === 'pending' && hairClinical.packActivo && cita.clientaId) {
+      const cli = clientas.find((c) => c.id === cita.clientaId);
+      const srv = cita.serviceId ? servicios.find((s) => s.id === cita.serviceId) : undefined;
+      if (cli) {
+        const [pruebas, firmas] = await Promise.all([
+          listarPruebasSensibilidad(cli.id).catch(() => [] as PruebaSensibilidad[]),
+          listarConsentimientos(cli.id).catch(() => [] as ConsentimientoClienta[]),
+        ]);
+        const evalGuard = evaluarGuardarrailesCitaAppointments({
+          hairClinicalPackActivo: hairClinical.packActivo,
+          servicioNombre: cita.serviceName ?? srv?.nombre ?? null,
+          servicioCategoria: srv?.categoria ?? null,
+          fechaCita: new Date(cita.startsAt),
+          cliente: {
+            id: cli.id,
+            nuevaEnColor: cli.nuevaEnColor,
+            cambioMarcaQuimica: cli.cambioMarcaQuimica,
+            tipoCabelloPrincipal: cli.tipoRizoPrincipal,
+          },
+          pruebas,
+          consentimientos: firmas,
+        });
+        if (evalGuard.bloqueosConfirmacion.length > 0) {
+          showToast(evalGuard.bloqueosConfirmacion[0].mensaje, 'error');
+          return;
+        }
+      }
+    }
+
     if (cita.status === 'pending' || cita.status === 'confirmed') {
-      actualizarEstadoAppointment(cita.id, 'in_chair').catch(() => {});
+      await actualizarEstadoAppointment(cita.id, 'in_chair').catch(() => {});
     }
     router.push(construirUrlAbrirEnSilla(cita));
   };
@@ -466,6 +495,12 @@ export default function AgendaPage() {
     const estadoInicialCita: AppointmentStatus = tieneBloqueoConfirmacionCapilar
       ? 'pending'
       : 'confirmed';
+
+    const digitosTelefono = nuevoTelefono.replace(/\D/g, '');
+    if (digitosTelefono.length < 7 || digitosTelefono.length > 24) {
+      showToast('Ingresa un número de teléfono o WhatsApp válido para el cliente.', 'error');
+      return;
+    }
 
     setGuardandoCita(true);
     try {
@@ -696,17 +731,19 @@ export default function AgendaPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-16">
-      <VelvetTopHeader nombreSalon={org?.name} ciudadSalon={org?.city ?? undefined} />
+      <VelvetTopHeader
+        nombreSalon={org?.name}
+        ciudadSalon={org?.city ?? undefined}
+        rolOrganizacion={org?.role ?? null}
+        verticalOrganizacion={org?.vertical ?? null}
+      />
 
       {/* Sub-header Agenda */}
       <div className="border-b border-[#E4E4E7]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Puente Operativo · Zona Horaria Bogotá (UTC-5)
-            </span>
-            <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111]">
-              Agenda & Silla
+            <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111]">
+              Agenda
             </h1>
           </div>
 
@@ -808,7 +845,7 @@ export default function AgendaPage() {
                 Cuenta de especialista pendiente de vinculación
               </h2>
               <p className="m-0 mt-1 text-xs text-[#52525B] leading-relaxed">
-                Por privacidad, tu perfil solo muestra tus propias citas asignadas. Pide al titular del estudio vincular tu cuenta de usuario en Calibración → Especialistas.
+                Por privacidad, tu perfil solo muestra tus propias citas asignadas. Pide al titular del estudio vincular tu cuenta de usuario en Servicios y tarifas → Equipo y comisiones.
               </p>
             </div>
           </section>
@@ -860,11 +897,11 @@ export default function AgendaPage() {
           citasFiltradas.length === 0 ? (
             <section className="bg-white rounded-xl border border-[#E4E4E7] p-10 text-center">
               <CalendarIcon size={26} className="text-[#71717A] mx-auto mb-3" />
-              <h2 className="m-0 font-display text-xl font-semibold text-[#111111]">
+              <h2 className="m-0 font-sans text-xl font-bold text-[#111111]">
                 Sin citas programadas para este día
               </h2>
               <p className="mt-1.5 mb-0 text-xs text-[#52525B] max-w-sm mx-auto leading-relaxed">
-                Las reservas confirmadas desde tu vitrina pública `/s/{org?.slug ?? 'salon'}` o registradas manualmente aparecerán aquí listas para abrir en silla.
+                Las citas reservadas desde tu página pública o creadas aquí aparecerán en este listado.
               </p>
             </section>
           ) : (
@@ -879,7 +916,7 @@ export default function AgendaPage() {
                     (cita.serviceId ? servicioMap[cita.serviceId] : undefined) ??
                     'Servicio'
                   }
-                  salonName={org?.name ?? 'Tu Estudio'}
+                  salonName={org?.name ?? 'Mi estudio'}
                   workspaceShortLabel={etiquetaWorkspace.shortLabel}
                   onAbrirEnSilla={() => abrirEnSilla(cita)}
                   onCambiarEstado={(st) => cambiarEstado(cita, st)}
@@ -889,7 +926,7 @@ export default function AgendaPage() {
             </div>
           )
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-7 gap-3">
             {rangoConsulta.diasYmd.map((diaYmd) => {
               const dow = diaSemanaBogota(diaYmd);
               const [, mm, dd] = diaYmd.split('-');
@@ -981,8 +1018,8 @@ export default function AgendaPage() {
             className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-xl border border-[#E4E4E7] p-6 sm:p-7 pb-safe"
           >
             <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="m-0 font-display text-2xl font-semibold text-[#111111]">
-                Agendar cita en salón
+              <h2 className="m-0 font-sans text-xl font-bold text-[#111111]">
+                Nueva cita
               </h2>
               <button
                 type="button"
@@ -1225,12 +1262,12 @@ export default function AgendaPage() {
           >
             <div className="flex items-start justify-between gap-2 mb-4">
               <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                <h2 className="m-0 font-sans text-xl font-bold text-[#111111]">
                   Reprogramar cita
-                </span>
-                <h2 className="m-0 font-display text-xl font-semibold text-[#111111] mt-0.5">
-                  {citaReprogramando.customerName}
                 </h2>
+                <p className="m-0 mt-0.5 text-xs text-[#52525B]">
+                  {citaReprogramando.customerName}
+                </p>
               </div>
               <button
                 type="button"
@@ -1465,8 +1502,8 @@ function TarjetaCitaAgenda({
           <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.classes}`}>
             {badge.label}
           </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-            {cita.source === 'web_vitrina' ? 'Vitrina Web' : 'Estudio'}
+          <span className="px-2.5 py-0.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
+            {cita.source === 'web_vitrina' ? 'Página pública' : 'Estudio'}
           </span>
         </div>
 

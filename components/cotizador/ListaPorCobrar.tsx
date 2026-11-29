@@ -335,24 +335,21 @@ export default function ListaPorCobrar({
         <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
           <Sparkles size={22} />
         </div>
-        <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-          Cierre Financiero en 1 Toque
-        </span>
-        <h2 className="font-display text-2xl font-semibold tracking-tight text-[#111111] mt-1">
+        <h2 className="font-sans text-xl font-bold tracking-tight text-[#111111] mt-1">
           Todo al día en caja
         </h2>
         <p className="font-sans text-sm text-[#52525B] mt-2 max-w-md mx-auto">
           {rolEfectivo === 'specialist'
             ? 'No hay servicios pendientes de cierre en este momento.'
-            : `No hay cotizaciones pendientes por cobrar en este momento. Crea una cotización en ${etiquetaWorkspace.enMinuscula} para registrar insumos, comisión y utilidad neta en 1 toque.`}
+            : 'No hay cotizaciones pendientes por cobrar en este momento. Crea una cotización para registrar insumos, comisión y ganancia neta.'}
         </p>
         {onIrACotizar && (
           <button
             type="button"
             onClick={onIrACotizar}
-            className="mt-6 min-h-[46px] px-6 py-3 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold tracking-wide transition-all cursor-pointer"
+            className="mt-6 min-h-[46px] px-6 py-3 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
           >
-            Nueva cotización en {etiquetaWorkspace.shortLabel}
+            Nueva cotización
           </button>
         )}
       </section>
@@ -363,20 +360,10 @@ export default function ListaPorCobrar({
     <section className="mb-8">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
-          <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-            {rolEfectivo === 'specialist'
-              ? `Cola Operativa de ${etiquetaWorkspace.shortLabel}`
-              : 'Cierre Financiero en 1 Toque'}
-          </span>
-          <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] mt-0.5 tabular-nums">
-            Servicios por Cobrar ({cotizaciones.length})
+          <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
+            Servicios por cobrar ({cotizaciones.length})
           </h2>
         </div>
-        {rolEfectivo !== 'specialist' && (
-          <span className="px-3 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-semibold">
-            Congela insumos y comisión
-          </span>
-        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -438,35 +425,35 @@ export default function ListaPorCobrar({
                         {nombreCli}
                       </span>
                     )}
-                    <h3 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] leading-snug mt-0.5 capitalize">
+                    <h3 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] leading-snug mt-0.5">
                       {cot.servicioNombre}
                     </h3>
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                       {nombreEst && (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F4F4F5] text-xs font-semibold text-[#111111] capitalize">
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F4F5] text-xs font-semibold text-[#111111]">
                           <UserCheck className="text-[#111111]" size={13} />
                           <span>{nombreEst}</span>
                         </div>
                       )}
                       {gramosEstimados !== null && (
-                        <span className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
                           {gramosEstimados}g
                         </span>
                       )}
                       {obtenerAppointmentIdDeCotizacion(cot) && (
-                        <span className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] font-sans text-[11px] font-semibold">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] font-sans text-[11px] font-semibold">
                           Cita vinculada
                         </span>
                       )}
                       {consentimientoAceptado ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] text-[11px] font-bold">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F0FDF4] text-[#15803D] text-[11px] font-bold">
                           <ShieldCheck size={12} />
-                          Confirmada ✓
+                          Confirmada
                         </span>
                       ) : enviadaPorWhatsApp ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[#111111] text-[11px] font-semibold">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F4F5] text-[#111111] text-[11px] font-semibold">
                           <MessageCircle size={12} />
-                          Enviada WA
+                          Enviada por WhatsApp
                         </span>
                       ) : null}
                     </div>
@@ -515,8 +502,8 @@ export default function ListaPorCobrar({
                       </span>
                     </div>
                     <div>
-                      <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                        Utilidad Neta
+                      <span className="font-sans text-[11px] font-semibold text-[#52525B] block">
+                        Ganancia neta
                       </span>
                       <span
                         className={`font-bold mt-0.5 block ${
@@ -552,7 +539,7 @@ export default function ListaPorCobrar({
                                 }));
                                 setEstilistaOverrideId(e.id);
                               }}
-                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer capitalize ${
+                              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                                 activa
                                   ? 'bg-[#F4F4F5] border-[#111111] text-[#111111]'
                                   : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:text-[#111111]'
@@ -635,7 +622,7 @@ export default function ListaPorCobrar({
                                   [cot.id]: e.id,
                                 }));
                               }}
-                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer capitalize ${
+                              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                                 activa
                                   ? 'bg-[#F4F4F5] border-[#111111] text-[#111111]'
                                   : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:text-[#111111]'

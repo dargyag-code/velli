@@ -225,18 +225,18 @@ export function calcularMadurezDatosNegocio(
 
   const accionConsumo = esModoQuimicoSinBascula
     ? {
-        titulo: 'Registra tus próximos servicios desde el Workspace Silla',
+        titulo: 'Registra tus próximos servicios desde Atención',
         descripcion:
-          'Ajusta ±5 g en silla antes de cerrar el cobro para detectar desvíos reales frente a la receta base del procedimiento.',
+          'Ajusta ±5 g antes de confirmar el cobro para comparar el consumo real frente a la receta base del servicio.',
         accionHref: '/',
-        accionLabel: 'Abrir Workspace Silla',
+        accionLabel: 'Ir a Atención',
       }
     : {
-        titulo: 'Registra y cierra tus próximas atenciones en 1 toque',
+        titulo: 'Registra y confirma tus próximas atenciones',
         descripcion:
-          'Confirma cada servicio cobrado desde tu estación de trabajo para consolidar ingresos, insumos aplicados y comisión real del equipo.',
+          'Confirma cada servicio cobrado para consolidar ingresos, insumos aplicados y comisión real del equipo.',
         accionHref: '/',
-        accionLabel: 'Abrir estación de trabajo',
+        accionLabel: 'Ir a Atención',
       };
 
   const dimensiones: DimensionMadurezResultado[] = [
@@ -262,9 +262,9 @@ export function calcularMadurezDatosNegocio(
       accionSugerida: {
         titulo: 'Completa tarifas base y regla de comisión del equipo',
         descripcion:
-          'Asegura que cada servicio activo tenga tarifa base vigente y comisión configurada para conocer tu utilidad neta real en cada cobro.',
+          'Asegura que cada servicio activo tenga tarifa vigente y comisión configurada para conocer tu ganancia neta en cada cobro.',
         accionHref: '/configuracion/precios',
-        accionLabel: 'Calibrar servicios y comisión',
+        accionLabel: 'Configurar servicios y comisión',
       },
     },
     {
@@ -289,7 +289,7 @@ export function calcularMadurezDatosNegocio(
       accionSugerida: {
         titulo: 'Asigna duraciones reales a tu menú y cierra citas en Agenda',
         descripcion:
-          'Definir los minutos reales por procedimiento evita huecos muertos en tu vitrina /s/[slug] y te permite medir rentabilidad por hora.',
+          'Definir los minutos reales por procedimiento evita espacios vacíos en tu agenda en línea y muestra tu ocupación real.',
         accionHref: '/agenda',
         accionLabel: 'Ir a Agenda',
       },

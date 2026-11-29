@@ -532,15 +532,12 @@ export default function ReportesBIPage() {
         ciudadSalon={ciudadSalon}
         verticalOrganizacion={verticalOrg}
       />
-      {/* ── Sub-header Ejecutivo Velvet Studio ─────────────────────────── */}
+      {/* ── Sub-header Reportes y liquidación ─────────────────────────── */}
       <div className="border-b border-[#E4E4E7]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3">
           <div>
-            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Veli
-            </span>
-            <h1 className="font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] mt-0.5">
-              Rentabilidad & Liquidación · {nombreSalon}
+            <h1 className="font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111]">
+              Reportes y liquidación · {nombreSalon}
             </h1>
           </div>
 
@@ -549,8 +546,8 @@ export default function ReportesBIPage() {
             className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] font-sans text-xs font-bold text-[#111111] no-underline transition-colors shrink-0"
           >
             <Settings size={14} />
-            <span className="hidden sm:inline">Calibrar Servicios & Comisiones</span>
-            <span className="sm:hidden">Calibrar</span>
+            <span className="hidden sm:inline">Editar tarifas y comisiones</span>
+            <span className="sm:hidden">Tarifas</span>
           </Link>
         </div>
       </div>
@@ -590,21 +587,21 @@ export default function ReportesBIPage() {
           )}
         </div>
 
-        {/* ── 1. Bento Grid Financiero Superior (3 Tarjetas) ───────────── */}
+        {/* ── 1. Resumen Financiero Superior (3 Tarjetas Base Neutra blanca) ── */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Tarjeta 1: Ingresos Cerrados */}
-          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7]  flex flex-col justify-between gap-4">
+          {/* Tarjeta 1: Ingresos cobrados */}
+          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                01 · Ingresos Cerrados
+              <span className="font-sans text-xs font-semibold text-[#52525B]">
+                Ingresos cobrados
               </span>
-              <span className="w-9 h-9 rounded-xl bg-[#F0FDF4] text-[#15803D] flex items-center justify-center">
+              <span className="w-9 h-9 rounded-lg bg-[#F0FDF4] text-[#15803D] flex items-center justify-center">
                 <TrendingUp size={18} />
               </span>
             </div>
 
             <div>
-              <div className="font-display text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
+              <div className="font-sans text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
                 {cargando ? '…' : formatearPrecioCop(kpis.ingresosCobrados)}
               </div>
               <p className="font-sans text-xs text-[#52525B] mt-2 tabular-nums">
@@ -617,19 +614,19 @@ export default function ReportesBIPage() {
             </div>
           </article>
 
-          {/* Tarjeta 2: Costo de Insumos / Química + Nómina */}
+          {/* Tarjeta 2: Insumos y nómina */}
           <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                {tieneServiciosSinBascula ? '02 · Costo Químico + Nómina' : '02 · Insumos + Nómina'}
+              <span className="font-sans text-xs font-semibold text-[#52525B]">
+                {tieneServiciosSinBascula ? 'Insumos químicos y nómina' : 'Insumos y nómina'}
               </span>
-              <span className="w-9 h-9 rounded-xl bg-[#F4F4F5] text-[#111111] flex items-center justify-center">
+              <span className="w-9 h-9 rounded-lg bg-[#F4F4F5] text-[#111111] flex items-center justify-center">
                 <FlaskConical size={18} />
               </span>
             </div>
 
             <div>
-              <div className="font-display text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
+              <div className="font-sans text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
                 {cargando ? '…' : formatearPrecioCop(kpis.costoQuimicoMasNomina)}
               </div>
 
@@ -652,22 +649,22 @@ export default function ReportesBIPage() {
             </div>
           </article>
 
-          {/* Tarjeta 3 (Protagonista): Utilidad Neta Real */}
-          <article className="bg-[#111111] rounded-xl p-6 text-white flex flex-col justify-between gap-4">
+          {/* Tarjeta 3: Utilidad neta del estudio (Base Neutra blanca) */}
+          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] text-[#111111] flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
-                03 · Utilidad Neta Real
+              <span className="font-sans text-xs font-semibold text-[#52525B]">
+                Utilidad neta del estudio
               </span>
               {!kpis.tieneVentas ? (
-                <span className="px-3 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-xs font-semibold text-[#E4E4E7] tabular-nums">
+                <span className="px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] font-mono text-xs font-semibold text-[#52525B] tabular-nums">
                   Sin ventas
                 </span>
               ) : (
                 <span
                   className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums ${
                     kpis.esOptimo
-                      ? 'bg-[#15803D] text-white'
-                      : 'bg-[#B45309] text-white'
+                      ? 'bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D]'
+                      : 'bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309]'
                   }`}
                 >
                   {kpis.margenPromedioPct}% margen
@@ -676,13 +673,11 @@ export default function ReportesBIPage() {
             </div>
 
             <div>
-              <div className="font-display text-3xl md:text-4xl font-bold tabular-nums tracking-tight text-white">
+              <div className="font-sans text-3xl md:text-4xl font-bold tabular-nums tracking-tight text-[#111111]">
                 {cargando ? '…' : formatearPrecioCop(kpis.utilidadNetaSalon)}
               </div>
-              <p className="font-sans text-xs text-[#E4E4E7] mt-2 leading-relaxed">
-                {tieneServiciosSinBascula
-                  ? 'Capital libre para el estudio tras descontar insumos químicos sin báscula y liquidación de especialistas (meta saludable ≥ 30%).'
-                  : 'Capital libre para el estudio tras descontar insumos del servicio y liquidación de especialistas (meta saludable ≥ 30%).'}
+              <p className="font-sans text-xs text-[#52525B] mt-2 leading-relaxed">
+                Dinero que queda para el estudio después de descontar insumos y comisiones (meta sugerida: 30 % o más).
               </p>
             </div>
           </article>
@@ -698,23 +693,23 @@ export default function ReportesBIPage() {
             <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
               <Sparkles size={22} />
             </div>
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#111111]">
+            <h2 className="font-sans text-xl font-bold tracking-tight text-[#111111]">
               Aún no hay servicios cerrados en este periodo
             </h2>
             <p className="font-sans text-sm text-[#52525B] mt-2 max-w-md mx-auto">
-              Cuando confirmes un cobro en 1 toque desde «Por Cobrar», aquí verás al instante la liquidación por especialista y el ranking de rentabilidad de tu estudio.
+              Cuando confirmes un cobro desde «Por cobrar», aquí verás tus ingresos, costos de insumos, liquidación por especialista y ganancia neta.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 href="/"
-                className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold tracking-wide no-underline transition-colors"
+                className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold no-underline transition-colors"
               >
                 Ir a {etiquetaWorkspace.label}
               </Link>
               {kpis.cantidadPorCobrar > 0 && (
                 <Link
                   href="/?tab=cierre"
-                  className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold tracking-wide no-underline hover:bg-[#F4F4F5] transition-colors tabular-nums"
+                  className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold no-underline hover:bg-[#F4F4F5] transition-colors tabular-nums"
                 >
                   Cerrar {kpis.cantidadPorCobrar} pendiente(s)
                 </Link>
@@ -723,16 +718,13 @@ export default function ReportesBIPage() {
           </section>
         ) : (
           <>
-            {/* ── 2. Calibración en Silla (solo si la cuenta opera mezclas sin báscula) ── */}
+            {/* ── 2. Consumo estimado frente a consumo registrado ── */}
             {(hairClinical.packActivo || tieneServiciosSinBascula) && (
               <section className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    Control de Consumo sin Báscula
-                  </span>
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] mt-0.5">
-                    Calibración en Silla · Gramos Teóricos vs. Reales
+                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    Consumo estimado frente a consumo registrado
                   </h2>
                 </div>
 
@@ -786,7 +778,7 @@ export default function ReportesBIPage() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <h3 className="font-sans text-sm font-bold text-[#111111] capitalize">
+                            <h3 className="font-sans text-sm font-bold text-[#111111]">
                               {srv.servicioNombre}
                             </h3>
                             <span className="font-sans text-[11px] text-[#52525B] tabular-nums">
@@ -849,15 +841,12 @@ export default function ReportesBIPage() {
             </section>
             )}
 
-            {/* ── 3. Liquidación por Especialista (Tarjetas Ejecutivas) ─── */}
+            {/* ── 3. Liquidación por especialista ─── */}
             <section className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    Nómina & Productividad
-                  </span>
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] mt-0.5">
-                    Liquidación por Especialista
+                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    Liquidación por especialista
                   </h2>
                 </div>
                 <span className="font-sans text-xs text-[#52525B]">
@@ -872,10 +861,11 @@ export default function ReportesBIPage() {
                     OPCIONES_PERIODO.find((p) => p.key === periodo)?.label ?? 'Este mes';
                   const telNormalizado = item.telefono ? numeroWhatsApp(item.telefono) : null;
                   const liquidandoEste = liquidandoEstilistaId === item.estilistaId;
+                  const esSinEspecialistaAsignado = !item.estilistaId;
                   const todoPagado = item.serviciosPendientes === 0 && item.serviciosPagados > 0;
 
                   const textoColilla = [
-                    `*${nombreSalon}* · Corte de Liquidación (${etiquetaPeriodo})`,
+                    `*${nombreSalon}* · Resumen de liquidación (${etiquetaPeriodo})`,
                     ``,
                     `Especialista: *${item.nombre}*`,
                     `Servicios cerrados en periodo: ${item.serviciosCerrados}`,
@@ -890,7 +880,7 @@ export default function ReportesBIPage() {
                   const enviarColillaWA = () => {
                     if (!telNormalizado) {
                       showToast(
-                        `Registra primero el WhatsApp de ${item.nombre} en Calibración → Especialistas`,
+                        `Registra primero el WhatsApp de ${item.nombre} en Servicios y tarifas → Equipo y comisiones`,
                         'error'
                       );
                       return;
@@ -905,7 +895,7 @@ export default function ReportesBIPage() {
                   const copiarColilla = async () => {
                     try {
                       await navigator.clipboard.writeText(textoColilla);
-                      showToast(`Colilla de ${item.nombre} copiada`, 'success');
+                      showToast(`Resumen de ${item.nombre} copiado`, 'success');
                     } catch {
                       showToast('No se pudo copiar al portapapeles', 'error');
                     }
@@ -923,7 +913,7 @@ export default function ReportesBIPage() {
                               <UserCheck size={20} />
                             </div>
                             <div>
-                              <h3 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] capitalize">
+                              <h3 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                                 {item.nombre}
                               </h3>
                               <span className="font-sans text-xs text-[#52525B] tabular-nums">
@@ -931,7 +921,11 @@ export default function ReportesBIPage() {
                                 {item.serviciosCerrados === 1
                                   ? 'servicio cerrado'
                                   : 'servicios cerrados'}
-                                {item.telefono ? ` · ${item.telefono}` : ' · Sin WhatsApp'}
+                                {esSinEspecialistaAsignado
+                                  ? ' · Atención directa del estudio'
+                                  : item.telefono
+                                    ? ` · ${item.telefono}`
+                                    : ' · Sin WhatsApp'}
                               </span>
                             </div>
                           </div>
@@ -951,21 +945,29 @@ export default function ReportesBIPage() {
                         <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] p-4 space-y-2.5">
                           <div className="flex items-center justify-between gap-3">
                             <div>
-                              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                                Pendiente por Pagar
+                              <span className="font-sans text-xs font-semibold text-[#52525B] block">
+                                {esSinEspecialistaAsignado
+                                  ? 'Retención directa del estudio'
+                                  : 'Pendiente por pagar'}
                               </span>
                               <span className="font-sans text-xs text-[#71717A] tabular-nums">
-                                {todoPagado
-                                  ? 'Liquidación al día en este corte'
-                                  : `${item.serviciosPendientes} pendiente(s) de pago`}
+                                {esSinEspecialistaAsignado
+                                  ? 'Servicios cobrados sin especialista comisionable asignado'
+                                  : todoPagado
+                                    ? 'Liquidación al día en este corte'
+                                    : `${item.serviciosPendientes} pendiente(s) de pago`}
                               </span>
                             </div>
                             <div
-                              className={`font-display text-2xl font-bold tabular-nums tracking-tight ${
-                                todoPagado ? 'text-[#15803D]' : 'text-[#111111]'
+                              className={`font-sans text-2xl font-bold tabular-nums tracking-tight ${
+                                esSinEspecialistaAsignado || todoPagado
+                                  ? 'text-[#15803D]'
+                                  : 'text-[#111111]'
                               }`}
                             >
-                              {formatearPrecioCop(item.comisionPendientePagar)}
+                              {formatearPrecioCop(
+                                esSinEspecialistaAsignado ? 0 : item.comisionPendientePagar
+                              )}
                             </div>
                           </div>
 
@@ -984,8 +986,8 @@ export default function ReportesBIPage() {
 
                         {/* Desglose secundario */}
                         <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-                          <div className="p-2.5 rounded-xl bg-[#FAFAFA]/70 border border-[#E4E4E7]">
-                            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+                          <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                            <span className="text-[11px] font-medium text-[#52525B] block">
                               Facturado
                             </span>
                             <span className="font-bold text-[#111111] mt-0.5 block">
@@ -993,7 +995,7 @@ export default function ReportesBIPage() {
                             </span>
                           </div>
                           <div className="p-2.5 rounded-xl bg-[#F4F4F5]/60 border border-[#E4E4E7]">
-                            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] block">
+                            <span className="text-[11px] font-medium text-[#111111] block">
                               {tieneServiciosSinBascula ? 'Química' : 'Insumos'}
                             </span>
                             <span className="font-bold text-[#111111] mt-0.5 block">
@@ -1001,8 +1003,8 @@ export default function ReportesBIPage() {
                             </span>
                           </div>
                           <div className="p-2.5 rounded-xl bg-[#F0FDF4]/70 border border-[#15803D]/20">
-                            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#15803D] block">
-                              Utilidad Estudio
+                            <span className="text-[11px] font-medium text-[#15803D] block">
+                              Ganancia del estudio
                             </span>
                             <span
                               className={`font-bold mt-0.5 block ${
@@ -1015,7 +1017,7 @@ export default function ReportesBIPage() {
                         </div>
                       </div>
 
-                      {/* Acciones de pago de nómina y colilla WA */}
+                      {/* Acciones de pago de nómina y envío por WhatsApp */}
                       <div className="space-y-2 pt-1">
                         {puedeRegistrarPagoNomina &&
                           item.estilistaId &&
@@ -1030,32 +1032,34 @@ export default function ReportesBIPage() {
                               <span>
                                 {liquidandoEste
                                   ? 'Registrando pago…'
-                                  : `Registrar pago de liquidación (${formatearPrecioCop(item.comisionPendientePagar)})`}
+                                  : `Registrar pago de comisión (${formatearPrecioCop(item.comisionPendientePagar)})`}
                               </span>
                             </button>
                           )}
 
-                        <div className="flex items-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={enviarColillaWA}
-                            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border-none"
-                          >
-                            <MessageCircle size={15} />
-                            <span>
-                              {telNormalizado ? 'Resumen WA' : 'Resumen WA (falta teléfono)'}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={copiarColilla}
-                            aria-label={`Copiar colilla de ${item.nombre}`}
-                            title="Copiar resumen de liquidación"
-                            className="min-w-[44px] min-h-[44px] rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer"
-                          >
-                            <Copy size={16} />
-                          </button>
-                        </div>
+                        {!esSinEspecialistaAsignado && (
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={enviarColillaWA}
+                              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border-none"
+                            >
+                              <MessageCircle size={15} />
+                              <span>
+                                {telNormalizado ? 'Enviar por WhatsApp' : 'Sin WhatsApp registrado'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={copiarColilla}
+                              aria-label={`Copiar resumen de ${item.nombre}`}
+                              title="Copiar resumen de liquidación"
+                              className="min-w-[44px] min-h-[44px] rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Copy size={16} />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </article>
                   );
@@ -1063,15 +1067,12 @@ export default function ReportesBIPage() {
               </div>
             </section>
 
-            {/* ── 4. Ranking de Rentabilidad por Servicio ──────────────── */}
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-6 ">
+            {/* ── 4. Rentabilidad por servicio ──────────────── */}
+            <section className="bg-white rounded-xl border border-[#E4E4E7] p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    Ingeniería de Menú
-                  </span>
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] mt-0.5">
-                    Ranking de Rentabilidad por Servicio
+                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    Rentabilidad por servicio
                   </h2>
                 </div>
                 <Award size={18} className="text-[#111111]" />
@@ -1092,11 +1093,11 @@ export default function ReportesBIPage() {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <span className="w-7 h-7 rounded-full bg-[#111111] text-white font-mono text-xs font-semibold tabular-nums flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
                             {idx + 1}
                           </span>
                           <div>
-                            <h3 className="font-sans font-bold text-base text-[#111111] capitalize">
+                            <h3 className="font-sans font-bold text-base text-[#111111]">
                               {srv.servicioNombre}
                             </h3>
                             <p className="font-sans text-xs text-[#52525B] tabular-nums">

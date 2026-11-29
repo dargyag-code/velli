@@ -64,7 +64,7 @@ export const CIUDADES_COLOMBIA: readonly CiudadMercadoColombia[] = [
   { code: 'SMR', nombre: 'Santa Marta', departamento: 'Magdalena', tier: 'intermedia', alias: ['santa marta', 'el rodadero'] },
   { code: 'NVA', nombre: 'Neiva', departamento: 'Huila', tier: 'intermedia', alias: ['neiva'] },
   { code: 'TUN', nombre: 'Tunja', departamento: 'Boyacá', tier: 'intermedia', alias: ['tunja', 'duitama', 'sogamoso', 'villa de leyva'] },
-  { code: 'OTRA', nombre: 'Otra ciudad / Municipio intermedio', departamento: 'Colombia', tier: 'intermedia', alias: ['otra', 'otro municipio'] },
+  { code: 'OTRA', nombre: 'Otra ciudad / municipio intermedio', departamento: 'Colombia', tier: 'intermedia', alias: ['otra', 'otro municipio'] },
 ] as const;
 
 export const SEGMENTOS_MERCADO_COLOMBIA: ReadonlyArray<{
@@ -74,17 +74,17 @@ export const SEGMENTOS_MERCADO_COLOMBIA: ReadonlyArray<{
 }> = [
   {
     id: 'economico',
-    etiqueta: 'Económico / Barrio',
+    etiqueta: 'Económico / barrio',
     descripcion: 'Tarifa competitiva de barrio residencial o zona comercial popular.',
   },
   {
     id: 'estandar',
-    etiqueta: 'Estándar Consolidado',
+    etiqueta: 'Estándar consolidado',
     descripcion: 'Estudio formalizado con agenda digital e insumos profesionales.',
   },
   {
     id: 'premium',
-    etiqueta: 'Premium / Boutique',
+    etiqueta: 'Premium / boutique',
     descripcion: 'Estudio de autor, corredor prime o experiencia especializada.',
   },
 ] as const;

@@ -33,7 +33,7 @@ export default function TerminosPage() {
             2. Estimaciones, cotizaciones y responsabilidad del profesional
           </h2>
           <p>
-            Todo lo que Veli calcula o sugiere (diagnóstico orientativo, análisis con IA, planes
+            Todo lo que Veli calcula o sugiere (diagnóstico orientativo, planes
             sugeridos, fórmulas, cantidades de producto, precios y costos) es una estimación de
             apoyo basada en la información registrada por el estudio. No constituye un concepto
             médico ni dermatológico, y no garantiza un resultado.
@@ -80,14 +80,12 @@ export default function TerminosPage() {
 
         <section>
           <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
-            5. Uso de inteligencia artificial
+            5. Criterio profesional en el estudio
           </h2>
           <p>
-            El análisis fotográfico utiliza exclusivamente modelos de inteligencia artificial de
-            Anthropic (Claude). Según sus condiciones comerciales vigentes para la API, Anthropic no
-            emplea estos datos para entrenar sus modelos. Si la IA no está disponible, el
-            diagnóstico se realiza de forma manual. Los resultados son de apoyo y{' '}
-            <strong>no reemplazan el criterio del especialista</strong>.
+            Las herramientas de cálculo de tarifas, consumo de insumos y seguimiento operativo son de
+            apoyo administrativo y <strong>no reemplazan el criterio técnico del especialista</strong>{' '}
+            durante la atención presencial.
           </p>
         </section>
 

@@ -33,7 +33,7 @@ interface Props {
 function buildWhatsAppUrl(clienta: Clienta, consulta: Consulta): string {
   const { resultado } = consulta;
   const lines = [
-    `🌿 *Velli — Diagnóstico Capilar*`,
+    `*Veli · Resumen de diagnóstico capilar*`,
     ``,
     `Hola *${clienta.nombre}*! Aquí está tu diagnóstico:`,
     ``,
@@ -119,7 +119,7 @@ function ConsultaItem({
     <div className="relative pl-8 mb-4 font-sans">
       {/* Timeline dot */}
       <div
-        className="absolute left-0 top-4 w-6 h-6 rounded-full flex items-center justify-center shadow-[0_4px_10px_-2px_rgba(59,13,30,0.18)] z-10"
+        className="absolute left-0 top-4 w-6 h-6 rounded-full flex items-center justify-center border border-[#E4E4E7] z-10"
         style={{ background: borderColor }}
       >
         <span className="text-white font-mono text-[10px] font-bold tabular-nums">
@@ -154,7 +154,7 @@ function ConsultaItem({
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span
-                className="text-[11px] font-bold px-2.5 py-0.5 rounded-full capitalize"
+                className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg"
                 style={{ backgroundColor: treatBg, color: treatColor }}
               >
                 {resultado.tratamientoPrincipal}
@@ -187,7 +187,7 @@ function ConsultaItem({
               <div className="flex items-center gap-2 mt-3 p-3 bg-[#FFFBEB] rounded-xl border border-[#B45309]/30">
                 <FileText size={14} className="text-[#B45309]" />
                 <p className="m-0 text-xs font-semibold text-[#B45309]">
-                  Diagnóstico express — detalles incompletos
+                  Diagnóstico rápido · detalles por completar
                 </p>
               </div>
             )}
@@ -207,8 +207,8 @@ function ConsultaItem({
                   <p className="m-0 font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
                     {label}
                   </p>
-                  <p className="m-0 mt-0.5 text-sm font-bold text-[#111111] capitalize">
-                    {value}
+                  <p className="m-0 mt-0.5 text-sm font-bold text-[#111111]">
+                    {value === '—' ? value : value.charAt(0).toUpperCase() + value.slice(1)}
                   </p>
                 </div>
               ))}
@@ -255,10 +255,10 @@ function ConsultaItem({
               </div>
             )}
 
-            {/* Satisfacción 1–5 — lectura si ya existe, captura de un toque si no */}
+            {/* Satisfacción 1–5 */}
             <div className="flex items-center gap-2 flex-wrap pt-1">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                {sat ? 'Satisfacción:' : '¿Cómo quedó tu clienta?'}
+              <span className="font-sans text-xs font-semibold text-[#52525B]">
+                {sat ? 'Satisfacción:' : 'Satisfacción del cliente'}
               </span>
               <div className="flex gap-1">
                 {([1, 2, 3, 4, 5] as SatisfaccionNivel[]).map((n) => (
@@ -285,7 +285,7 @@ function ConsultaItem({
                   {sat}/5
                 </span>
               )}
-              {!sat && <span className="text-[11px] text-[#71717A]">opcional · un toque</span>}
+              {!sat && <span className="text-[11px] text-[#71717A]">(opcional)</span>}
             </div>
 
             {/* Acciones */}
@@ -293,10 +293,10 @@ function ConsultaItem({
               {cotizadorActivo && (
                 <Link
                   href={`/?clientaId=${clienta.id}`}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] text-xs font-bold text-[#111111] hover:bg-[#111111] hover:text-white no-underline active:scale-[0.98] transition-all"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] text-xs font-bold text-[#111111] hover:bg-[#111111] hover:text-white no-underline transition-colors"
                 >
                   <Sparkles size={13} />
-                  Cotizar en Silla
+                  Cotizar servicio
                 </Link>
               )}
 
@@ -304,7 +304,7 @@ function ConsultaItem({
                 type="button"
                 onClick={handleDownloadPDF}
                 disabled={downloading}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E4E4E7] bg-white text-xs font-bold text-[#52525B] hover:border-[#111111] hover:text-[#111111] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-bold text-[#52525B] hover:border-[#111111] hover:text-[#111111] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Download size={13} className={downloading ? 'animate-bounce' : ''} />
                 {downloading ? 'Generando…' : 'Descargar PDF'}
@@ -315,10 +315,10 @@ function ConsultaItem({
                   href={buildWhatsAppUrl(clienta, consulta)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#15803D]/30 bg-[#F0FDF4] text-xs font-bold text-[#15803D] hover:bg-[#15803D] hover:text-white no-underline active:scale-[0.98] transition-all"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#15803D]/30 bg-[#F0FDF4] text-xs font-bold text-[#15803D] hover:bg-[#15803D] hover:text-white no-underline transition-colors"
                 >
                   <MessageCircle size={13} />
-                  Compartir WA
+                  Enviar por WhatsApp
                 </a>
               )}
             </div>

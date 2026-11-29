@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client';
 import { sanitizarFlagsSalon, type OverridesFlags } from '@/lib/flags/evaluar';
+import { limpiarCacheOrganizacionHeader } from '@/lib/organizations/headerCache';
 
 // Horario base de atención del salón (paso 3 del onboarding). Alimenta la
 // vista de agenda (días laborables en la franja semanal). 0=domingo…6=sábado.
@@ -147,6 +148,7 @@ export async function updateProfile(updates: Partial<Omit<Profile, 'id'>>): Prom
 }
 
 export async function signOut(): Promise<void> {
+  limpiarCacheOrganizacionHeader();
   const supabase = createClient();
   await supabase.auth.signOut();
 }

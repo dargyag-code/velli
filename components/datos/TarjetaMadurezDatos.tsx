@@ -4,10 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown, ChevronUp, Ruler } from 'lucide-react';
 import type { VerticalSalon } from '@/lib/flags/verticales';
-import {
-  GUIA_MEDICION_POR_VERTICAL,
-  LEMA_CULTURA_DATOS_VELI,
-} from '@/lib/datos/culturaDatos';
+import { GUIA_MEDICION_POR_VERTICAL } from '@/lib/datos/culturaDatos';
 import type { ResultadoMadurezDatosNegocio } from '@/lib/datos/madurezDatos';
 
 interface TarjetaMadurezDatosProps {
@@ -29,26 +26,25 @@ export default function TarjetaMadurezDatos({
 
   return (
     <section
-      aria-label="Madurez de Datos de tu Negocio"
+      aria-label="Avance de configuración de tu estudio"
       className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-5 text-[#111111]"
     >
       {/* Cabecera */}
       <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4E7]">
         <div className="space-y-1">
-          <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-            Precisión Operativa · Solo Administración
-          </span>
           <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-            Madurez de Datos de tu Negocio
+            Avance de configuración de tu estudio
           </h2>
-          <p className="font-sans text-xs text-[#52525B]">{LEMA_CULTURA_DATOS_VELI}</p>
+          <p className="font-sans text-xs text-[#52525B]">
+            Indicador orientativo de tarifas, costos de insumos y seguimiento de clientes (solo visible para administración).
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <span className={`px-3 py-1 rounded-lg text-xs font-semibold ${badgeClass}`}>
             {resultado.etiquetaNivel}
           </span>
-          <div className="px-3 py-1.5 rounded-lg bg-[#111111] text-white font-mono text-sm font-bold tabular-nums">
+          <div className="px-3 py-1.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-sm font-bold tabular-nums">
             {resultado.puntajeGlobal}%
           </div>
         </div>

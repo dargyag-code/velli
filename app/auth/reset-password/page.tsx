@@ -67,9 +67,6 @@ export default function ResetPasswordPage() {
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <VeliLogoMark size={30} />
-          <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-            Nueva clave
-          </span>
         </div>
 
         <div className="my-auto py-8">
@@ -84,9 +81,6 @@ export default function ResetPasswordPage() {
           ) : hasSession === false ? (
             <div className="bg-white rounded-xl p-6 sm:p-7 border border-[#E4E4E7] text-center space-y-5">
               <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">
-                  Enlace vencido
-                </span>
                 <h1 className="text-2xl font-bold text-[#111111]">
                   Este enlace ya no es válido
                 </h1>
@@ -96,7 +90,7 @@ export default function ResetPasswordPage() {
               </div>
               <Link
                 href="/auth/recuperar"
-                className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
+                className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
               >
                 <span>Solicitar nuevo enlace</span>
                 <ArrowRight size={15} />
@@ -127,7 +121,7 @@ export default function ResetPasswordPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
-                    className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
 
@@ -141,7 +135,7 @@ export default function ResetPasswordPage() {
                     value={password2}
                     onChange={(e) => setPassword2(e.target.value)}
                     placeholder="Repite tu nueva clave"
-                    className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
 
@@ -157,7 +151,7 @@ export default function ResetPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading || hasSession !== true}
-                  className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
+                  className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
                 >
                   <span>
                     {loading

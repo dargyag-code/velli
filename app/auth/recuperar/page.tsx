@@ -46,9 +46,6 @@ export default function RecuperarPage() {
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <VeliLogoMark size={30} />
-          <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-            Recuperación
-          </span>
         </div>
 
         <div className="my-auto py-8">
@@ -58,9 +55,6 @@ export default function RecuperarPage() {
                 <Check size={24} />
               </div>
               <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
-                  Enlace enviado
-                </span>
                 <h1 className="text-2xl font-bold text-[#111111]">
                   Revisa tu correo electrónico
                 </h1>
@@ -70,7 +64,7 @@ export default function RecuperarPage() {
               </div>
               <Link
                 href="/auth/login"
-                className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
+                className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
               >
                 <ArrowLeft size={15} />
                 <span>Volver al inicio de sesión</span>
@@ -101,7 +95,7 @@ export default function RecuperarPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="hola@tuestudio.co"
-                    className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
 
@@ -117,7 +111,7 @@ export default function RecuperarPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
+                  className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
                 >
                   <span>{loading ? 'Enviando enlace…' : 'Enviar enlace de recuperación'}</span>
                   <ArrowRight size={15} />

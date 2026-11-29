@@ -43,11 +43,11 @@ export const PRESETS_COLOR_ACENTO_VELI: ReadonlyArray<{
   hex: string;
   label: string;
 }> = [
-  { hex: '#F4F4F5', label: 'Neutro Sutil' },
-  { hex: '#FAFAFA', label: 'Lienzo Blanco' },
-  { hex: '#E4E4E7', label: 'Gris Borde' },
-  { hex: '#E2E8F0', label: 'Bruma Fría' },
-  { hex: '#E7E5E4', label: 'Arena Neutra' },
+  { hex: '#F4F4F5', label: 'Neutro sutil' },
+  { hex: '#FAFAFA', label: 'Lienzo blanco' },
+  { hex: '#E4E4E7', label: 'Gris borde' },
+  { hex: '#E2E8F0', label: 'Bruma fría' },
+  { hex: '#E7E5E4', label: 'Arena neutra' },
 ] as const;
 
 export interface BrandSettingsInput {
@@ -141,7 +141,7 @@ export function resolverBrandSettings(
   const displayName =
     limpiarTextoOpcional(brand?.displayName, 120) ??
     limpiarTextoOpcional(fallback?.nombreSalon, 120) ??
-    'Tu Salón';
+    'Mi estudio';
 
   const logoUrl =
     limpiarTextoOpcional(brand?.logoUrl, 1024) ??

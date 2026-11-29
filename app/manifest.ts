@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Veli',
     short_name: 'Veli',
     description:
-      'Control financiero sin báscula, agenda conectada a WhatsApp y rentabilidad real por servicio.',
+      'Agenda en línea, cotizaciones, control de insumos y liquidación de comisiones para estudios de belleza.',
     start_url: '/',
     display: 'standalone',
     background_color: '#FAFAFA',
@@ -35,21 +35,21 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       {
-        name: 'Cotizar en silla',
-        short_name: 'Silla',
-        description: 'Iniciar diagnóstico y cotización sin báscula',
+        name: 'Nueva cotización',
+        short_name: 'Cotizar',
+        description: 'Registrar atención y calcular servicio',
         url: '/',
       },
       {
-        name: 'Por Cobrar',
-        short_name: 'Por Cobrar',
-        description: 'Cerrar servicios pendientes en un toque',
+        name: 'Por cobrar',
+        short_name: 'Por cobrar',
+        description: 'Revisar cuentas pendientes de cobro',
         url: '/?tab=cierre',
       },
       {
         name: 'Agenda',
         short_name: 'Agenda',
-        description: 'Ver citas del día y pasar a silla',
+        description: 'Ver citas programadas del día',
         url: '/agenda',
       },
     ],

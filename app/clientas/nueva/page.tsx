@@ -98,18 +98,15 @@ export default function NuevaClientaPage() {
               <ArrowLeft size={18} />
             </Link>
             <div className="min-w-0">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                CRM · Ficha Nueva
-              </span>
-              <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] truncate">
+              <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111] truncate">
                 Registrar cliente
               </h1>
             </div>
           </div>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold">
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-semibold">
             <UserPlus size={13} />{' '}
-            {hairClinical.packActivo ? 'Perfil & Salud Capilar' : 'Perfil & Notas del Servicio'}
+            {hairClinical.packActivo ? 'Datos de contacto y salud capilar' : 'Datos de contacto y notas'}
           </span>
         </div>
       </div>
@@ -118,10 +115,7 @@ export default function NuevaClientaPage() {
         {/* ── 1. Datos de contacto ──────────────────────────────────────── */}
         <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
           <div>
-            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Identidad y WhatsApp
-            </span>
-            <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+            <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
               Datos de contacto
             </h2>
           </div>
@@ -197,14 +191,11 @@ export default function NuevaClientaPage() {
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
-                  Guardarraíles Clínicos
-                </span>
-                <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                   Antecedentes y salud capilar
                 </h2>
                 <p className="m-0 mt-0.5 text-xs text-[#52525B]">
-                  Se sincronizan automáticamente al cotizar procesos químicos en silla.
+                  Se sincronizan automáticamente al cotizar procedimientos químicos.
                 </p>
               </div>
               <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#B45309]/25 flex items-center justify-center shrink-0">
@@ -254,13 +245,13 @@ export default function NuevaClientaPage() {
                       key={nivel}
                       type="button"
                       onClick={() => setNivelEstres(activo ? '' : nivel)}
-                      className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs font-bold capitalize border transition-all cursor-pointer ${
+                      className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                         activo
                           ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
                           : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                       }`}
                     >
-                      {nivel}
+                      {nivel.charAt(0).toUpperCase() + nivel.slice(1)}
                     </button>
                   );
                 })}
@@ -312,10 +303,7 @@ export default function NuevaClientaPage() {
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                  Atención Personalizada
-                </span>
-                <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                   Sensibilidades, alergias y notas del servicio
                 </h2>
                 <p className="m-0 mt-0.5 text-xs text-[#52525B]">

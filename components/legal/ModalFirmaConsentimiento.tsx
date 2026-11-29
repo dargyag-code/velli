@@ -60,15 +60,14 @@ export default function ModalFirmaConsentimiento({
           style={{
             padding: '10px 12px',
             borderRadius: 12,
-            background: '#FFF6E0',
-            border: '2px dashed #B47900',
+            background: '#FFFBEB',
+            border: '1px solid rgba(180, 83, 9, 0.28)',
             fontSize: 11.5,
-            color: '#7A5200',
+            color: '#52525B',
             lineHeight: 1.45,
           }}
         >
-          <strong>⚠️ Documento provisional (placeholder).</strong> El texto
-          definitivo lo entrega la asesora legal. Versión:{' '}
+          <strong style={{ color: '#B45309' }}>Documento en revisión jurídica.</strong> Revisa las condiciones completas antes de registrar la firma. Versión:{' '}
           <code style={{ fontFamily: 'var(--font-mono)' }}>
             {CONSENTIMIENTO_VERSIONES[tipo]}
           </code>
@@ -78,7 +77,7 @@ export default function ModalFirmaConsentimiento({
           style={{
             maxHeight: 260,
             overflowY: 'auto',
-            border: '1px solid var(--border-soft)',
+            border: '1px solid #E4E4E7',
             borderRadius: 12,
           }}
         >
@@ -90,7 +89,7 @@ export default function ModalFirmaConsentimiento({
         </div>
 
         <Input
-          label="Nombre completo de la clienta (firma digital) *"
+          label="Nombre completo del cliente (firma digital) *"
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
           placeholder={clientaNombre}
@@ -99,7 +98,7 @@ export default function ModalFirmaConsentimiento({
         <label
           style={{
             display: 'flex', alignItems: 'flex-start', gap: 10,
-            fontSize: 12.5, color: 'var(--text-main)', lineHeight: 1.45,
+            fontSize: 12.5, color: '#111111', lineHeight: 1.45,
             cursor: 'pointer',
           }}
         >
@@ -107,10 +106,10 @@ export default function ModalFirmaConsentimiento({
             type="checkbox"
             checked={acepta}
             onChange={(e) => setAcepta(e.target.checked)}
-            style={{ marginTop: 2, width: 16, height: 16, accentColor: 'var(--primary)' }}
+            style={{ marginTop: 2, width: 16, height: 16, accentColor: '#111111' }}
           />
           <span>
-            La clienta declara que leyó y acepta este documento (versión{' '}
+            El cliente declara haber leído y aceptado este documento (versión{' '}
             {CONSENTIMIENTO_VERSIONES[tipo]}). La firma queda registrada con
             fecha y hora en su historial.
           </span>

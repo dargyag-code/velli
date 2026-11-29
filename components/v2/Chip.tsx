@@ -11,12 +11,12 @@ interface ChipProps {
 }
 
 const toneMap: Record<ChipTone, { bg: string; fg: string; bd: string }> = {
-  green:  { bg: 'var(--primary-pale)',     fg: 'var(--primary)',           bd: 'rgba(59, 13, 30, 0.16)' },
-  gold:   { bg: 'var(--secondary-pale)',   fg: 'var(--secondary-deep)',    bd: 'rgba(138, 90, 46, 0.18)' },
-  blue:   { bg: 'var(--treat-hidrat-bg)',  fg: 'var(--treat-hidrat-color)', bd: 'rgba(26, 82, 118, 0.15)' },
-  purple: { bg: 'var(--treat-repol-bg)',   fg: 'var(--treat-repol-color)',  bd: 'rgba(107, 63, 160, 0.15)' },
-  amber:  { bg: 'var(--treat-recon-bg)',   fg: 'var(--treat-recon-color)',  bd: 'rgba(212, 130, 10, 0.18)' },
-  ghost:  { bg: 'transparent',             fg: 'var(--text-secondary)',     bd: 'var(--border)' },
+  green:  { bg: '#F0FDF4', fg: '#15803D', bd: '#BBF7D0' },
+  gold:   { bg: '#F4F4F5', fg: '#111111', bd: '#E4E4E7' },
+  blue:   { bg: '#F4F4F5', fg: '#52525B', bd: '#E4E4E7' },
+  purple: { bg: '#F4F4F5', fg: '#111111', bd: '#E4E4E7' },
+  amber:  { bg: '#FFFBEB', fg: '#B45309', bd: '#FDE68A' },
+  ghost:  { bg: 'transparent', fg: '#52525B', bd: '#E4E4E7' },
 };
 
 export default function Chip({ children, tone = 'green', dot, style, className = '' }: ChipProps) {
@@ -29,8 +29,8 @@ export default function Chip({ children, tone = 'green', dot, style, className =
         alignItems: 'center',
         gap: 5,
         padding: '4px 9px',
-        borderRadius: 999,
-        fontSize: 10.5,
+        borderRadius: 8,
+        fontSize: 11,
         fontWeight: 600,
         background: t.bg,
         color: t.fg,

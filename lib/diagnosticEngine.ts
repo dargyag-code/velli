@@ -1,7 +1,7 @@
 import { WizardData, ResultadoConsulta, CronogramaResult, CuidadoCasaResult, RecomendacionProductos, RutinaPaso } from './types';
 
 const DISCLAIMER_PRODUCTOS =
-  'Estas recomendaciones son técnicas y aplican a productos de cualquier marca. Tu estilista puede sugerirte marcas específicas que cumplan con estas características según tu presupuesto y disponibilidad local.';
+  'Estas recomendaciones son técnicas y aplican a productos de cualquier marca. Tu especialista puede sugerirte marcas específicas que cumplan con estas características según tu presupuesto y disponibilidad local.';
 
 export interface SaludClienta {
   embarazo?: boolean;

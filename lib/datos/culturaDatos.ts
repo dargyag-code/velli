@@ -18,22 +18,22 @@ export interface NivelPrecisionOperativa {
 export const NIVELES_PRECISION_VELI: readonly NivelPrecisionOperativa[] = [
   {
     id: 'nivel_1_sin_bascula',
-    etiqueta: 'Nivel 1 · Sin Báscula (arranque inmediato)',
+    etiqueta: 'Estimación estándar por servicio (arranque inmediato)',
     resumen:
-      'Cotiza y protege tu margen desde el primer día en cazos (30 g), tubos (60 g) y onzas (30 ml) con ajustes rápidos de ±5 g en silla.',
+      'Calcula insumos y cuida tu ganancia desde el primer día en medidas habituales (30 g, 60 g y 30 ml) con ajustes rápidos de ±5 g.',
     requiereHardwarePropietario: false,
-    herramientas: ['Cazo medidor estándar (30 g)', 'Tubos graduados (60 g)', 'Dosificador en onzas (30 ml)'],
+    herramientas: ['Cazo medidor estándar (30 g)', 'Tubos graduados (60 g)', 'Dosificador en mililitros (30 ml)'],
   },
   {
     id: 'nivel_2_precision_datos',
-    etiqueta: 'Nivel 2 · Precisión con Datos (opcional, a tu ritmo)',
+    etiqueta: 'Ajuste según tus compras reales (opcional)',
     resumen:
-      'Cuando quieras afinar aún más tus costos y tiempos reales, apóyate en herramientas comunes y económicas. Veli jamás exige básculas Bluetooth propietarias.',
+      'Cuando quieras afinar aún más tus costos y tiempos reales, usa tus medidores comunes de trabajo sin depender de equipos especiales.',
     requiereHardwarePropietario: false,
     herramientas: [
       'Gramera digital común de mesa ($25.000–$45.000 COP)',
       'Cinta métrica flexible en centímetros (cm)',
-      'Registro de hora real de inicio, pose y cierre en agenda',
+      'Registro de hora de inicio y cierre en agenda',
     ],
   },
 ] as const;

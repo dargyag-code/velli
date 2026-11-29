@@ -3,7 +3,7 @@
 // así que cambiar este string limpia el caché viejo en TODOS los
 // dispositivos que ya tenían el SW instalado (necesario para que el
 // shell viejo no tape rutas nuevas como /planes y /planes/confirmacion).
-const CACHE_NAME = 'velli-v6-2026-10-23';
+const CACHE_NAME = 'veli-v7-2026-11-28';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
   OFFLINE_URL,

@@ -27,6 +27,35 @@ function esTablaInexistenteOrg(error: { code?: string } | null): boolean {
   );
 }
 
+const PRIORIDAD_ROL_SQL: Record<OrgRole, number> = {
+  owner: 1,
+  manager: 2,
+  specialist: 3,
+};
+
+/**
+ * Replica exactamente el `ORDER BY` determinístico de las funciones SQL multi-tenant
+ * (`CASE om.role WHEN 'owner' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, om.created_at ASC`).
+ */
+export function ordenarMembresiasPorJerarquiaSql<
+  T extends { role?: unknown; created_at?: unknown; id?: unknown }
+>(filas: readonly T[]): T[] {
+  return [...filas].sort((a, b) => {
+    const prioA = esOrgRole(a.role) ? PRIORIDAD_ROL_SQL[a.role] : 99;
+    const prioB = esOrgRole(b.role) ? PRIORIDAD_ROL_SQL[b.role] : 99;
+    if (prioA !== prioB) return prioA - prioB;
+
+    const tsA = Date.parse(String(a.created_at ?? ''));
+    const tsB = Date.parse(String(b.created_at ?? ''));
+    if (Number.isFinite(tsA) && Number.isFinite(tsB) && tsA !== tsB) {
+      return tsA - tsB;
+    }
+    const strCmp = String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
+    if (strCmp !== 0) return strCmp;
+    return String(a.id ?? '').localeCompare(String(b.id ?? ''));
+  });
+}
+
 export async function obtenerMembresiaActiva(
   supabase: SupabaseClient,
   userId: string,
@@ -42,7 +71,7 @@ export async function obtenerMembresiaActiva(
     query = query.eq('organization_id', organizationId);
   }
 
-  const { data, error } = await query.order('created_at', { ascending: true }).limit(1);
+  const { data, error } = await query.order('created_at', { ascending: true }).limit(20);
   if (error) {
     if (esTablaInexistenteOrg(error)) return null;
     return null;
@@ -51,7 +80,16 @@ export async function obtenerMembresiaActiva(
     return null;
   }
 
-  const row = data[0] as Record<string, unknown>;
+  const ordenadas = ordenarMembresiasPorJerarquiaSql(
+    data.filter((r) => Boolean(r && typeof r === 'object' && esOrgRole((r as Record<string, unknown>).role))) as Array<
+      Record<string, unknown>
+    >
+  );
+  if (ordenadas.length === 0) {
+    return null;
+  }
+
+  const row = ordenadas[0];
   if (!esOrgRole(row.role)) return null;
 
   return {
@@ -334,7 +372,11 @@ export interface ResultadoDisponibilidadSlug {
 export async function verificarDisponibilidadSlugOrganizacion(
   supabase: SupabaseClient,
   slugInput: string,
-  excludeOrganizationId?: string
+  excludeOrganizationId?: string,
+  opciones?: {
+    fetcher?: typeof fetch;
+    usarEndpointServidor?: boolean;
+  }
 ): Promise<ResultadoDisponibilidadSlug> {
   const slugNormalizado = normalizarSlugOrganizacion(slugInput);
   if (!esSlugOrganizacionValido(slugNormalizado)) {
@@ -344,6 +386,46 @@ export async function verificarDisponibilidadSlugOrganizacion(
       slugNormalizado,
       motivo: 'Usa al menos 2 caracteres con letras minúsculas, números y guiones.',
     };
+  }
+
+  const fetchImpl =
+    opciones?.fetcher ??
+    (opciones?.usarEndpointServidor !== false &&
+    typeof window !== 'undefined' &&
+    typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : null);
+
+  if (fetchImpl) {
+    try {
+      const qs = new URLSearchParams({ slug: slugNormalizado });
+      if (excludeOrganizationId?.trim()) {
+        qs.set('excludeOrgId', excludeOrganizationId.trim());
+      }
+      const res = await fetchImpl(`/api/organizations/slug-disponible?${qs.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          valido?: boolean;
+          disponible?: boolean;
+          slugNormalizado?: string;
+        };
+        const disponible = Boolean(payload.disponible);
+        const normalizado = payload.slugNormalizado || slugNormalizado;
+        return {
+          valido: payload.valido !== false,
+          disponible,
+          slugNormalizado: normalizado,
+          ...(disponible
+            ? {}
+            : { motivo: 'Este enlace público ya está en uso por otro estudio.' }),
+        };
+      }
+    } catch {
+      // Fallback al cliente Supabase si el endpoint no está disponible (ej. entorno aislado de test)
+    }
   }
 
   const { data, error } = await supabase

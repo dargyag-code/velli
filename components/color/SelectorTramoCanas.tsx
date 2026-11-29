@@ -25,9 +25,9 @@ export default function SelectorTramoCanas({
     <div role="group" aria-labelledby="tramo-canas" className="mb-3 font-sans">
       <span
         id="tramo-canas"
-        className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block"
+        className="font-sans text-xs font-semibold text-[#111111] block"
       >
-        Tramo preciso de canas (CO-05)
+        Porcentaje de canas
       </span>
       <p
         className={`mt-1 mb-2 text-xs leading-relaxed ${
@@ -35,8 +35,8 @@ export default function SelectorTramoCanas({
         }`}
       >
         {pendiente
-          ? 'El diagnóstico reporta «más del 50 %». Elige el tramo exacto para calcular la cobertura de canas.'
-          : 'Tramo de canas seleccionado para la cobertura técnica (CO-05).'}
+          ? 'El diagnóstico indica «más del 50 %». Elige el tramo exacto para calcular la cobertura.'
+          : 'Tramo de canas seleccionado para calcular la cobertura.'}
       </p>
       <div className="grid grid-cols-2 gap-2">
         {TRAMOS.map(({ v, label }) => {

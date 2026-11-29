@@ -1,11 +1,11 @@
 {
-  "name": "Velli Business Intelligence",
-  "short_name": "Velli BI",
-  "description": "Cotización capilar sin báscula, cierre financiero en un toque y rentabilidad real para salones.",
+  "name": "Veli",
+  "short_name": "Veli",
+  "description": "Agenda en línea, cotizaciones, control de insumos y liquidación de comisiones para estudios de belleza.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF7F5",
-  "theme_color": "#3B0D1E",
+  "background_color": "#FAFAFA",
+  "theme_color": "#111111",
   "orientation": "portrait",
   "lang": "es-CO",
   "categories": ["business", "finance", "productivity"],
@@ -31,16 +31,22 @@
   ],
   "shortcuts": [
     {
-      "name": "Cotizar en silla",
+      "name": "Nueva cotización",
       "short_name": "Cotizar",
-      "description": "Iniciar diagnóstico y cotización sin báscula",
+      "description": "Registrar atención y calcular servicio",
       "url": "/"
     },
     {
-      "name": "Por Cobrar",
-      "short_name": "Por Cobrar",
-      "description": "Cerrar servicios pendientes en un toque",
+      "name": "Por cobrar",
+      "short_name": "Por cobrar",
+      "description": "Revisar cuentas pendientes de cobro",
       "url": "/?tab=cierre"
+    },
+    {
+      "name": "Agenda",
+      "short_name": "Agenda",
+      "description": "Ver citas programadas del día",
+      "url": "/agenda"
     }
   ]
 }

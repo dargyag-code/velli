@@ -33,7 +33,7 @@ export interface ProductoQuimicoSemilla {
 export interface ServicioSalonSemilla {
   slug: string;
   nombre: string;
-  categoria: 'COLORACIÓN' | 'TRATAMIENTO' | 'ALISADO & FORMA' | 'SERVICIO';
+  categoria: 'COLORACIÓN' | 'TRATAMIENTO' | 'ALISADO Y FORMA' | 'SERVICIO';
   tarifaBaseCop: number;
   gramosBase: number; // Para cabello Corto / Base (1.0x); 0 en servicios no químicos
   costoGramoBaseCop: number; // $/g del químico principal; 0 en servicios no químicos
@@ -129,7 +129,7 @@ export const CATALOGO_QUIMICO_SEMILLA: ProductoQuimicoSemilla[] = [
 export const SERVICIOS_BASE_SEMILLA: ServicioSalonSemilla[] = [
   {
     slug: 'balayage',
-    nombre: 'Balayage / Diseño de Rubios',
+    nombre: 'Balayage / diseño de rubios',
     categoria: 'COLORACIÓN',
     tarifaBaseCop: 210000,
     gramosBase: 60,
@@ -143,7 +143,7 @@ export const SERVICIOS_BASE_SEMILLA: ServicioSalonSemilla[] = [
   },
   {
     slug: 'tinte-global',
-    nombre: 'Color Global / Cubrimiento Total',
+    nombre: 'Color global / cubrimiento total',
     categoria: 'COLORACIÓN',
     tarifaBaseCop: 120000,
     gramosBase: 60,
@@ -157,8 +157,8 @@ export const SERVICIOS_BASE_SEMILLA: ServicioSalonSemilla[] = [
   },
   {
     slug: 'alisado-organico',
-    nombre: 'Alisado Orgánico & Brillo Espejo',
-    categoria: 'ALISADO & FORMA',
+    nombre: 'Alisado orgánico y brillo espejo',
+    categoria: 'ALISADO Y FORMA',
     tarifaBaseCop: 190000,
     gramosBase: 60,
     costoGramoBaseCop: 280,
@@ -171,7 +171,7 @@ export const SERVICIOS_BASE_SEMILLA: ServicioSalonSemilla[] = [
   },
   {
     slug: 'hidratacion',
-    nombre: 'Hidratación Profunda / Nutrición',
+    nombre: 'Hidratación profunda / nutrición',
     categoria: 'TRATAMIENTO',
     tarifaBaseCop: 85000,
     gramosBase: 35,
@@ -191,7 +191,7 @@ export const SERVICIOS_BASE_SEMILLA: ServicioSalonSemilla[] = [
  */
 export const SERVICIO_NEUTRO_SIN_QUIMICA: ServicioSalonSemilla = {
   slug: 'servicio-neutro',
-  nombre: 'Servicio de Estudio',
+  nombre: 'Servicio de estudio',
   categoria: 'SERVICIO',
   tarifaBaseCop: 45000,
   gramosBase: 0,
@@ -212,7 +212,7 @@ export const MULTIPLICADORES_DIAGNOSTICO = {
     corto: { label: 'Corto', multGramos: 1.0, recargoCop: 0 },
     medio: { label: 'Medio', multGramos: 1.5, recargoCop: 20000 },
     largo: { label: 'Largo', multGramos: 2.0, recargoCop: 45000 },
-    extra_largo: { label: 'Extra Largo', multGramos: 2.5, recargoCop: 70000 },
+    extra_largo: { label: 'Extra largo', multGramos: 2.5, recargoCop: 70000 },
   },
   densidad: {
     baja: { label: 'Baja', multAdicional: -0.15, recargoCop: 0 },

@@ -13,10 +13,22 @@ const AUTH_ERROR_MAP: Record<string, string> = {
 // "CODIGO: detalle" dentro del message del error de supabase-js.
 const SUBSCRIPTION_ERROR_MAP: Record<string, string> = {
   SUSCRIPCION_VENCIDA:
-    'Tu plan venció. Renueva en Planes para seguir creando registros — tus datos siguen intactos.',
+    'Tu plan venció. Renueva en Planes para seguir creando registros; tu información sigue intacta.',
   LIMITE_CLIENTAS_BASICO:
-    'Llegaste al límite de 50 clientas del plan Básico. Pasa a Pro para clientas ilimitadas.',
+    'Alcanzaste el límite de clientes de tu plan actual. Cambia al plan Salón para registrar clientes sin límite.',
 };
+
+const PREFIJO_CODIGO_INTERNO_REGEX = /^[A-Z][A-Z0-9_]{2,}:\s*/;
+
+export function limpiarMensajeUsuario(rawMessage: string | undefined | null): string {
+  if (!rawMessage) return '';
+  const sinPrefijo = rawMessage.trim().replace(PREFIJO_CODIGO_INTERNO_REGEX, '').trim();
+  if (!sinPrefijo) return 'No pudimos completar la acción. Intenta de nuevo.';
+  if (/^cuerpo json inv[aá]lido|^json inv[aá]lido/i.test(sinPrefijo)) {
+    return 'No pudimos procesar los datos enviados. Intenta de nuevo.';
+  }
+  return sinPrefijo;
+}
 
 export function friendlyAuthError(rawMessage: string | undefined | null): string {
   if (!rawMessage) return 'Algo no salió bien, intenta de nuevo.';

@@ -1286,6 +1286,7 @@ export interface CrearCotizacionInput {
   comisionDetalle?: ComisionDetalleInmutable | null;
   conMarcaVelli?: boolean;
   perfilExtendido?: Record<string, unknown> | null;
+  appointmentId?: string | null;
 }
 
 export async function crearCotizacion(
@@ -1486,13 +1487,21 @@ export function limpiarVinculoCotizacionCitaLocal(cotizacionId: string): void {
 }
 
 export function obtenerAppointmentIdDeCotizacion(
-  cot: Pick<Cotizacion, 'id' | 'formula' | 'perfilExtendido'>
+  cot: Pick<Cotizacion, 'id' | 'formula' | 'perfilExtendido'> & {
+    variables?: VariablesCotizacion | Record<string, unknown> | null;
+  }
 ): string | null {
   const desdePerfil = cot.perfilExtendido?.['appointmentId'];
   if (typeof desdePerfil === 'string' && esUuidValido(desdePerfil)) return desdePerfil.trim();
 
   const desdeFormula = cot.formula?.['appointmentId'];
   if (typeof desdeFormula === 'string' && esUuidValido(desdeFormula)) return desdeFormula.trim();
+
+  const varsRecord = cot.variables as Record<string, unknown> | null | undefined;
+  const desdeVariablesPriv = varsRecord?.['__appointmentId'] ?? varsRecord?.['appointmentId'];
+  if (typeof desdeVariablesPriv === 'string' && esUuidValido(desdeVariablesPriv)) {
+    return desdeVariablesPriv.trim();
+  }
 
   if (typeof window !== 'undefined') {
     try {
@@ -1732,7 +1741,9 @@ export function resolverInstantaneaCobroCotizacion(params: {
  * 3. Actualiza `clientas.ultima_visita` y `total_visitas` cuando hay `clientaId` (sin duplicar si el trigger de cita ya lo aplicó).
  */
 export async function ejecutarCierreOperativoCobro(
-  cot: Pick<Cotizacion, 'id' | 'clientaId' | 'formula' | 'perfilExtendido'>,
+  cot: Pick<Cotizacion, 'id' | 'clientaId' | 'formula' | 'perfilExtendido'> & {
+    variables?: VariablesCotizacion | Record<string, unknown> | null;
+  },
   opciones: {
     precioCobrado: number;
     estilistaId?: string | null;
@@ -1864,6 +1875,14 @@ function rowOperativaToCotizacion(
   r: Record<string, unknown>,
   organizationId: string
 ): Cotizacion {
+  const varsRaw = (r.variables as Record<string, unknown> | null | undefined) ?? {};
+  const appointmentIdEnVars =
+    typeof varsRaw['__appointmentId'] === 'string' && esUuidValido(varsRaw['__appointmentId'])
+      ? varsRaw['__appointmentId'].trim()
+      : typeof varsRaw['appointmentId'] === 'string' && esUuidValido(varsRaw['appointmentId'])
+        ? varsRaw['appointmentId'].trim()
+        : null;
+
   const base: Cotizacion = {
     id: String(r.id),
     userId: String(r.organization_id ?? organizationId),
@@ -1880,7 +1899,7 @@ function rowOperativaToCotizacion(
     estado: (r.estado as EstadoCotizacion) ?? 'enviada',
     conMarcaVelli: true,
     tokenPublico: String(r.token_publico ?? ''),
-    perfilExtendido: {},
+    perfilExtendido: appointmentIdEnVars ? { appointmentId: appointmentIdEnVars } : {},
     createdAt: String(r.created_at ?? ''),
     updatedAt: String(r.created_at ?? ''),
   };
@@ -1950,6 +1969,23 @@ export async function crearCotizacionOperativaSilla(
     );
   }
 
+  const rawAppointmentId =
+    input.appointmentId ??
+    (typeof input.perfilExtendido?.['appointmentId'] === 'string'
+      ? input.perfilExtendido['appointmentId']
+      : typeof input.formula?.['appointmentId'] === 'string'
+        ? input.formula['appointmentId']
+        : null);
+  const appointmentIdSeguro =
+    typeof rawAppointmentId === 'string' && esUuidValido(rawAppointmentId)
+      ? rawAppointmentId.trim()
+      : null;
+
+  const variablesPayload: Record<string, unknown> = {
+    ...(input.variables ?? {}),
+    ...(appointmentIdSeguro ? { __appointmentId: appointmentIdSeguro } : {}),
+  };
+
   const supabase = obtenerClienteAutenticado(client);
   const { data, error } = await supabase.rpc('crear_cotizacion_operativa_silla', {
     p_org_id: organizationId,
@@ -1961,7 +1997,7 @@ export async function crearCotizacionOperativaSilla(
     p_plantilla_id: input.plantillaId ?? null,
     p_plantilla_version: input.plantillaVersion ?? null,
     p_servicio_nombre: input.servicioNombre.trim(),
-    p_variables: input.variables ?? {},
+    p_variables: variablesPayload,
     p_precio_calculado: precioCalc,
     p_precio_cotizado: precioCot,
     p_ajuste_manual_motivo: motivo || null,
@@ -1972,9 +2008,16 @@ export async function crearCotizacionOperativaSilla(
   if (error) throw error;
   const fila = Array.isArray(data) ? data[0] : data;
   if (!fila || typeof fila !== 'object') {
-    throw new Error('No se pudo crear la cotización operativa en silla');
+    throw new Error('No se pudo crear la cotización operativa');
   }
-  return rowOperativaToCotizacion(fila as Record<string, unknown>, organizationId);
+  const proyectada = rowOperativaToCotizacion(fila as Record<string, unknown>, organizationId);
+  if (appointmentIdSeguro && !proyectada.perfilExtendido?.['appointmentId']) {
+    return {
+      ...proyectada,
+      perfilExtendido: { ...(proyectada.perfilExtendido ?? {}), appointmentId: appointmentIdSeguro },
+    };
+  }
+  return proyectada;
 }
 
 export interface TotalesNetosCotizacionAjustada {

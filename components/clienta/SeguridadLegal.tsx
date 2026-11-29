@@ -148,15 +148,15 @@ function ModalParche({
                     fontWeight: 600,
                     fontFamily: 'var(--font-sans)',
                     background: on
-                      ? esAlerta ? '#FCEEEE' : 'var(--primary-pale)'
-                      : 'var(--bg-card)',
+                      ? esAlerta ? '#FEF2F2' : '#F4F4F5'
+                      : '#FFFFFF',
                     color: on
-                      ? esAlerta ? '#7A1F1F' : 'var(--primary)'
-                      : 'var(--text-secondary)',
+                      ? esAlerta ? '#DC2626' : '#111111'
+                      : '#52525B',
                     border: `1px solid ${
                       on
-                        ? esAlerta ? 'rgba(178,58,58,0.35)' : 'rgba(59, 13, 30, 0.3)'
-                        : 'var(--border-soft)'
+                        ? esAlerta ? 'rgba(220,38,38,0.35)' : '#111111'
+                        : '#E4E4E7'
                     }`,
                     cursor: 'pointer',
                   }}
@@ -171,12 +171,12 @@ function ModalParche({
           <p
             style={{
               margin: 0, padding: '10px 12px', borderRadius: 12,
-              background: '#FCEEEE', border: '1px solid rgba(178,58,58,0.18)',
-              fontSize: 11.5, color: '#7A1F1F', lineHeight: 1.45,
+              background: '#FEF2F2', border: '1px solid rgba(220,38,38,0.2)',
+              fontSize: 11.5, color: '#DC2626', lineHeight: 1.45,
             }}
           >
-            Con reacción positiva el servicio químico queda suspendido: deriva
-            a la clienta y no apliques el producto.
+            Con reacción positiva el procedimiento químico queda suspendido: sugiere
+            valoración médica al cliente y no apliques el producto.
           </p>
         )}
         <Input
@@ -297,22 +297,20 @@ export default function SeguridadLegal({
           })}
         </div>
         <p style={{ margin: '10px 0 0', fontSize: 10.5, color: 'var(--text-tertiary)', lineHeight: 1.45 }}>
-          Sin el consentimiento de imágenes vigente, la cámara queda bloqueada
-          en el módulo de alopecia y en las fotos de servicios químicos. La
-          decoloración no se confirma sin el consentimiento químico.
+          El registro fotográfico de evolución requiere el consentimiento de imágenes vigente, y los procedimientos de decoloración requieren el consentimiento químico firmado.
         </p>
       </article>
 
       {/* ── Seguridad química ───────────────────────────────────────────── */}
       <article className="v-card" style={{ padding: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <FlaskConical size={14} style={{ color: 'var(--secondary-deep)' }} />
+          <FlaskConical size={14} style={{ color: '#111111' }} />
           <div className="v-caps">Seguridad química</div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {([
-            { campo: 'nuevaEnColor' as const, label: 'Nueva en color', sub: 'Primer servicio de color en el salón' },
+            { campo: 'nuevaEnColor' as const, label: 'Primera vez en color', sub: 'Primer servicio de color en el estudio' },
             { campo: 'cambioMarcaQuimica' as const, label: 'Cambio de marca química', sub: 'Se cambió la marca del producto químico' },
           ]).map(({ campo, label, sub }) => {
             const on = !!clienta[campo];
@@ -325,22 +323,22 @@ export default function SeguridadLegal({
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10,
                   padding: '10px 12px', borderRadius: 12, textAlign: 'left',
-                  background: on ? 'var(--secondary-pale)' : 'var(--bg-card)',
-                  border: `1px solid ${on ? 'rgba(138, 90, 46, 0.3)' : 'var(--border-soft)'}`,
+                  background: on ? '#F4F4F5' : '#FFFFFF',
+                  border: `1px solid ${on ? '#111111' : '#E4E4E7'}`,
                   cursor: 'pointer',
                 }}
               >
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: on ? 'var(--secondary-deep)' : 'var(--text-main)' }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111111' }}>
                     {label}
                   </div>
-                  <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', marginTop: 1 }}>{sub}</div>
+                  <div style={{ fontSize: 10.5, color: '#71717A', marginTop: 1 }}>{sub}</div>
                 </div>
                 <span
                   aria-hidden
                   style={{
                     width: 34, height: 20, borderRadius: 999, position: 'relative',
-                    background: on ? 'var(--secondary-deep)' : 'var(--border)',
+                    background: on ? '#111111' : '#E4E4E7',
                     transition: 'background 0.15s ease', flexShrink: 0,
                   }}
                 >
@@ -349,7 +347,6 @@ export default function SeguridadLegal({
                       position: 'absolute', top: 2, left: on ? 16 : 2,
                       width: 16, height: 16, borderRadius: '50%',
                       background: '#fff', transition: 'left 0.15s ease',
-                      boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
                     }}
                   />
                 </span>
@@ -363,13 +360,13 @@ export default function SeguridadLegal({
             style={{
               display: 'flex', gap: 8, alignItems: 'flex-start',
               margin: '10px 0 0', padding: '10px 12px', borderRadius: 12,
-              background: 'var(--treat-recon-bg)',
-              border: '1px solid rgba(212, 130, 10, 0.25)',
+              background: '#FFFBEB',
+              border: '1px solid rgba(180, 83, 9, 0.25)',
             }}
           >
-            <ShieldAlert size={14} style={{ color: 'var(--treat-recon-color)', flexShrink: 0, marginTop: 1 }} />
-            <p style={{ margin: 0, fontSize: 11, color: 'var(--treat-recon-color)', lineHeight: 1.45 }}>
-              Los servicios de color de esta clienta requieren una prueba de
+            <ShieldAlert size={14} style={{ color: '#B45309', flexShrink: 0, marginTop: 1 }} />
+            <p style={{ margin: 0, fontSize: 11, color: '#B45309', lineHeight: 1.45 }}>
+              Los servicios de color para este cliente requieren una prueba de
               sensibilidad negativa aplicada al menos {PARCHE_MIN_HORAS} h antes
               de la cita. La agenda bloquea la confirmación sin ese registro.
             </p>
