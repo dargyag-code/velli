@@ -43,9 +43,6 @@ export default function LoginPage() {
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <VeliLogoMark size={30} />
-          <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-            Sin Báscula
-          </span>
         </div>
 
         <div className="my-auto py-8 space-y-6">
@@ -54,7 +51,7 @@ export default function LoginPage() {
               Inicia sesión en Veli
             </h1>
             <p className="text-sm text-[#52525B] leading-relaxed">
-              Control operativo en silla, agenda conectada a WhatsApp y rentabilidad real por servicio.
+              Agenda en línea, cotizaciones claras y control real de ganancias por servicio.
             </p>
           </div>
 
@@ -72,7 +69,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="hola@tuestudio.co"
-                className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
               />
             </div>
 
@@ -94,7 +91,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
               />
             </div>
 
@@ -110,7 +107,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-10 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
+              className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
             >
               <span>{loading ? 'Iniciando sesión…' : 'Entrar al estudio'}</span>
               <ArrowRight size={15} />
@@ -130,9 +127,9 @@ export default function LoginPage() {
 
         <div className="flex items-center justify-between text-[11px] text-[#71717A] pt-4 border-t border-[#E4E4E7]">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck size={13} /> Aislamiento multi-tenant activo
+            <ShieldCheck size={13} /> Tus datos están protegidos y separados por negocio
           </span>
-          <span className="v-mono text-[11px]">Veli · 2026</span>
+          <span className="text-[11px]">Veli · 2026</span>
         </div>
       </div>
     </div>

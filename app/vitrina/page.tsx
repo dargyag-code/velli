@@ -77,13 +77,14 @@ export default function VitrinaPanelPage() {
 
   // Campos del formulario CRUD de `catalog_products`
   const [prodName, setProdName] = useState('');
-  const [prodCategory, setProdCategory] = useState('Cuidado Capilar');
+  const [prodCategory, setProdCategory] = useState('Cuidado en casa');
   const [prodPriceCop, setProdPriceCop] = useState('');
   const [prodDescription, setProdDescription] = useState('');
   const [prodImageUrl, setProdImageUrl] = useState('');
   const [prodInStock, setProdInStock] = useState(true);
   const [prodActive, setProdActive] = useState(true);
   const [prodVariants, setProdVariants] = useState<CatalogProductVariant[]>([]);
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
 
   // Campos para agregar una variante rápida
   const [varLabel, setVarLabel] = useState('');
@@ -154,7 +155,7 @@ export default function VitrinaPanelPage() {
   const limpiarFormularioProducto = () => {
     setEditandoId(null);
     setProdName('');
-    setProdCategory('Cuidado Capilar');
+    setProdCategory('Cuidado en casa');
     setProdPriceCop('');
     setProdDescription('');
     setProdImageUrl('');
@@ -266,13 +267,22 @@ export default function VitrinaPanelPage() {
   };
 
   const borrarProducto = async (prod: CatalogProduct) => {
-    if (!esAdmin) return;
+    if (!esAdmin || eliminandoId) return;
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`¿Eliminar "${prod.name}" del catálogo público?`)
+    ) {
+      return;
+    }
+    setEliminandoId(prod.id);
     try {
       await eliminarCatalogProduct(prod.id);
       setProducts((prev) => prev.filter((p) => p.id !== prod.id));
       showToast('Producto eliminado del catálogo', 'success');
     } catch {
       showToast('No se pudo eliminar el producto', 'error');
+    } finally {
+      setEliminandoId(null);
     }
   };
 
@@ -282,17 +292,15 @@ export default function VitrinaPanelPage() {
         nombreSalon={org?.name}
         ciudadSalon={org?.city ?? undefined}
         rolOrganizacion={org?.role ?? null}
+        verticalOrganizacion={org?.vertical ?? null}
       />
 
-      {/* Sub-header Vitrina & Pedidos Web */}
+      {/* Sub-header Vitrina y pedidos */}
       <div className="border-b border-[#E4E4E7]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Canal Digital · Conversión por WhatsApp
-            </span>
-            <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111]">
-              Vitrina & Pedidos Web
+            <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111]">
+              Página pública y pedidos
             </h1>
           </div>
 
@@ -301,18 +309,18 @@ export default function VitrinaPanelPage() {
               <button
                 type="button"
                 onClick={copiarEnlaceVitrina}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[42px] px-3.5 py-2 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold text-[#111111] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Copy size={14} />
-                <span className="font-mono text-[11px]">/s/{org.slug}</span>
+                <span>Copiar enlace público</span>
               </button>
 
               <Link
                 href={`/s/${org.slug}`}
                 target="_blank"
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 no-underline transition-colors"
+                className="min-h-[42px] px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 no-underline transition-colors"
               >
-                <span>Ver vitrina pública</span>
+                <span>Ver página pública</span>
                 <ExternalLink size={13} />
               </Link>
             </div>
@@ -327,28 +335,28 @@ export default function VitrinaPanelPage() {
             <button
               type="button"
               onClick={() => setTab('pedidos')}
-              className={`min-h-[42px] px-4 py-2 rounded-xl font-sans text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer border-none ${
+              className={`min-h-[42px] px-4 py-2 rounded-lg font-sans text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer border-none ${
                 tab === 'pedidos'
                   ? 'bg-[#111111] text-white'
                   : 'bg-transparent text-[#52525B] hover:text-[#111111]'
               }`}
             >
               <MessageCircle size={14} />
-              <span>Pedidos Web ({orders.length})</span>
+              <span>Pedidos recibidos ({orders.length})</span>
             </button>
 
             {esAdmin && (
               <button
                 type="button"
                 onClick={() => setTab('productos')}
-                className={`min-h-[42px] px-4 py-2 rounded-xl font-sans text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer border-none ${
+                className={`min-h-[42px] px-4 py-2 rounded-lg font-sans text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer border-none ${
                   tab === 'productos'
                     ? 'bg-[#111111] text-white'
                     : 'bg-transparent text-[#52525B] hover:text-[#111111]'
                 }`}
               >
                 <ShoppingBag size={14} />
-                <span>Catálogo Tienda ({products.length})</span>
+                <span>Productos de tienda ({products.length})</span>
               </button>
             )}
           </div>
@@ -360,7 +368,7 @@ export default function VitrinaPanelPage() {
                 limpiarFormularioProducto();
                 setMostrarFormProducto(true);
               }}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border-none"
+              className="min-h-[42px] px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border-none"
             >
               <Plus size={14} />
               <span>Nuevo producto</span>
@@ -376,11 +384,11 @@ export default function VitrinaPanelPage() {
           </div>
         ) : !org ? (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-8 text-center">
-            <h2 className="m-0 font-display text-2xl font-semibold text-[#111111]">
-              Aún no hay organización activa
+            <h2 className="m-0 font-sans text-xl font-bold text-[#111111]">
+              Tu página pública aún se está activando
             </h2>
             <p className="mt-2 mb-0 text-sm text-[#52525B] max-w-md mx-auto">
-              Aplica las migraciones `migration-multitenant-rbac.sql` y `migration-vitrina-editorial.sql` en Supabase para habilitar la vitrina pública de tu salón.
+              Recarga la vista en unos segundos. Si este mensaje continúa, escríbenos a soporte para verificar tu estudio.
             </p>
           </section>
         ) : tab === 'pedidos' ? (
@@ -597,8 +605,8 @@ export default function VitrinaPanelPage() {
                       required
                       value={prodName}
                       onChange={(e) => setProdName(e.target.value)}
-                      placeholder="Ej. Shampoo Nutritivo Sin Sulfatos"
-                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
+                      placeholder="Ej. Kit de cuidado en casa"
+                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg px-3.5 py-2.5 text-sm text-[#111111]"
                     />
                   </label>
 
@@ -628,8 +636,8 @@ export default function VitrinaPanelPage() {
                       type="text"
                       value={prodCategory}
                       onChange={(e) => setProdCategory(e.target.value)}
-                      placeholder="Cuidado Capilar, Styling, Kits…"
-                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm text-[#111111]"
+                      placeholder="Cuidado en casa, kits, accesorios…"
+                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg px-3.5 py-2.5 text-sm text-[#111111]"
                     />
                   </label>
 
@@ -690,11 +698,11 @@ export default function VitrinaPanelPage() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     <select
                       value={varGroup}
                       onChange={(e) => setVarGroup(e.target.value as VariantGroupKind)}
-                      className="bg-white border border-[#E4E4E7] rounded-xl px-3 py-2 text-xs text-[#111111]"
+                      className="min-w-0 bg-white border border-[#E4E4E7] rounded-lg px-3 py-2 text-xs text-[#111111]"
                     >
                       <option value="ml">Mililitros (ml)</option>
                       <option value="presentacion">Presentación</option>
@@ -706,20 +714,20 @@ export default function VitrinaPanelPage() {
                       value={varLabel}
                       onChange={(e) => setVarLabel(e.target.value)}
                       placeholder="Ej. 250 ml"
-                      className="bg-white border border-[#E4E4E7] rounded-xl px-3 py-2 text-xs text-[#111111]"
+                      className="min-w-0 bg-white border border-[#E4E4E7] rounded-lg px-3 py-2 text-xs text-[#111111]"
                     />
                     <input
                       type="number"
                       min={0}
                       value={varPriceOverride}
                       onChange={(e) => setVarPriceOverride(e.target.value)}
-                      placeholder="Precio COP variante (opc.)"
-                      className="bg-white border border-[#E4E4E7] rounded-xl px-3 py-2 text-xs font-mono tabular-nums text-[#111111]"
+                      placeholder="Precio (opcional)"
+                      className="min-w-0 bg-white border border-[#E4E4E7] rounded-lg px-3 py-2 text-xs font-mono tabular-nums text-[#111111]"
                     />
                     <button
                       type="button"
                       onClick={agregarVarianteForm}
-                      className="px-3 py-2 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] cursor-pointer"
+                      className="min-w-0 px-3 py-2 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] cursor-pointer"
                     >
                       + Añadir variante
                     </button>
@@ -772,11 +780,11 @@ export default function VitrinaPanelPage() {
             {products.length === 0 ? (
               <section className="bg-white rounded-xl border border-[#E4E4E7] p-10 text-center">
                 <Package size={26} className="text-[#71717A] mx-auto mb-3" />
-                <h2 className="m-0 font-display text-xl font-semibold text-[#111111]">
+                <h2 className="m-0 font-sans text-xl font-bold text-[#111111]">
                   Tu catálogo de tienda está vacío
                 </h2>
                 <p className="mt-1.5 mb-0 text-xs text-[#52525B] max-w-sm mx-auto leading-relaxed">
-                  Agrega shampoos, mascarillas o kits de mantenimiento en casa para vender por WhatsApp desde tu vitrina pública.
+                  Agrega productos de venta al público, kits o accesorios para recibir pedidos por WhatsApp desde tu página pública.
                 </p>
               </section>
             ) : (

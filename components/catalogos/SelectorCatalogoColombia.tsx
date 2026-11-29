@@ -37,11 +37,11 @@ export interface ItemCatalogoSeleccionado {
 }
 
 const OPCIONES_VERTICAL: ReadonlyArray<{ id: VerticalSalon; label: string }> = [
-  { id: 'hair_studio', label: 'Peluquería y Color' },
+  { id: 'hair_studio', label: 'Peluquería y color' },
   { id: 'barber_studio', label: 'Barbería' },
-  { id: 'nail_bar', label: 'Uñas, Cejas y Pestañas' },
-  { id: 'spa_estetica', label: 'Spa y Estética' },
-  { id: 'beauty_lounge', label: 'Maquillaje y Eventos' },
+  { id: 'nail_bar', label: 'Uñas, cejas y pestañas' },
+  { id: 'spa_estetica', label: 'Spa y estética' },
+  { id: 'beauty_lounge', label: 'Maquillaje y eventos' },
 ];
 
 export function mapearCategoriaCatalogoADb(

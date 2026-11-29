@@ -38,6 +38,7 @@ interface ResultadoCargaCotizacionPublica {
   confirmado: boolean;
   esPlanProIA: boolean;
   brandPrimaryColor: string;
+  brandLogoUrl: string | null;
   brandLegalFooter: string | null;
 }
 
@@ -52,6 +53,7 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
     confirmado: false,
     esPlanProIA: false,
     brandPrimaryColor: '#111111',
+    brandLogoUrl: null,
     brandLegalFooter: null,
   };
 
@@ -77,6 +79,7 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
     let confirmado = false;
     let esPlanProIA = !cotizacion.conMarcaVelli;
     let brandPrimaryColor = normalizarHexVelvet(cotizacion.colorSalon, '#111111');
+    let brandLogoUrl: string | null = null;
     let brandLegalFooter: string | null = null;
 
     try {
@@ -122,7 +125,7 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
                 .maybeSingle(),
               admin
                 .from('brand_settings')
-                .select('primary_color, legal_footer')
+                .select('primary_color, logo_url, legal_footer')
                 .eq('organization_id', orgIdEfectivo)
                 .maybeSingle(),
             ]);
@@ -138,10 +141,14 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
           }
           const bs = brandRow as {
             primary_color?: string | null;
+            logo_url?: string | null;
             legal_footer?: string | null;
           } | null;
           if (bs?.primary_color) {
             brandPrimaryColor = normalizarHexVelvet(bs.primary_color, '#111111');
+          }
+          if (bs?.logo_url && /^https?:\/\//i.test(bs.logo_url.trim())) {
+            brandLogoUrl = bs.logo_url.trim();
           }
           if (bs?.legal_footer?.trim()) {
             brandLegalFooter = bs.legal_footer.trim();
@@ -160,6 +167,7 @@ const cargarEnPeticion = cache(async (token: string): Promise<ResultadoCargaCoti
       confirmado,
       esPlanProIA,
       brandPrimaryColor,
+      brandLogoUrl,
       brandLegalFooter,
     };
   } catch (err) {
@@ -192,6 +200,7 @@ export default async function CotizacionPublicaPage({
     confirmado,
     esPlanProIA,
     brandPrimaryColor,
+    brandLogoUrl,
     brandLegalFooter,
   } = await cargarEnPeticion(token);
 
@@ -246,17 +255,25 @@ export default async function CotizacionPublicaPage({
           <header className="p-6 border-b border-[#E4E4E7] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="w-11 h-11 rounded-lg text-white font-bold text-sm flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: brandPrimaryColor }}
-                >
-                  {inicialesEstudio}
-                </div>
+                {brandLogoUrl ? (
+                  <img
+                    src={brandLogoUrl}
+                    alt={cotizacion.salon}
+                    className="w-11 h-11 rounded-lg object-cover border border-[#E4E4E7] bg-white shrink-0"
+                  />
+                ) : (
+                  <div
+                    className="w-11 h-11 rounded-lg text-white font-bold text-sm flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: brandPrimaryColor }}
+                  >
+                    {inicialesEstudio}
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <p className="font-sans text-[11px] uppercase tracking-[0.06em] text-[#71717A] font-semibold">
-                    Comprobante de Cotización
+                  <p className="font-sans text-xs text-[#71717A] font-medium">
+                    Cotización de servicio
                   </p>
-                  <h1 className="font-sans text-xl font-bold tracking-tight text-[#111111] truncate mt-0.5 capitalize">
+                  <h1 className="font-sans text-xl font-bold tracking-tight text-[#111111] truncate mt-0.5">
                     {cotizacion.salon}
                   </h1>
                 </div>
@@ -276,7 +293,7 @@ export default async function CotizacionPublicaPage({
               ) : cotizacion.vigente ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] font-sans text-xs font-medium">
                   <Clock size={12} />
-                  Vigencia activa · Hora Bogotá ({fechaFormateada})
+                  Válida hasta el {fechaFormateada}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FFFBEB] border border-[#B45309]/25 text-[#B45309] font-sans text-xs font-medium">
@@ -287,7 +304,7 @@ export default async function CotizacionPublicaPage({
 
             <div className="pt-3 border-t border-[#E4E4E7] flex items-end justify-between gap-3">
               <div>
-                <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] block">
+                <span className="font-sans text-xs font-medium text-[#71717A] block">
                   Total cotizado ({cotizacion.moneda})
                 </span>
                 <div className="font-sans text-3xl font-bold tabular-nums text-[#111111] tracking-tight mt-0.5">
@@ -312,13 +329,13 @@ export default async function CotizacionPublicaPage({
 
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-medium">
                   <UserCheck size={13} className="text-[#52525B]" />
-                  <span className="capitalize">
+                  <span>
                     {estilistaNombre || 'Especialista del estudio'}
                   </span>
                 </div>
               </div>
 
-              <h2 className="font-sans text-lg font-bold tracking-tight text-[#111111] capitalize">
+              <h2 className="font-sans text-lg font-bold tracking-tight text-[#111111]">
                 {cotizacion.servicio}
               </h2>
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sin conexión — Velli Pro</title>
+  <title>Sin conexión · Veli</title>
   <style>
     body {
       margin: 0;
@@ -11,45 +11,49 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #FAF6EF;
-      color: #2A241C;
-      font-family: Georgia, 'Times New Roman', serif;
+      background: #FAFAFA;
+      color: #111111;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
       text-align: center;
       padding: 24px;
       box-sizing: border-box;
     }
+    main {
+      background: #FFFFFF;
+      border: 1px solid #E4E4E7;
+      border-radius: 12px;
+      padding: 32px 24px;
+      max-width: 360px;
+      width: 100%;
+    }
     .logo {
-      width: 56px;
-      height: 56px;
-      border-radius: 13px;
-      background: linear-gradient(160deg, #2D5A27 0%, #14241A 100%);
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      background: #111111;
       margin: 0 auto 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-style: italic;
-      font-size: 34px;
-      color: #E8C290;
+      font-weight: 700;
+      font-size: 20px;
+      color: #FFFFFF;
     }
-    h1 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.02em; }
-    h1 em { color: #8A5A2E; }
+    h1 { font-size: 20px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.02em; }
     p {
-      font-family: -apple-system, 'Segoe UI', sans-serif;
       font-size: 14px;
-      color: #6B6256;
-      max-width: 300px;
+      color: #52525B;
       margin: 0 auto 20px;
       line-height: 1.5;
     }
     button {
-      font-family: -apple-system, 'Segoe UI', sans-serif;
-      font-weight: 700;
+      font-weight: 600;
       font-size: 14px;
-      color: #fff;
-      background: #2D5A27;
+      color: #FFFFFF;
+      background: #111111;
       border: none;
-      border-radius: 999px;
-      padding: 13px 28px;
+      border-radius: 8px;
+      padding: 11px 22px;
       cursor: pointer;
     }
   </style>
@@ -57,8 +61,8 @@
 <body>
   <main>
     <div class="logo">V</div>
-    <h1>Sin <em>conexión</em></h1>
-    <p>No pudimos cargar esta página. Revisa tu conexión a internet e intenta de nuevo — tus datos siguen a salvo.</p>
+    <h1>Sin conexión</h1>
+    <p>No pudimos cargar esta página. Revisa tu conexión a internet e intenta de nuevo; tu información sigue protegida.</p>
     <button onclick="location.reload()">Reintentar</button>
   </main>
 </body>

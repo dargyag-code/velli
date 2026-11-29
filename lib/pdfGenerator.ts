@@ -4,14 +4,14 @@ import { formatDate, getTratamientoBg, getTratamientoTextColor } from './utils';
 import { resolveFotoUrl } from './storage';
 import { buildRecomendacionProductos } from './diagnosticEngine';
 import { getProfile, updateProfile } from './profile';
+import { normalizarHexVelvet, VELI_DEFAULT_PRIMARY_COLOR } from './organizations/brand';
 import { APP_HOST } from './sitio';
 
-// ── Editorial palette (alineado a Mejoras.html · A4 · forest + gold) ──────
-// FOREST_DEFAULT es el acento Velli; dentro de generateConsultaPDF se
-// shadowea con el color_primario del perfil (marca del salón, paso 2 del
-// onboarding) cuando la estilista personalizó su marca.
-const FOREST_DEFAULT = '#2D5A27';
-const FOREST_DEEP = '#14241A';
+// ── Paleta editorial de impresión A4 · Veli ────────────────────────────────
+// FOREST_DEFAULT usa el primario neutro (#111111) y admite personalización
+// mediante `color_primario` del estudio validado con `normalizarHexVelvet`.
+const FOREST_DEFAULT = VELI_DEFAULT_PRIMARY_COLOR;
+const FOREST_DEEP = '#18181B';
 const GOLD = '#E8C290';
 const GOLD_DEEP = '#B47E4D';
 const CREAM = '#F5EDDC';
@@ -110,10 +110,6 @@ function cap(s: string | undefined): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function isHex6(v: string | undefined): v is string {
-  return !!v && /^#[0-9A-Fa-f]{6}$/.test(v);
-}
-
 // ── Main export ────────────────────────────────────────────────────────────
 
 export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta): Promise<void> {
@@ -126,13 +122,8 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
   const folio = buildFolio(consulta);
   const today = formatDate(consulta.fecha);
 
-  // ── Marca del salón (paso 2 del onboarding) ──────────────────────────────
-  // El color principal del perfil tiñe los acentos (shadowing de
-  // FOREST_DEFAULT); el logo y el nombre del salón visten el header. Sin
-  // personalización (o sin red), el PDF sale con la marca Velli de siempre.
   const profile = await getProfile().catch(() => null);
-  const colorMarca = profile?.colorPrimario;
-  const FOREST = isHex6(colorMarca) ? colorMarca : FOREST_DEFAULT;
+  const FOREST = normalizarHexVelvet(profile?.colorPrimario, FOREST_DEFAULT);
 
   let logo: { dataUrl: string; w: number; h: number } | null = null;
   if (profile?.logoUrl) {
@@ -202,7 +193,7 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
     doc.setFontSize(7);
     setTextColor(TEXT_FAINT);
     doc.setFont('courier', 'normal');
-    const right = `· ${APP_HOST} · ${folio} · página ${pageNo}${totalHint ? ` de ${totalHint}` : ''} ·`;
+    const right = `${APP_HOST} · ${folio} · página ${pageNo}${totalHint ? ` de ${totalHint}` : ''}`;
     doc.text(right, pageW - margin, fy + 0, { align: 'right', baseline: 'middle' });
   };
 
@@ -275,10 +266,7 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
       doc.setFont('times', 'normal');
       doc.setFontSize(15);
       setTextColor(CREAM);
-      doc.text('Velli', margin + logoBoxW + 4, 17.2);
-      doc.setFont('times', 'italic');
-      setTextColor(GOLD);
-      doc.text(' · Pro', margin + logoBoxW + 4 + doc.getTextWidth('Velli'), 17.2);
+      doc.text('Veli', margin + logoBoxW + 4, 17.2);
     }
 
     doc.setFont('helvetica', 'bold');
@@ -351,10 +339,10 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
     setTextColor(TEXT_GRAY);
 
     const stripItems: string[] = [];
-    if (clienta.telefono) stripItems.push(`· ${clienta.telefono}`);
-    if (clienta.edad) stripItems.push(`· ${clienta.edad} años`);
-    stripItems.push(`· consulta #${consulta.numeroConsulta}`);
-    stripItems.push(`· ${today}`);
+    if (clienta.telefono) stripItems.push(clienta.telefono);
+    if (clienta.edad) stripItems.push(`${clienta.edad} años`);
+    stripItems.push(`consulta #${consulta.numeroConsulta}`);
+    stripItems.push(today);
     const cellW = contentW / stripItems.length;
     stripItems.forEach((s, i) => {
       doc.text(s, margin + i * cellW, 61);
@@ -379,16 +367,12 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
   };
 
   // ── editorial section head ───────────────────────────────────────────────
-  const sectionHead = (num: string, eyebrow: string, title: string) => {
+  const sectionHead = (_num: string, eyebrow: string, title: string) => {
     need(20);
-    doc.setFont('courier', 'normal');
-    doc.setFontSize(8);
-    setTextColor(TEXT_MUTED);
-    doc.text(`· ${num}`, margin, y);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7);
     setTextColor(FOREST);
-    doc.text(eyebrow.toUpperCase(), margin + 7, y, { charSpace: 0.7 });
+    doc.text(eyebrow.toUpperCase(), margin, y, { charSpace: 0.7 });
 
     doc.setFont('times', 'normal');
     doc.setFontSize(15);
@@ -576,7 +560,7 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
   if (consulta.fotoAntes) photos.push({ src: consulta.fotoAntes, label: 'Antes' });
   if (consulta.fotoDespues) photos.push({ src: consulta.fotoDespues, label: 'Después' });
   if (consulta.fotoAnalisis && consulta.fotoAnalisis[0]) {
-    photos.push({ src: consulta.fotoAnalisis[0], label: 'Análisis IA' });
+    photos.push({ src: consulta.fotoAnalisis[0], label: 'Registro fotográfico' });
   }
   if (photos.length > 0) {
     need(38);
@@ -719,17 +703,13 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
     { title: 'Refresh días 2-3', items: consulta.resultado.cuidadoCasa.refresh },
     { title: 'Evitar', items: consulta.resultado.cuidadoCasa.evitar },
   ];
-  routineBlocks.forEach((blk, i) => {
+  routineBlocks.forEach((blk) => {
     if (!blk.items?.length) return;
     need(10 + blk.items.length * 5);
-    doc.setFont('courier', 'normal');
-    doc.setFontSize(8);
-    setTextColor(TEXT_MUTED);
-    doc.text(`· ${String(i + 1).padStart(2, '0')}`, margin, y);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     setTextColor(FOREST);
-    doc.text(blk.title.toUpperCase(), margin + 7, y, { charSpace: 0.6 });
+    doc.text(blk.title.toUpperCase(), margin, y, { charSpace: 0.6 });
     y += 4.5;
     blk.items.forEach((it) => {
       need(5);
@@ -851,9 +831,9 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
     recommendationsPanel(consulta.resultado.notasAdicionales);
   }
 
-  // ── Section 08 · Notas de la estilista ───────────────────────────────────
+  // ── Section 08 · Notas del especialista ──────────────────────────────────
   if (consulta.notasEstilista || consulta.satisfaccion) {
-    sectionHead('08', 'Estilista', 'Observaciones del servicio');
+    sectionHead('08', 'Especialista', 'Observaciones del servicio');
     if (consulta.notasEstilista) {
       const nLines = doc.splitTextToSize(consulta.notasEstilista, contentW - 4) as string[];
       need(nLines.length * 4 + 4);
@@ -917,7 +897,7 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
   if (hasAnalisis) {
     addNewPage();
     y = margin + 6;
-    sectionHead('10', 'Registro', 'Captura del análisis IA');
+    sectionHead('10', 'Registro', 'Registro fotográfico');
     const angleLabels = ['Frontal', 'Lateral', 'Corona'];
     const photoGap2 = 3;
     const slots = Math.min(consulta.fotoAnalisis!.length, 3);
@@ -934,7 +914,7 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
       doc.setFont('courier', 'normal');
       doc.setFontSize(7);
       setTextColor('#F0E6D0');
-      doc.text(`· ${(angleLabels[i] || `Foto ${i + 1}`).toUpperCase()}`, x + 2.5, y + slotH - 2.4, { charSpace: 0.6 });
+      doc.text((angleLabels[i] || `Foto ${i + 1}`).toUpperCase(), x + 2.5, y + slotH - 2.4, { charSpace: 0.6 });
     }
     y += slotH + 4;
   }
@@ -942,7 +922,7 @@ export async function generateConsultaPDF(clienta: Clienta, consulta: Consulta):
   // Final footer (with total page count)
   drawFooter(pageNo, pageNo);
 
-  doc.save(`Velli-${clienta.nombre.replace(/\s+/g, '_')}-${consulta.fecha}.pdf`);
+  doc.save(`Veli-${clienta.nombre.replace(/\s+/g, '_')}-${consulta.fecha}.pdf`);
 
   // Checklist de inicio: marcar el primer PDF descargado (una sola vez,
   // fire-and-forget — la descarga jamás se bloquea por esto).

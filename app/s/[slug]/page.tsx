@@ -94,11 +94,11 @@ export default async function StorefrontPublicPage({
     return (
       <main className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
         <section className="w-full max-w-md mx-auto bg-white rounded-xl border border-[#E4E4E7] p-7 text-center">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#111111] mb-2">
-            Vitrina no encontrada
+          <h1 className="font-sans text-xl font-bold tracking-tight text-[#111111] mb-2">
+            Página pública no encontrada
           </h1>
           <p className="font-sans text-sm text-[#52525B]">
-            Verifica el enlace compartido por tu salón o solicita uno actualizado.
+            Verifica que el enlace compartido por el estudio esté bien escrito o solicita uno actualizado.
           </p>
         </section>
       </main>

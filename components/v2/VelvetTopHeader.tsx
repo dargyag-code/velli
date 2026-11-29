@@ -7,6 +7,8 @@ import {
   BarChart3,
   Calendar,
   ExternalLink,
+  Flower2,
+  Gem,
   PanelLeftClose,
   PanelLeftOpen,
   Scissors,
@@ -15,8 +17,9 @@ import {
   Sparkles,
   Store,
   Users,
+  Wand2,
 } from 'lucide-react';
-import type { VerticalSalon } from '@/lib/flags/verticales';
+import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
 import {
   mostrarAccesoPlanesPorRol,
   obtenerEtiquetaWorkspacePorVertical,
@@ -29,18 +32,39 @@ import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscrip
 import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
 import SubscriptionBanner from '@/components/subscription/SubscriptionBanner';
 
-let rolOrganizacionCacheado: OrgRole | null | undefined;
-let slugOrganizacionCacheado: string | null | undefined;
-let verticalOrganizacionCacheada: VerticalSalon | null | undefined;
+import {
+  HEADER_CACHE_CLEARED_EVENT,
+  actualizarCacheOrganizacionHeader,
+  leerCacheOrganizacionHeader,
+  limpiarCacheOrganizacionHeader,
+} from '@/lib/organizations/headerCache';
 
-export function actualizarCacheOrganizacionHeader(patch: {
-  rol?: OrgRole | null;
-  slug?: string | null;
-  vertical?: VerticalSalon | null;
-}) {
-  if (patch.rol !== undefined) rolOrganizacionCacheado = patch.rol;
-  if (patch.slug !== undefined) slugOrganizacionCacheado = patch.slug;
-  if (patch.vertical !== undefined) verticalOrganizacionCacheada = patch.vertical;
+export {
+  actualizarCacheOrganizacionHeader,
+  leerCacheOrganizacionHeader,
+  limpiarCacheOrganizacionHeader,
+};
+
+export type NombreIconoWorkspaceVertical = 'Scissors' | 'Gem' | 'Flower2' | 'Wand2';
+
+export function obtenerNombreIconoWorkspacePorVertical(
+  vertical?: VerticalSalon | string | null
+): NombreIconoWorkspaceVertical {
+  const v = normalizarVerticalSalon(vertical);
+  if (v === 'nail_bar') return 'Gem';
+  if (v === 'spa_estetica') return 'Flower2';
+  if (v === 'beauty_lounge') return 'Wand2';
+  return 'Scissors';
+}
+
+export function obtenerIconoWorkspacePorVertical(
+  vertical?: VerticalSalon | string | null
+): React.ComponentType<{ size?: number; className?: string }> {
+  const nombre = obtenerNombreIconoWorkspacePorVertical(vertical);
+  if (nombre === 'Gem') return Gem;
+  if (nombre === 'Flower2') return Flower2;
+  if (nombre === 'Wand2') return Wand2;
+  return Scissors;
 }
 
 export function VeliLogoMark({
@@ -106,19 +130,35 @@ export default function VelvetTopHeader({
 }: VelvetTopHeaderProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
-  const [nombreLocal, setNombreLocal] = useState('Tu Estudio');
+  const [nombreLocal, setNombreLocal] = useState('Mi estudio');
   const [ciudadLocal, setCiudadLocal] = useState('Colombia');
   const [esProPlus, setEsProPlus] = useState(false);
   const [subLocal, setSubLocal] = useState<SuscripcionEfectiva | null>(null);
+  const cacheInicial = leerCacheOrganizacionHeader();
   const [slugLocal, setSlugLocal] = useState<string | null>(
-    slugOrganizacionCacheado ?? null
+    cacheInicial.slug ?? null
   );
   const [rolLocal, setRolLocal] = useState<OrgRole | null | undefined>(
-    rolProp !== undefined ? rolProp : rolOrganizacionCacheado
+    rolProp !== undefined ? rolProp : cacheInicial.rol
   );
   const [verticalLocal, setVerticalLocal] = useState<VerticalSalon | null | undefined>(
-    verticalProp !== undefined ? verticalProp : verticalOrganizacionCacheada
+    verticalProp !== undefined ? verticalProp : cacheInicial.vertical
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleCleared = () => {
+      setNombreLocal('Mi estudio');
+      setCiudadLocal('Colombia');
+      setEsProPlus(false);
+      setSubLocal(null);
+      setSlugLocal(null);
+      setRolLocal(rolProp !== undefined ? rolProp : undefined);
+      setVerticalLocal(verticalProp !== undefined ? verticalProp : undefined);
+    };
+    window.addEventListener(HEADER_CACHE_CLEARED_EVENT, handleCleared);
+    return () => window.removeEventListener(HEADER_CACHE_CLEARED_EVENT, handleCleared);
+  }, [rolProp, verticalProp]);
 
   useEffect(() => {
     try {
@@ -143,25 +183,26 @@ export default function VelvetTopHeader({
 
   useEffect(() => {
     if (rolProp !== undefined) {
-      rolOrganizacionCacheado = rolProp;
+      actualizarCacheOrganizacionHeader({ rol: rolProp });
       setRolLocal(rolProp);
     }
   }, [rolProp]);
 
   useEffect(() => {
     if (verticalProp !== undefined) {
-      verticalOrganizacionCacheada = verticalProp;
+      actualizarCacheOrganizacionHeader({ vertical: verticalProp });
       setVerticalLocal(verticalProp);
     }
   }, [verticalProp]);
 
   useEffect(() => {
+    const cacheActual = leerCacheOrganizacionHeader();
     const necesitaPerfil = nombreProp === undefined || ciudadProp === undefined;
     const necesitaSub = true;
     const necesitaOrg =
-      (rolProp === undefined && rolOrganizacionCacheado === undefined) ||
-      (verticalProp === undefined && verticalOrganizacionCacheada === undefined) ||
-      slugOrganizacionCacheado === undefined;
+      (rolProp === undefined && cacheActual.rol === undefined) ||
+      (verticalProp === undefined && cacheActual.vertical === undefined) ||
+      cacheActual.slug === undefined;
     if (!necesitaPerfil && !necesitaSub && !necesitaOrg) return;
 
     let cancelado = false;
@@ -172,18 +213,22 @@ export default function VelvetTopHeader({
     ]).then(([prof, sub, org]) => {
       if (cancelado) return;
       if (org) {
-        rolOrganizacionCacheado = org.role;
-        slugOrganizacionCacheado = org.slug || null;
-        verticalOrganizacionCacheada = org.vertical;
+        actualizarCacheOrganizacionHeader({
+          rol: org.role,
+          slug: org.slug || null,
+          vertical: org.vertical,
+        });
         setRolLocal(org.role);
         setSlugLocal(org.slug || null);
         setVerticalLocal(org.vertical);
         if (org.name?.trim()) setNombreLocal(org.name.trim());
         if (org.city?.trim()) setCiudadLocal(org.city.trim());
       } else if (necesitaOrg) {
-        rolOrganizacionCacheado = null;
-        slugOrganizacionCacheado = null;
-        verticalOrganizacionCacheada = null;
+        actualizarCacheOrganizacionHeader({
+          rol: null,
+          slug: null,
+          vertical: null,
+        });
         setRolLocal(null);
         setVerticalLocal(null);
       }
@@ -221,8 +266,15 @@ export default function VelvetTopHeader({
   const rolEfectivo = rolProp !== undefined ? rolProp : rolLocal;
   const verticalEfectiva = verticalProp !== undefined ? verticalProp : verticalLocal;
   const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
+  const WorkspaceVerticalIcon = obtenerIconoWorkspacePorVertical(verticalEfectiva);
   const tabsVisibles = obtenerTabsNavegacionPorRol(rolEfectivo, verticalEfectiva);
   const mostrarPlanes = mostrarAccesoPlanesPorRol(rolEfectivo);
+  const nombrePlanCorto =
+    subLocal?.plan === 'pro_ia'
+      ? 'Corporativo'
+      : subLocal?.plan === 'pro'
+        ? 'Salón'
+        : 'Estudio';
 
   const isTabActive = (href: string) => {
     if (href === '/') return pathname === '/';
@@ -257,7 +309,7 @@ export default function VelvetTopHeader({
             </Link>
             {!collapsed && mostrarPlanes && (
               <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-                {esProPlus ? 'Pro+' : 'Studio'}
+                {nombrePlanCorto}
               </span>
             )}
           </div>
@@ -275,7 +327,7 @@ export default function VelvetTopHeader({
 
           <nav aria-label="Navegación principal" className="space-y-1">
             {tabsVisibles.map((tab) => {
-              const Icon = TAB_ICONS[tab.key];
+              const Icon = tab.key === 'workspace' ? WorkspaceVerticalIcon : TAB_ICONS[tab.key];
               const active = isTabActive(tab.href);
               return (
                 <Link
@@ -397,7 +449,7 @@ export default function VelvetTopHeader({
               </>
             ) : (
               <>
-                <Scissors size={14} />
+                <WorkspaceVerticalIcon size={14} />
                 <span>{etiquetaWorkspace.accionAbrir}</span>
               </>
             )}
@@ -413,7 +465,7 @@ export default function VelvetTopHeader({
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-white border-t border-[#E4E4E7] px-1.5 flex items-center justify-around"
       >
         {tabsVisibles.slice(0, 5).map((tab) => {
-          const Icon = TAB_ICONS[tab.key];
+          const Icon = tab.key === 'workspace' ? WorkspaceVerticalIcon : TAB_ICONS[tab.key];
           const active = isTabActive(tab.href);
           return (
             <Link

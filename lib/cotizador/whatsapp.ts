@@ -8,6 +8,7 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import type { Metadata } from 'next';
+import { esColorMarcaProhibido } from '@/lib/organizations/brand';
 import { COLOR_VELLI } from '@/lib/profile';
 import { APP_URL } from '@/lib/sitio';
 import { enlaceWhatsApp } from '@/lib/whatsapp';
@@ -118,11 +119,13 @@ export function armarEnlaceWhatsAppCotizacion(datos: DatosEnlaceWhatsAppCotizaci
   };
 }
 
-/** Normaliza el color hexadecimal del salón o cae al verde Velli por defecto. */
+/** Normaliza el color hexadecimal del estudio aplicando fallback seguro Base Neutra Veli (#111111). */
 export function normalizarColorSalon(color?: string | null): string {
-  if (!color) return COLOR_VELLI;
-  const limpio = color.trim();
-  return /^#[0-9a-fA-F]{3,8}$/.test(limpio) ? limpio : COLOR_VELLI;
+  const limpio = (color ?? '').trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(limpio) || esColorMarcaProhibido(limpio)) {
+    return COLOR_VELLI;
+  }
+  return limpio;
 }
 
 /** Extrae la IP del cliente desde los encabezados HTTP para rate-limiting. */

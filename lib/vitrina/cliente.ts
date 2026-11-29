@@ -150,7 +150,7 @@ export async function crearCatalogProduct(
       organization_id: input.organizationId,
       name: input.name.trim(),
       slug,
-      category: input.category.trim() || 'Cuidado Capilar',
+      category: input.category.trim() || 'Cuidado en casa',
       description: input.description?.trim() || null,
       price_cop: Math.max(0, Math.round(input.priceCop)),
       variants_json: sanitizarVariantesProducto(input.variants ?? []),

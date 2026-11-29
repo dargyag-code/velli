@@ -13,8 +13,7 @@ export default function ConsentimientoImagenesPage() {
         Consentimiento de imágenes · Datos de salud
       </h1>
       <p className="text-xs text-[#52525B] mb-6 leading-relaxed">
-        Se firma en la ficha del cliente. Sin esta firma vigente, la cámara no se activa en los
-        módulos clínicos protegidos.
+        Se firma en la ficha del cliente antes de adjuntar fotografías de evolución o registrar datos sensibles de atención.
       </p>
 
       <BannerPlaceholder version={CONSENTIMIENTO_VERSIONES.consentimiento_imagenes} />

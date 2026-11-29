@@ -898,7 +898,7 @@ export default function VitrinaPublicaClient({
                     <span className="font-mono tabular-nums">{citaConfirmada.timeLabel}</span>
                   </p>
                   <p className="m-0 text-xs text-[#52525B] leading-relaxed">
-                    Tu solicitud ya quedó agendada en el salón. Confírmala en un toque por WhatsApp.
+                    Tu cita quedó reservada en el estudio. Confírmala por WhatsApp a continuación.
                   </p>
                 </div>
                 <a
@@ -914,30 +914,28 @@ export default function VitrinaPublicaClient({
               </div>
             ) : (
               <form onSubmit={confirmarSolicitudCita} className="space-y-4">
-                {/* 1. Fecha */}
                 <label className="block">
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
-                    1. Elige la fecha (hora Colombia)
+                  <span className="block font-sans text-xs font-semibold text-[#111111] mb-1">
+                    Fecha de la cita
                   </span>
                   <input
                     type="date"
                     min={hoyBogota}
                     value={fechaCita}
                     onChange={(e) => setFechaCita(e.target.value)}
-                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#111111]"
+                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#111111]"
                   />
                 </label>
 
-                {/* 2. Especialista */}
                 <div>
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1.5">
-                    2. Especialista
+                  <span className="block font-sans text-xs font-semibold text-[#111111] mb-1.5">
+                    Especialista
                   </span>
                   {cargandoSlots ? (
-                    <div className="skeleton-shimmer h-11 rounded-xl" />
+                    <div className="skeleton-shimmer h-11 rounded-lg" />
                   ) : especialistasAgenda.length === 0 ? (
-                    <p className="m-0 text-xs text-[#52525B] p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                      No hay especialistas activas para agendar en línea en este momento.
+                    <p className="m-0 text-xs text-[#52525B] p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7]">
+                      No hay especialistas disponibles para agendar en línea en este momento.
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
@@ -951,7 +949,7 @@ export default function VitrinaPublicaClient({
                               setSpecialistIdElegida(sp.id);
                               setHoraElegida('');
                             }}
-                            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-all cursor-pointer ${
+                            className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
                               activa
                                 ? 'text-white border-transparent'
                                 : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5]'
@@ -967,11 +965,10 @@ export default function VitrinaPublicaClient({
                   )}
                 </div>
 
-                {/* 3. Horas disponibles */}
                 {especialistaActual && (
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1.5">
-                      3. Hora disponible
+                    <span className="block font-sans text-xs font-semibold text-[#111111] mb-1.5">
+                      Horario disponible
                     </span>
                     {especialistaActual.slots.length === 0 ? (
                       <p className="m-0 text-xs text-[#52525B] p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">

@@ -126,7 +126,7 @@ export async function firmarConsentimiento(params: {
 }): Promise<ConsentimientoClienta> {
   const nombre = params.nombreFirmante.trim();
   if (nombre.length < 5) {
-    throw new Error('Escribe el nombre completo de la clienta (firma digital).');
+    throw new Error('Escribe el nombre completo del cliente para registrar la firma.');
   }
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();

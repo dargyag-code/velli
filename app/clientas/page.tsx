@@ -45,7 +45,7 @@ export default function ClientasPage() {
   const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
   const [tabCrm, setTabCrm] = useState<TabCRM>('directorio');
   const [umbralDias, setUmbralDias] = useState<TramoInactividadDias>(30);
-  const [salonNombre, setSalonNombre] = useState<string>('Tu Estudio');
+  const [salonNombre, setSalonNombre] = useState<string>('Mi estudio');
   const [vitrinaSlug, setVitrinaSlug] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
@@ -86,7 +86,15 @@ export default function ClientasPage() {
 
   const filtered = clientas
     .filter((c) => {
-      if (search && !c.nombre.toLowerCase().includes(search.toLowerCase())) return false;
+      if (search) {
+        const q = search.trim().toLowerCase();
+        const telDigitos = search.replace(/\D/g, '');
+        const coincideNombre = c.nombre.toLowerCase().includes(q);
+        const coincideTel =
+          (c.telefono || '').toLowerCase().includes(q) ||
+          (telDigitos.length >= 3 && (c.telefono || '').replace(/\D/g, '').includes(telDigitos));
+        if (!coincideNombre && !coincideTel) return false;
+      }
       if (hairClinical.packActivo && filterRizo !== 'todas') {
         if (!c.tipoRizoPrincipal?.startsWith(filterRizo)) return false;
       }
@@ -174,7 +182,7 @@ export default function ClientasPage() {
     { key: '1', label: 'Liso', count: counts['1'] },
     { key: '2', label: 'Ondulado', count: counts['2'] },
     { key: '3', label: 'Rizado', count: counts['3'] },
-    { key: '4', label: 'Coily', count: counts['4'] },
+    { key: '4', label: 'Afro / Crespo', count: counts['4'] },
   ];
 
   const filtroRizoActivo = hairClinical.packActivo && filterRizo !== 'todas';
@@ -190,10 +198,7 @@ export default function ClientasPage() {
         <div className="max-w-4xl mx-auto">
           <div className="flex items-end justify-between gap-3 mb-4">
             <div className="min-w-0">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                Directorio CRM · Retención BI
-              </span>
-              <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight">
+              <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111] leading-tight">
                 Clientes{' '}
                 {!loading && (
                   <span className="text-[#52525B] font-normal tabular-nums">
@@ -256,7 +261,7 @@ export default function ClientasPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar cliente por nombre…"
+              placeholder="Buscar cliente por nombre o WhatsApp…"
               className="flex-1 min-w-0 py-2 border-none bg-transparent outline-none text-sm font-sans text-[#111111] placeholder-[#71717A]"
             />
             {tabCrm === 'directorio' && (
@@ -264,7 +269,7 @@ export default function ClientasPage() {
                 type="button"
                 onClick={() => setShowFilters((v) => !v)}
                 aria-label="Ordenar"
-                className={`min-h-[38px] px-3 rounded-xl border-none flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
+                className={`min-h-[38px] px-3 rounded-lg border-none flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   showFilters || sort !== 'ultima'
                     ? 'bg-[#F4F4F5] text-[#111111]'
                     : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
@@ -463,13 +468,6 @@ export default function ClientasPage() {
                     ? ' · A–Z'
                     : ' · más visitas'}
               </span>
-              <button
-                type="button"
-                onClick={() => setShowFilters((v) => !v)}
-                className="min-h-[38px] px-2.5 rounded-lg bg-transparent border-none flex items-center gap-1.5 text-[#52525B] hover:text-[#111111] text-xs font-bold cursor-pointer"
-              >
-                <SlidersHorizontal size={13} /> Ordenar
-              </button>
             </div>
 
             {loading ? (
@@ -502,7 +500,7 @@ export default function ClientasPage() {
                     </Link>
                     <Link href="/" className="no-underline">
                       <Btn variant="outline" size="md" icon={<Sparkles size={14} />}>
-                        Ir a Cotizar
+                        Cotizar servicio
                       </Btn>
                     </Link>
                   </div>

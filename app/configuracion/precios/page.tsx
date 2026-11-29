@@ -120,43 +120,43 @@ function obtenerCategoriasServicioPorVertical(
   switch (vertical) {
     case 'barber_studio':
       return [
-        { valor: 'corte', etiqueta: 'Corte / Fade' },
-        { valor: 'otro', etiqueta: 'Barba & Afeitado' },
-        { valor: 'tratamiento', etiqueta: 'Ritual / Hidratación' },
-        { valor: 'peinado', etiqueta: 'Cejas / Diseño' },
-        { valor: 'color', etiqueta: 'Camuflaje / Color' },
+        { valor: 'corte', etiqueta: 'Corte / fade' },
+        { valor: 'otro', etiqueta: 'Barba y afeitado' },
+        { valor: 'tratamiento', etiqueta: 'Ritual / hidratación' },
+        { valor: 'peinado', etiqueta: 'Cejas / diseño' },
+        { valor: 'color', etiqueta: 'Camuflaje / color' },
       ];
     case 'nail_bar':
       return [
-        { valor: 'otro', etiqueta: 'Manicura / Semipermanente' },
-        { valor: 'tratamiento', etiqueta: 'Sistemas (Acrílico / Gel)' },
-        { valor: 'peinado', etiqueta: 'Pedicura / Spa Pies' },
-        { valor: 'corte', etiqueta: 'Retiro / Mantenimiento' },
+        { valor: 'otro', etiqueta: 'Manicura / semipermanente' },
+        { valor: 'tratamiento', etiqueta: 'Sistemas (acrílico / gel)' },
+        { valor: 'peinado', etiqueta: 'Pedicura / spa de pies' },
+        { valor: 'corte', etiqueta: 'Retiro / mantenimiento' },
       ];
     case 'spa_estetica':
       return [
-        { valor: 'tratamiento', etiqueta: 'Limpieza / Facial' },
-        { valor: 'otro', etiqueta: 'Masaje / Corporal' },
+        { valor: 'tratamiento', etiqueta: 'Limpieza / facial' },
+        { valor: 'otro', etiqueta: 'Masaje / corporal' },
         { valor: 'peinado', etiqueta: 'Depilación' },
-        { valor: 'corte', etiqueta: 'Protocolo en Cabina' },
+        { valor: 'corte', etiqueta: 'Protocolo en cabina' },
       ];
     case 'beauty_lounge':
       return [
-        { valor: 'peinado', etiqueta: 'Cejas / Laminado' },
-        { valor: 'tratamiento', etiqueta: 'Pestañas / Lifting' },
-        { valor: 'otro', etiqueta: 'Maquillaje Social / Novia' },
-        { valor: 'corte', etiqueta: 'Ondas / Peinado' },
+        { valor: 'peinado', etiqueta: 'Cejas / laminado' },
+        { valor: 'tratamiento', etiqueta: 'Pestañas / lifting' },
+        { valor: 'otro', etiqueta: 'Maquillaje social / novia' },
+        { valor: 'corte', etiqueta: 'Ondas / peinado' },
       ];
     case 'hair_studio':
     default:
       return [
         { valor: 'corte', etiqueta: 'Corte' },
         { valor: 'tratamiento', etiqueta: 'Tratamiento' },
-        { valor: 'color', etiqueta: 'Color / Tinte' },
-        { valor: 'decoloracion', etiqueta: 'Decoloración / Mechas' },
-        { valor: 'alisado', etiqueta: 'Alisado / Queratina' },
-        { valor: 'rizos', etiqueta: 'Rizos / Definición' },
-        { valor: 'peinado', etiqueta: 'Peinado / Cepillado' },
+        { valor: 'color', etiqueta: 'Color / tinte' },
+        { valor: 'decoloracion', etiqueta: 'Decoloración / mechas' },
+        { valor: 'alisado', etiqueta: 'Alisado / queratina' },
+        { valor: 'rizos', etiqueta: 'Rizos / definición' },
+        { valor: 'peinado', etiqueta: 'Peinado / cepillado' },
         { valor: 'otro', etiqueta: 'Otro' },
       ];
   }
@@ -168,18 +168,18 @@ function obtenerTiposProductoPorVertical(
   if (vertical === 'hair_studio') {
     return [
       { valor: 'tinte', etiqueta: 'Tinte' },
-      { valor: 'oxidante', etiqueta: 'Oxidante / Revelador' },
+      { valor: 'oxidante', etiqueta: 'Oxidante / revelador' },
       { valor: 'decolorante', etiqueta: 'Decolorante' },
-      { valor: 'matizador', etiqueta: 'Matizador / Toner' },
-      { valor: 'tratamiento', etiqueta: 'Tratamiento / Plex' },
+      { valor: 'matizador', etiqueta: 'Matizador / toner' },
+      { valor: 'tratamiento', etiqueta: 'Tratamiento / plex' },
       { valor: 'otro', etiqueta: 'Otro insumo' },
     ];
   }
   return [
     { valor: 'tratamiento', etiqueta: 'Insumo principal' },
-    { valor: 'otro', etiqueta: 'Kit / Desechables' },
-    { valor: 'oxidante', etiqueta: 'Preparador / Solución' },
-    { valor: 'tinte', etiqueta: 'Gel / Pigmento' },
+    { valor: 'otro', etiqueta: 'Kit / desechables' },
+    { valor: 'oxidante', etiqueta: 'Preparador / solución' },
+    { valor: 'tinte', etiqueta: 'Gel / pigmento' },
   ];
 }
 
@@ -207,6 +207,7 @@ export default function ConfiguracionPreciosPage() {
   const [importandoCatalogo, setImportandoCatalogo] = useState(false);
   const [guardandoImportacion, setGuardandoImportacion] = useState(false);
   const [verticalOrg, setVerticalOrg] = useState<VerticalSalon>('hair_studio');
+  const [verticalExplorador, setVerticalExplorador] = useState<VerticalSalon>('hair_studio');
   const [cityCodeCatalogo, setCityCodeCatalogo] = useState<CodigoCiudadColombia>('BOG');
   const [segmentoCatalogo, setSegmentoCatalogo] = useState<SegmentoMercadoColombia>('estandar');
   const [errorRestriccionServicio, setErrorRestriccionServicio] = useState<string | null>(null);
@@ -310,6 +311,7 @@ export default function ConfiguracionPreciosPage() {
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
       setVerticalOrg(verticalActiva);
+      setVerticalExplorador(verticalActiva);
       if (orgCtx?.id) {
         listarMiembrosOrganizacionCliente(supabase, orgCtx.id)
           .then(setMiembrosOrg)
@@ -882,7 +884,10 @@ export default function ConfiguracionPreciosPage() {
   };
 
   const handleAgregarEstilista = async () => {
-    if (!nuevaEstilistaNombre.trim()) return;
+    if (!nuevaEstilistaNombre.trim()) {
+      showToast('Ingresa el nombre del especialista', 'error');
+      return;
+    }
     setGuardandoEstilista(true);
     try {
       const creada = await crearEstilista({
@@ -1188,6 +1193,11 @@ export default function ConfiguracionPreciosPage() {
     servicioActual,
   ]);
 
+  const miembrosOcupadosSet = useMemo(
+    () => new Set(estilistas.filter((e) => e.activo && e.memberId).map((e) => e.memberId!)),
+    [estilistas]
+  );
+
   const costoUnitarioPreview = useMemo(() => {
     const cant = Number(prodCantidad);
     const costo = Number(prodCosto.replace(/\D/g, ''));
@@ -1208,16 +1218,13 @@ export default function ConfiguracionPreciosPage() {
           <button
             type="button"
             onClick={() => router.push('/configuracion')}
-            aria-label="Volver a Configuración"
+            aria-label="Volver a configuración"
             className="min-w-[44px] min-h-[44px] rounded-full bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft size={18} />
           </button>
           <div className="min-w-0">
-            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-              Veli · Calibración del Estudio
-            </span>
-            <h1 className="m-0 mt-0.5 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
+            <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
               {hairClinical.packActivo
                 ? 'Servicios, catálogo químico y comisiones'
                 : 'Servicios, insumos y comisiones'}
@@ -1237,7 +1244,7 @@ export default function ConfiguracionPreciosPage() {
                 : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
             }`}
           >
-            1. Servicios y Tarifas
+            Servicios y tarifas
           </button>
 
           <button
@@ -1251,8 +1258,8 @@ export default function ConfiguracionPreciosPage() {
           >
             <span>
               {hairClinical.packActivo
-                ? '2. Catálogo Químico ($/g y $/ml)'
-                : '2. Insumos y Costos'}
+                ? 'Catálogo químico ($/g y $/ml)'
+                : 'Insumos y costos'}
             </span>
             {!tienePlanPro && <Lock size={12} />}
           </button>
@@ -1266,7 +1273,7 @@ export default function ConfiguracionPreciosPage() {
                 : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
             }`}
           >
-            <span>3. Equipo y Comisiones</span>
+            <span>Equipo y comisiones</span>
             {!tienePlanPro && <Lock size={12} />}
           </button>
         </div>
@@ -1283,12 +1290,16 @@ export default function ConfiguracionPreciosPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setImportandoCatalogo((v) => !v);
+                    setImportandoCatalogo((v) => {
+                      const next = !v;
+                      if (next) setVerticalExplorador(verticalOrg);
+                      return next;
+                    });
                     setCreandoServicio(false);
                   }}
                   className="min-h-[40px] px-3.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Sparkles size={13} /> Importar desde Catálogo Colombia
+                  <Sparkles size={13} /> Importar desde catálogo Colombia
                 </button>
                 <button
                   type="button"
@@ -1306,8 +1317,8 @@ export default function ConfiguracionPreciosPage() {
             {importandoCatalogo && (
               <SelectorCatalogoColombia
                 modo="importacion"
-                vertical={verticalOrg}
-                onChangeVertical={setVerticalOrg}
+                vertical={verticalExplorador}
+                onChangeVertical={setVerticalExplorador}
                 cityCode={cityCodeCatalogo}
                 onChangeCityCode={setCityCodeCatalogo}
                 segmento={segmentoCatalogo}
@@ -1331,8 +1342,8 @@ export default function ConfiguracionPreciosPage() {
                       onChange={(e) => setNuevoServicioNombre(e.target.value)}
                       placeholder={
                         hairClinical.packActivo
-                          ? 'Ej. Balayage Alta Precisión, Hidratación profunda…'
-                          : 'Ej. Manicura Rusa, Diseño de Barba, Protocolo Hidratante…'
+                          ? 'Ej. Balayage de alta precisión, Hidratación profunda…'
+                          : 'Ej. Manicura rusa, Diseño de barba, Protocolo hidratante…'
                       }
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
                     />
@@ -1419,7 +1430,7 @@ export default function ConfiguracionPreciosPage() {
                             : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:border-[#E4E4E7]'
                       }`}
                     >
-                      <span className="capitalize">{srv.nombre}</span>
+                      <span>{srv.nombre}</span>
                       <span
                         className={`tabular-nums text-[11px] font-semibold ${
                           seleccionado ? 'text-[#E4E4E7]' : 'text-[#52525B]'
@@ -1454,17 +1465,14 @@ export default function ConfiguracionPreciosPage() {
             <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-5">
               <div className="flex justify-between items-center flex-wrap gap-2">
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                    Identidad, duración y reglas de cobro
-                  </span>
-                  <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     {servicioActual.nombre}
                   </h2>
                 </div>
                 <div className="flex items-center gap-2">
                   {plantillasMap[servicioActual.id] && servicioActual.activo && (
-                    <span className="px-3 py-1 rounded-full bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-xs font-bold">
-                      Tarifa activa · v{plantillasMap[servicioActual.id].version}
+                    <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] text-xs font-bold">
+                      Tarifa vigente
                     </span>
                   )}
                   <button
@@ -1747,11 +1755,6 @@ export default function ConfiguracionPreciosPage() {
                     <Sliders size={17} className="text-[#111111]" />
                   </div>
                   <div>
-                    <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] block">
-                      {hairClinical.packActivo
-                        ? 'Fórmula sin báscula por servicio'
-                        : 'Costo directo de materiales por atención'}
-                    </span>
                     <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                       {hairClinical.packActivo
                         ? `Consumo base · ${servicioActual.nombre}`
@@ -1854,13 +1857,10 @@ export default function ConfiguracionPreciosPage() {
                   <Package size={17} className="text-[#111111]" />
                 </div>
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#111111] block">
-                    Inventario de insumos
-                  </span>
                   <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     {hairClinical.packActivo
-                      ? 'Catálogo Químico ($/g y $/ml)'
-                      : 'Catálogo de Insumos del Estudio'}
+                      ? 'Catálogo químico ($/g y $/ml)'
+                      : 'Catálogo de insumos del estudio'}
                   </h2>
                 </div>
               </div>
@@ -1876,8 +1876,8 @@ export default function ConfiguracionPreciosPage() {
                     onChange={(e) => setProdNombre(e.target.value)}
                     placeholder={
                       hairClinical.packActivo
-                        ? 'Ej. Tubo tinte 60g, Oxidante 20 vol'
-                        : 'Ej. Base Rubber 15ml, Kit desechable, Cuchillas…'
+                        ? 'Ej. Tubo tinte 60 g, Oxidante 20 vol'
+                        : 'Ej. Base rubber 15 ml, Kit desechable, Cuchillas…'
                     }
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
@@ -2220,9 +2220,6 @@ export default function ConfiguracionPreciosPage() {
                   <Users size={17} className="text-[#111111]" />
                 </div>
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                    Talento del estudio
-                  </span>
                   <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     Equipo de especialistas
                   </h2>
@@ -2232,6 +2229,7 @@ export default function ConfiguracionPreciosPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                 <input
                   type="text"
+                  maxLength={80}
                   value={nuevaEstilistaNombre}
                   onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
                   placeholder="Nombre del especialista…"
@@ -2239,6 +2237,7 @@ export default function ConfiguracionPreciosPage() {
                 />
                 <input
                   type="tel"
+                  maxLength={32}
                   value={nuevaEstilistaTelefono}
                   onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
                   placeholder="WhatsApp (ej. 300 123 4567)"
@@ -2250,11 +2249,15 @@ export default function ConfiguracionPreciosPage() {
                   className="min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs text-[#111111]"
                 >
                   <option value="">Sin cuenta vinculada (solo nómina)</option>
-                  {miembrosOrg.map((m) => (
-                    <option key={m.userId} value={m.userId}>
-                      {m.displayLabel}
-                    </option>
-                  ))}
+                  {miembrosOrg.map((m) => {
+                    const ocupada = miembrosOcupadosSet.has(m.userId);
+                    return (
+                      <option key={m.userId} value={m.userId} disabled={ocupada}>
+                        {m.displayLabel}
+                        {ocupada ? ' · ya vinculada' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>
@@ -2292,6 +2295,7 @@ export default function ConfiguracionPreciosPage() {
                             />
                             <input
                               type="tel"
+                              maxLength={32}
                               value={editEstTelefono}
                               onChange={(ev) => setEditEstTelefono(ev.target.value)}
                               placeholder="WhatsApp (ej. 300 123 4567)"
@@ -2303,11 +2307,24 @@ export default function ConfiguracionPreciosPage() {
                               className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#111111]"
                             >
                               <option value="">Sin cuenta vinculada</option>
-                              {miembrosOrg.map((m) => (
-                                <option key={m.userId} value={m.userId}>
-                                  {m.displayLabel}
-                                </option>
-                              ))}
+                              {miembrosOrg.map((m) => {
+                                const ocupadaPorOtro = estilistas.some(
+                                  (otro) =>
+                                    otro.id !== e.id &&
+                                    otro.activo &&
+                                    otro.memberId === m.userId
+                                );
+                                return (
+                                  <option
+                                    key={m.userId}
+                                    value={m.userId}
+                                    disabled={ocupadaPorOtro}
+                                  >
+                                    {m.displayLabel}
+                                    {ocupadaPorOtro ? ' · ya vinculada' : ''}
+                                  </option>
+                                );
+                              })}
                             </select>
                           </div>
                           <div className="flex items-center gap-2">
@@ -2347,18 +2364,14 @@ export default function ConfiguracionPreciosPage() {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs sm:text-sm font-bold text-[#111111] capitalize truncate">
+                            <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
                               {e.nombre}
                             </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                                e.activo
-                                  ? 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/25'
-                                  : 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]'
-                              }`}
-                            >
-                              {e.activo ? 'Activo' : 'Inactivo'}
-                            </span>
+                            {!e.activo && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]">
+                                Inactivo
+                              </span>
+                            )}
                             {miembroVinculado && (
                               <span className="px-2 py-0.5 rounded-md bg-white border border-[#E4E4E7] text-[10px] font-semibold text-[#111111]">
                                 Cuenta vinculada: {miembroVinculado.displayLabel}
@@ -2396,7 +2409,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               ) : (
                 <p className="m-0 text-xs text-[#71717A]">
-                  Agrega tus especialistas para liquidar comisiones automáticamente en Reportes BI.
+                  Agrega tus especialistas para liquidar comisiones automáticamente en Reportes y nómina.
                 </p>
               )}
             </section>
@@ -2407,9 +2420,6 @@ export default function ConfiguracionPreciosPage() {
                   <Percent size={17} className="text-[#111111]" />
                 </div>
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                    Esquema de nómina
-                  </span>
                   <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     Reglas de comisión
                   </h2>
@@ -2442,7 +2452,7 @@ export default function ConfiguracionPreciosPage() {
                         key={e.id}
                         type="button"
                         onClick={() => setComEstilistaId(e.id)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer capitalize ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           active
                             ? 'bg-[#111111] text-white border-[#111111]'
                             : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
@@ -2478,7 +2488,7 @@ export default function ConfiguracionPreciosPage() {
                         key={s.id}
                         type="button"
                         onClick={() => setComServicioId(s.id)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer capitalize ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           active
                             ? 'bg-[#111111] text-white border-[#111111]'
                             : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
@@ -2607,8 +2617,8 @@ export default function ConfiguracionPreciosPage() {
                         className="flex justify-between items-center gap-3 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs"
                       >
                         <div className="min-w-0">
-                          <strong className="text-[#111111] capitalize">{nomEst}</strong>{' '}
-                          <span className="text-[#52525B] capitalize">· {nomSrv} →</span>{' '}
+                          <strong className="text-[#111111]">{nomEst}</strong>{' '}
+                          <span className="text-[#52525B]">· {nomSrv} →</span>{' '}
                           <span className="font-bold text-[#111111] tabular-nums">
                             {c.tipo === 'porcentaje' ? `${c.valor}%` : formatearPrecioCop(c.valor)}
                           </span>{' '}
@@ -2627,11 +2637,11 @@ export default function ConfiguracionPreciosPage() {
                             <button
                               type="button"
                               onClick={() => iniciarEdicionReglaComision(c)}
-                              aria-label="Editar regla (crea versión nueva)"
+                              aria-label="Editar regla de comisión"
                               className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Edit3 size={13} />
-                              <span>Versionar</span>
+                              <span>Editar</span>
                             </button>
                             <button
                               type="button"
@@ -2650,23 +2660,23 @@ export default function ConfiguracionPreciosPage() {
               )}
             </section>
 
-            <section className="bg-[#111111] border border-[#27272A] rounded-xl p-5 sm:p-6 text-white space-y-4">
+            <section className="bg-white border border-[#E4E4E7] rounded-xl p-5 sm:p-6 text-[#111111] space-y-4">
               <div className="flex justify-between items-center gap-3">
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] block">
-                    Simulador de Rentabilidad en Vivo
-                  </span>
-                  <h2 className="m-0 mt-0.5 font-display text-2xl font-semibold tracking-tight !text-white capitalize">
-                    {servicioActual?.nombre ?? 'Servicio'}
+                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    Simulador de rentabilidad
                   </h2>
+                  <p className="m-0 mt-0.5 text-xs text-[#52525B]">
+                    {servicioActual?.nombre ?? 'Selecciona un servicio'}
+                  </p>
                 </div>
-                <div className="w-11 h-11 rounded-xl bg-white/10 border border-[#E4E4E7]/25 flex items-center justify-center shrink-0">
-                  <Calculator size={20} className="text-[#E4E4E7]" />
+                <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
+                  <Calculator size={18} className="text-[#111111]" />
                 </div>
               </div>
 
               <div>
-                <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                   Servicio a simular
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -2677,10 +2687,10 @@ export default function ConfiguracionPreciosPage() {
                         key={s.id}
                         type="button"
                         onClick={() => setServicioId(s.id)}
-                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer capitalize ${
+                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           active
-                            ? 'bg-[#E4E4E7] text-[#111111] border-[#E4E4E7]'
-                            : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                            ? 'bg-[#111111] text-white border-[#111111]'
+                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                         }`}
                       >
                         {s.nombre}
@@ -2691,7 +2701,7 @@ export default function ConfiguracionPreciosPage() {
               </div>
 
               <div>
-                <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                   Especialista
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -2700,8 +2710,8 @@ export default function ConfiguracionPreciosPage() {
                     onClick={() => setSimEstilistaId('')}
                     className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       simEstilistaId === ''
-                        ? 'bg-[#E4E4E7] text-[#111111] border-[#E4E4E7]'
-                        : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                        ? 'bg-[#111111] text-white border-[#111111]'
+                        : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                     }`}
                   >
                     Regla general del estudio
@@ -2713,10 +2723,10 @@ export default function ConfiguracionPreciosPage() {
                         key={e.id}
                         type="button"
                         onClick={() => setSimEstilistaId(e.id)}
-                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer capitalize ${
+                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           active
-                            ? 'bg-[#E4E4E7] text-[#111111] border-[#E4E4E7]'
-                            : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                            ? 'bg-[#111111] text-white border-[#111111]'
+                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                         }`}
                       >
                         {e.nombre}
@@ -2729,7 +2739,7 @@ export default function ConfiguracionPreciosPage() {
               {mostrarControlesCapilares && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                       Largo
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -2742,8 +2752,8 @@ export default function ConfiguracionPreciosPage() {
                             onClick={() => setSimLargo(o.valor)}
                             className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                               active
-                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                             }`}
                           >
                             {o.etiqueta}
@@ -2754,7 +2764,7 @@ export default function ConfiguracionPreciosPage() {
                   </div>
 
                   <div>
-                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                       Densidad
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -2767,8 +2777,8 @@ export default function ConfiguracionPreciosPage() {
                             onClick={() => setSimDensidad(o.valor)}
                             className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                               active
-                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                             }`}
                           >
                             {o.etiqueta}
@@ -2779,7 +2789,7 @@ export default function ConfiguracionPreciosPage() {
                   </div>
 
                   <div>
-                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                       Estado de la fibra
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -2792,8 +2802,8 @@ export default function ConfiguracionPreciosPage() {
                             onClick={() => setSimEstado(o.valor)}
                             className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                               active
-                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                             }`}
                           >
                             {o.etiqueta}
@@ -2804,7 +2814,7 @@ export default function ConfiguracionPreciosPage() {
                   </div>
 
                   <div>
-                    <span className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-1.5">
+                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                       Porcentaje de canas
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -2817,8 +2827,8 @@ export default function ConfiguracionPreciosPage() {
                             onClick={() => setSimCanas(o.valor)}
                             className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
                               active
-                                ? 'bg-[#FAFAFA] text-[#111111] border-[#FAFAFA]'
-                                : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                             }`}
                           >
                             {o.etiqueta}
@@ -2831,24 +2841,24 @@ export default function ConfiguracionPreciosPage() {
               )}
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                <div className="p-3.5 rounded-xl bg-white/10 border border-white/15">
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
+                <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
                     Precio al público
                   </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-white tabular-nums tracking-tight mt-1">
+                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
                     {formatearPrecioCop(simulacion.resPrecio.precioCalculado)}
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-white/10 border border-white/15">
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
+                <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
                     {mostrarControlesCapilares ? 'Química estimada' : 'Insumos estimados'}
                   </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-white tabular-nums tracking-tight mt-1">
+                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
                     {formatearPrecioCop(simulacion.resCosto.costoTotal)}
                   </div>
                   {mostrarControlesCapilares && simulacion.resCosto.gramosTinte > 0 && (
-                    <div className="font-mono text-[11px] font-semibold text-[#E4E4E7] tabular-nums mt-1">
+                    <div className="font-mono text-[11px] font-semibold text-[#52525B] tabular-nums mt-1">
                       {simulacion.resCosto.gramosTinte}g
                       {simulacion.usaOx
                         ? ` · ${simulacion.resCosto.mlOxidanteRedondeado}ml`
@@ -2857,11 +2867,11 @@ export default function ConfiguracionPreciosPage() {
                   )}
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-white/10 border border-white/15">
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7]">
+                <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
                     Comisión especialista
                   </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-white tabular-nums tracking-tight mt-1">
+                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
                     {formatearPrecioCop(simulacion.resComision.comision)}
                   </div>
                 </div>
@@ -2869,17 +2879,23 @@ export default function ConfiguracionPreciosPage() {
                 <div
                   className={`p-3.5 rounded-xl border ${
                     simulacion.resComision.alertaMargenBajo
-                      ? 'bg-[#B45309]/25 border-[#B45309]/60'
-                      : 'bg-[#15803D]/25 border-[#15803D]/60'
+                      ? 'bg-[#FFFBEB] border-[#B45309]/40'
+                      : 'bg-[#FAFAFA] border-[#E4E4E7]'
                   }`}
                 >
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                    Utilidad neta estudio
+                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                    Utilidad neta del estudio
                   </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-white tabular-nums tracking-tight mt-1">
+                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
                     {formatearPrecioCop(simulacion.resComision.margenSalon)}
                   </div>
-                  <div className="font-mono text-xs font-semibold text-white/90 tabular-nums mt-0.5">
+                  <div
+                    className={`font-mono text-xs font-semibold tabular-nums mt-0.5 ${
+                      simulacion.resComision.alertaMargenBajo
+                        ? 'text-[#B45309]'
+                        : 'text-[#15803D]'
+                    }`}
+                  >
                     Margen: {simulacion.resComision.margenPorcentaje}%
                   </div>
                 </div>
@@ -2910,7 +2926,7 @@ export default function ConfiguracionPreciosPage() {
               )}
 
               {mostrarControlesCapilares && simulacion.avisos.length > 0 && (
-                <div className="text-xs text-[#E4E4E7] leading-relaxed">
+                <div className="text-xs text-[#52525B] leading-relaxed">
                   {simulacion.avisos.map((a) => a.mensaje).join(' · ')}
                 </div>
               )}

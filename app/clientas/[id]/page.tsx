@@ -30,11 +30,16 @@ import { getClientaById, getConsultasByClienta, deleteClienta, updateClienta } f
 import { useVerticalPacks } from '@/lib/flags';
 import {
   CATALOGO_VARIABLES,
+  calcularTotalesNetosCotizacionConAjustes,
   formatearPrecioCop,
+  listarAjustesCotizaciones,
+  listarCotizacionesOperativasSilla,
   listarCotizacionesPorClienta,
   type Cotizacion,
+  type CotizacionAjuste,
   type VariablesCotizacion,
 } from '@/lib/cotizador';
+import { canPerformOrgAction } from '@/lib/organizations';
 import { Clienta, Consulta } from '@/lib/types';
 import { formatDate, getRizoLabel } from '@/lib/utils';
 import { showToast } from '@/lib/toast';
@@ -69,6 +74,7 @@ function chipsVariablesCapilares(variables?: VariablesCotizacion): string[] {
 
 function SeccionCotizacionesClienta({
   cotizaciones,
+  ajustesPorCotizacion,
   clientaId,
   mostrarChipsCapilares,
   etiquetaShortWorkspace,
@@ -76,6 +82,7 @@ function SeccionCotizacionesClienta({
   onVerTodas,
 }: {
   cotizaciones: Cotizacion[];
+  ajustesPorCotizacion: Record<string, CotizacionAjuste[]>;
   clientaId: string;
   mostrarChipsCapilares: boolean;
   etiquetaShortWorkspace: string;
@@ -110,18 +117,15 @@ function SeccionCotizacionesClienta({
     <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-            Trazabilidad Financiera & Servicios
-          </span>
-          <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
-            Cotizaciones y Cierres ({cotizaciones.length})
+          <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
+            Historial de cotizaciones ({cotizaciones.length})
           </h2>
         </div>
         {limite && cotizaciones.length > limite && onVerTodas && (
           <button
             type="button"
             onClick={onVerTodas}
-            className="min-h-[40px] px-3 rounded-xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] cursor-pointer transition-colors"
+            className="min-h-[40px] px-3 rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] cursor-pointer transition-colors"
           >
             Ver todas →
           </button>
@@ -132,9 +136,12 @@ function SeccionCotizacionesClienta({
         {visibles.map((cot) => {
           const fechaIso = (cot.cobradoAt || cot.createdAt || '').slice(0, 10);
           const fechaLegible = fechaIso ? formatDate(fechaIso) : 'Reciente';
+          const ajustesCot = ajustesPorCotizacion[cot.id] ?? [];
           const montoMostrado =
             cot.estado === 'cobrada'
-              ? (cot.precioCobrado ?? cot.precioCotizado)
+              ? ajustesCot.length > 0
+                ? calcularTotalesNetosCotizacionConAjustes(cot, ajustesCot).precioCobradoNeto
+                : (cot.precioCobrado ?? cot.precioCotizado)
               : cot.precioCotizado;
           const consentimientoDigital = cot.perfilExtendido?.['consentimientoAceptado'] === true;
           const etiquetasVars = mostrarChipsCapilares
@@ -150,23 +157,23 @@ function SeccionCotizacionesClienta({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="m-0 font-sans text-sm font-bold text-[#111111] capitalize">
+                    <h3 className="m-0 font-sans text-sm font-bold text-[#111111]">
                       {cot.servicioNombre}
                     </h3>
                     {cot.estado === 'cobrada' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-[10px] font-bold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-[10px] font-bold">
                         <CheckCircle2 size={11} /> Cobrada
                       </span>
                     ) : cot.estado === 'enviada' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] text-[10px] font-bold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] text-[10px] font-bold">
                         <Clock size={11} /> Por cobrar
                       </span>
                     ) : cot.estado === 'anulada' ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#E4E4E7] text-[#52525B] text-[10px] font-bold">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#E4E4E7] text-[#52525B] text-[10px] font-bold">
                         Anulada
                       </span>
                     ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10px] font-bold">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10px] font-bold">
                         Borrador
                       </span>
                     )}
@@ -176,7 +183,7 @@ function SeccionCotizacionesClienta({
                       {fechaLegible}
                     </span>
                     <span>·</span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#111111] capitalize">
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#111111]">
                       <UserCheck size={12} className="text-[#111111]" />
                       {especialista}
                     </span>
@@ -255,9 +262,9 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
   return (
     <div className="space-y-4">
       {fotoP && fotoU && (
-        <section className="bg-[#111111] border border-[#27272A] relative overflow-hidden rounded-xl p-5 text-white">
-          <div className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#E4E4E7] mb-3">
-            Evolución · primera vs última visita
+        <section className="bg-white border border-[#E4E4E7] relative overflow-hidden rounded-xl p-5 text-[#111111]">
+          <div className="font-sans text-xs font-semibold text-[#52525B] mb-3">
+            Evolución entre primera y última visita
           </div>
           <div className="grid grid-cols-2 gap-3">
             {[
@@ -274,11 +281,11 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
                 <img
                   src={foto}
                   alt={label}
-                  className="w-full aspect-square object-cover rounded-xl border border-[#E4E4E7]/35"
+                  className="w-full aspect-square object-cover rounded-xl border border-[#E4E4E7]"
                 />
-                <div className="absolute bottom-0 left-0 right-0 bg-[#111111]/75 backdrop-blur-sm rounded-b-xl px-3 py-2 text-left">
-                  <p className="m-0 text-xs font-bold text-white">{label}</p>
-                  <p className="m-0 font-mono text-[10px] text-[#E4E4E7] tabular-nums">
+                <div className="absolute bottom-0 left-0 right-0 bg-white/90 backdrop-blur-sm border-t border-[#E4E4E7] rounded-b-xl px-3 py-2 text-left">
+                  <p className="m-0 text-xs font-bold text-[#111111]">{label}</p>
+                  <p className="m-0 font-mono text-[10px] text-[#52525B] tabular-nums">
                     {sub}
                   </p>
                 </div>
@@ -368,6 +375,9 @@ export default function ClientaPage() {
   const [clienta, setClienta] = useState<Clienta | null>(null);
   const [consultas, setConsultas] = useState<Consulta[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
+  const [ajustesPorCotizacion, setAjustesPorCotizacion] = useState<
+    Record<string, CotizacionAjuste[]>
+  >({});
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('info');
   const [showDelete, setShowDelete] = useState(false);
@@ -376,18 +386,46 @@ export default function ClientaPage() {
 
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState<Partial<Clienta>>({});
+  const [edadTexto, setEdadTexto] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [saveOk, setSaveOk] = useState(false);
 
+  const cargarCotizacionesSegunRol = useCallback(
+    async (org: OrganizacionPanelResumen | null) => {
+      if (org?.role === 'specialist') {
+        const cotsSpec = await listarCotizacionesOperativasSilla(org.id, {
+          soloPorCobrar: false,
+          clientaId: id,
+        }).catch(() => [] as Cotizacion[]);
+        return { cots: cotsSpec, ajustesMap: {} as Record<string, CotizacionAjuste[]> };
+      }
+      const cotsAdmin = await listarCotizacionesPorClienta(id).catch(() => [] as Cotizacion[]);
+      const cobradasIds = cotsAdmin.filter((x) => x.estado === 'cobrada').map((x) => x.id);
+      const ajustes =
+        cobradasIds.length > 0
+          ? await listarAjustesCotizaciones({ cotizacionIds: cobradasIds }).catch(
+              () => [] as CotizacionAjuste[]
+            )
+          : [];
+      const ajustesMap: Record<string, CotizacionAjuste[]> = {};
+      for (const aj of ajustes) {
+        if (!ajustesMap[aj.cotizacionId]) ajustesMap[aj.cotizacionId] = [];
+        ajustesMap[aj.cotizacionId].push(aj);
+      }
+      return { cots: cotsAdmin, ajustesMap };
+    },
+    [id]
+  );
+
   const load = useCallback(async () => {
     try {
-      const [c, cs, cots, org] = await Promise.all([
+      const [c, cs, org] = await Promise.all([
         getClientaById(id),
         getConsultasByClienta(id),
-        listarCotizacionesPorClienta(id).catch(() => [] as Cotizacion[]),
         obtenerOrganizacionActivaPanel().catch(() => null),
       ]);
       if (org) setOrgActiva(org);
+      const { cots, ajustesMap } = await cargarCotizacionesSegunRol(org);
       const withSignedPhotos = await Promise.all(
         cs.map(async (consulta) => {
           const [fotoAntes, fotoDespues, fotoAnalisis] = await Promise.all([
@@ -406,10 +444,11 @@ export default function ClientaPage() {
       setClienta(c || null);
       setConsultas(withSignedPhotos);
       setCotizaciones(cots);
+      setAjustesPorCotizacion(ajustesMap);
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, cargarCotizacionesSegunRol]);
 
   useEffect(() => {
     load();
@@ -417,22 +456,28 @@ export default function ClientaPage() {
 
   useEffect(() => {
     if (cotizacionesRefresh === 0) return;
-    listarCotizacionesPorClienta(id)
-      .then((cots) => setCotizaciones(cots))
+    cargarCotizacionesSegunRol(orgActiva)
+      .then(({ cots, ajustesMap }) => {
+        setCotizaciones(cots);
+        setAjustesPorCotizacion(ajustesMap);
+      })
       .catch(() => {});
-  }, [cotizacionesRefresh, id]);
+  }, [cotizacionesRefresh, orgActiva, cargarCotizacionesSegunRol]);
 
   const resumenFinanciero = useMemo(() => {
     const cobradas = cotizaciones.filter((c) => c.estado === 'cobrada');
-    const totalInvertido = cobradas.reduce(
-      (acc, c) => acc + (c.precioCobrado ?? c.precioCotizado),
-      0
-    );
+    const totalInvertido = cobradas.reduce((acc, c) => {
+      const ajustes = ajustesPorCotizacion[c.id] ?? [];
+      if (ajustes.length > 0) {
+        return acc + calcularTotalesNetosCotizacionConAjustes(c, ajustes).precioCobradoNeto;
+      }
+      return acc + (c.precioCobrado ?? c.precioCotizado);
+    }, 0);
     return {
       cantidadCierres: cobradas.length,
       totalInvertido,
     };
-  }, [cotizaciones]);
+  }, [cotizaciones, ajustesPorCotizacion]);
 
   const startEditing = () => {
     if (!clienta) return;
@@ -447,6 +492,7 @@ export default function ClientaPage() {
       embarazo: clienta.embarazo,
       nivelEstres: clienta.nivelEstres,
     });
+    setEdadTexto(clienta.edad > 0 ? String(clienta.edad) : '');
     setEditing(true);
     setTab('info');
   };
@@ -454,6 +500,7 @@ export default function ClientaPage() {
   const cancelEditing = () => {
     setEditing(false);
     setEditData({});
+    setEdadTexto('');
     setSaveOk(false);
   };
 
@@ -461,10 +508,11 @@ export default function ClientaPage() {
     if (!clienta) return;
     setSaving(true);
     try {
+      const edadNum = edadTexto.trim() === '' ? 0 : Math.max(0, Number(edadTexto) || 0);
       const updated: Clienta = {
         ...clienta,
         nombre: (editData.nombre ?? clienta.nombre).trim() || clienta.nombre,
-        edad: Number(editData.edad) || clienta.edad,
+        edad: edadNum,
         telefono: editData.telefono ?? clienta.telefono,
         email: editData.email || undefined,
         nivelEstres: (editData.nivelEstres as Clienta['nivelEstres']) ?? clienta.nivelEstres,
@@ -515,8 +563,8 @@ export default function ClientaPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] font-sans">
-        <div className="h-56 bg-[#111111] relative loading-pulse">
-          <div className="absolute top-12 left-4 min-w-[44px] min-h-[44px] rounded-full bg-white flex items-center justify-center">
+        <div className="h-56 bg-[#F4F4F5] border-b border-[#E4E4E7] relative animate-pulse">
+          <div className="absolute top-12 left-4 min-w-[44px] min-h-[44px] rounded-lg bg-white border border-[#E4E4E7] flex items-center justify-center">
             <ArrowLeft size={16} className="text-[#111111]" />
           </div>
         </div>
@@ -601,24 +649,28 @@ export default function ClientaPage() {
                   >
                     <Pencil size={15} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowDelete(true)}
-                    aria-label="Eliminar"
-                    className="min-w-[40px] min-h-[40px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    <MoreHorizontal size={17} />
-                  </button>
+                  {canPerformOrgAction(
+                    orgActiva ? { role: orgActiva.role, active: true } : null,
+                    'clients:delete'
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDelete(true)}
+                      aria-label="Eliminar"
+                      className="min-w-[40px] min-h-[40px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <MoreHorizontal size={17} />
+                    </button>
+                  )}
                 </>
               )}
             </div>
           </div>
 
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#71717A] tabular-nums">
-            FOLIO · {clienta.id.slice(0, 8).toUpperCase()} · DESDE{' '}
-            {new Date(clienta.fechaRegistro).getFullYear()}
+          <div className="font-sans text-xs font-medium text-[#71717A] tabular-nums">
+            Cliente desde {new Date(clienta.fechaRegistro).getFullYear()}
           </div>
-          <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold text-[#111111] tracking-tight mt-1 mb-3 truncate capitalize">
+          <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold text-[#111111] tracking-tight mt-1 mb-3 truncate">
             {clienta.nombre}
           </h1>
 
@@ -646,10 +698,10 @@ export default function ClientaPage() {
       <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-5">
         <div className="grid grid-cols-3 bg-white rounded-xl border border-[#E4E4E7] overflow-hidden mb-5">
           <div className="py-3.5 px-2.5 text-center border-r border-[#E4E4E7]">
-            <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-              Cierres BI
+            <div className="font-sans text-xs font-medium text-[#52525B]">
+              Servicios cobrados
             </div>
-            <div className="font-display text-xl font-bold text-[#111111] tabular-nums mt-0.5">
+            <div className="font-sans text-xl font-bold text-[#111111] tabular-nums mt-0.5">
               {resumenFinanciero.cantidadCierres}
             </div>
             <div className="text-[11px] text-[#71717A] tabular-nums">
@@ -658,17 +710,17 @@ export default function ClientaPage() {
           </div>
 
           <div className="py-3.5 px-2.5 text-center border-r border-[#E4E4E7]">
-            <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+            <div className="font-sans text-xs font-medium text-[#52525B]">
               Inversión total
             </div>
-            <div className="font-display text-base sm:text-xl font-bold text-[#15803D] tabular-nums mt-0.5 truncate">
+            <div className="font-sans text-base sm:text-xl font-bold text-[#15803D] tabular-nums mt-0.5 truncate">
               {formatearPrecioCop(resumenFinanciero.totalInvertido)}
             </div>
-            <div className="text-[11px] text-[#71717A]">en estudio</div>
+            <div className="text-[11px] text-[#71717A]">en el estudio</div>
           </div>
 
           <div className="py-3.5 px-2.5 text-center">
-            <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+            <div className="font-sans text-xs font-medium text-[#52525B]">
               Última visita
             </div>
             <div className="font-display text-sm sm:text-base font-bold text-[#111111] tabular-nums mt-1 truncate">
@@ -725,8 +777,8 @@ export default function ClientaPage() {
               <Input
                 label="Edad"
                 type="number"
-                value={String(editData.edad ?? '')}
-                onChange={(e) => setEditData((p) => ({ ...p, edad: Number(e.target.value) }))}
+                value={edadTexto}
+                onChange={(e) => setEdadTexto(e.target.value)}
                 placeholder="Años"
                 className="tabular-nums"
               />
@@ -761,13 +813,13 @@ export default function ClientaPage() {
                           key={nivel}
                           type="button"
                           onClick={() => setEditData((p) => ({ ...p, nivelEstres: nivel }))}
-                          className={`min-h-[46px] px-3 py-2 rounded-xl capitalize text-xs font-bold border transition-all cursor-pointer ${
+                          className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                             active
                               ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                           }`}
                         >
-                          {nivel}
+                          {nivel.charAt(0).toUpperCase() + nivel.slice(1)}
                         </button>
                       );
                     })}
@@ -883,37 +935,52 @@ export default function ClientaPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-white border border-[#E4E4E7] mb-5">
-              {[
+            {(() => {
+              const tieneFotosHistoricas = consultas.some(
+                (c) => (c.fotoAnalisis && c.fotoAnalisis.length > 0) || c.fotoAntes || c.fotoDespues
+              );
+              const tabsFicha = [
                 {
                   key: 'info' as const,
-                  label: hairClinical.packActivo ? 'Resumen & Legal' : 'Resumen & Notas',
+                  label: hairClinical.packActivo ? 'Resumen y consentimientos' : 'Resumen y notas',
                 },
                 { key: 'historial' as const, label: `Historial · ${totalEventosHistorial}` },
-                { key: 'galeria' as const, label: 'Galería' },
-              ].map(({ key, label }) => {
-                const active = tab === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setTab(key)}
-                    className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold tabular-nums transition-all cursor-pointer border-none ${
-                      active
-                        ? 'bg-[#111111] text-white'
-                        : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+                ...(tieneFotosHistoricas
+                  ? [{ key: 'galeria' as const, label: 'Galería' }]
+                  : []),
+              ];
+              return (
+                <div
+                  className={`grid ${
+                    tabsFicha.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+                  } gap-1.5 p-1.5 rounded-xl bg-white border border-[#E4E4E7] mb-5`}
+                >
+                  {tabsFicha.map(({ key, label }) => {
+                    const active = tab === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setTab(key)}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer border-none ${
+                          active
+                            ? 'bg-[#111111] text-white'
+                            : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {tab === 'info' && (
               <div className="space-y-4">
                 <SeccionCotizacionesClienta
                   cotizaciones={cotizaciones}
+                  ajustesPorCotizacion={ajustesPorCotizacion}
                   clientaId={clienta.id}
                   mostrarChipsCapilares={hairClinical.packActivo}
                   etiquetaShortWorkspace={etiquetaWorkspace.shortLabel}
@@ -956,13 +1023,15 @@ export default function ClientaPage() {
                         ? [
                             {
                               label: 'Nivel de estrés',
-                              value: clienta.nivelEstres || '—',
-                              cap: !!clienta.nivelEstres,
+                              value: clienta.nivelEstres
+                                ? clienta.nivelEstres.charAt(0).toUpperCase() +
+                                  clienta.nivelEstres.slice(1)
+                                : '—',
                             },
                           ]
                         : []),
                       { label: 'Registro', value: formatDate(clienta.fechaRegistro), mono: true },
-                    ].map(({ label, value, mono, cap, tabular }) => (
+                    ].map(({ label, value, mono, tabular }) => (
                       <div
                         key={label}
                         className="flex justify-between items-baseline gap-3 pb-2 border-b border-[#FAFAFA] last:border-none last:pb-0"
@@ -971,7 +1040,7 @@ export default function ClientaPage() {
                         <span
                           className={`text-sm font-semibold text-[#111111] text-right truncate ${
                             mono ? 'font-mono text-xs tabular-nums' : ''
-                          } ${tabular ? 'tabular-nums' : ''} ${cap ? 'capitalize' : ''}`}
+                          } ${tabular ? 'tabular-nums' : ''}`}
                         >
                           {value}
                         </span>
@@ -1089,6 +1158,7 @@ export default function ClientaPage() {
               <div className="space-y-6">
                 <SeccionCotizacionesClienta
                   cotizaciones={cotizaciones}
+                  ajustesPorCotizacion={ajustesPorCotizacion}
                   clientaId={clienta.id}
                   mostrarChipsCapilares={hairClinical.packActivo}
                   etiquetaShortWorkspace={etiquetaWorkspace.shortLabel}
@@ -1097,11 +1167,8 @@ export default function ClientaPage() {
                 {hairClinical.packActivo && (
                   <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6">
                     <div className="mb-4">
-                      <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                        Fichas Técnicas Previas
-                      </span>
-                      <h2 className="m-0 mt-0.5 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
-                        Diagnósticos Capilares ({consultas.length})
+                      <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
+                        Diagnósticos capilares ({consultas.length})
                       </h2>
                     </div>
                     <HistorialTimeline

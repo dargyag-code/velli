@@ -40,8 +40,8 @@ export default function PrivacidadPage() {
               consentimiento dentro de la aplicación.
             </li>
             <li>
-              <strong>De diagnósticos:</strong> tipo de fibra, porosidad, densidad, historial de
-              tratamientos, notas profesionales, fechas de citas y resultado del análisis con IA.
+              <strong>De diagnósticos e historial:</strong> tipo de fibra, porosidad, densidad, historial de
+              tratamientos, notas profesionales y fechas de citas.
             </li>
             <li>
               <strong>De cotizaciones y operación del estudio:</strong> servicios, plantillas de
@@ -66,35 +66,33 @@ export default function PrivacidadPage() {
             gestionados por Supabase. <strong>No los vendemos ni los compartimos con anunciantes.</strong>
           </p>
           <p className="mt-2">
-            <strong>Enlaces públicos de cotización (<code>/c/&lt;token&gt;</code>):</strong> al
+            <strong>Enlaces individuales de cotización (<code>/c/&lt;token&gt;</code>):</strong> al
             generar y enviar una cotización se crea un enlace único con un identificador aleatorio
             que puedes compartir por WhatsApp. Esa página pública muestra{' '}
             <strong>exclusivamente</strong> el nombre del estudio, el servicio cotizado, el valor en
             COP y la fecha de vigencia, <strong>sin exponer en ningún caso el nombre del cliente,
-            fotografías ni datos del diagnóstico o de salud capilar</strong>.
+            fotografías ni datos clínicos o de salud</strong>.
           </p>
         </section>
 
         <section>
           <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
-            4. Inteligencia artificial (Anthropic)
+            4. Infraestructura y alojamiento de datos
           </h2>
           <p>
-            El análisis con IA envía las fotografías a la API de Anthropic (modelos Claude), que
-            actúa como proveedor exclusivo de ese procesamiento, para validar la imagen y producir
-            el análisis. Según sus condiciones comerciales vigentes para la API, Anthropic no
-            utiliza estos datos para entrenar sus modelos. La fotografía se guarda en tu
-            almacenamiento privado dentro de Veli; tú decides si conservarla o eliminarla.
+            La información operativa y los archivos cargados con autorización se almacenan cifrados
+            en servidores gestionados por Supabase dentro del espacio privado de tu estudio; tú
+            decides en todo momento conservarlos, exportarlos o eliminarlos.
           </p>
           <p className="mt-2">
-            Supabase (almacenamiento) y Anthropic (IA) pueden procesar los datos en servidores
-            ubicados fuera de Colombia.
+            Los servidores de almacenamiento en la nube pueden operar fuera de Colombia bajo
+            estándares internacionales de cifrado en tránsito y en reposo.
           </p>
         </section>
 
         <section>
           <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
-            5. Aislamiento multi-tenant
+            5. Separación estricta de datos por negocio
           </h2>
           <p>
             Cada organización solo accede a sus propios registros gracias a políticas estrictas de

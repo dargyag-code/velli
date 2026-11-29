@@ -21,9 +21,9 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
-  title: 'Veli · Gestión y Rentabilidad en Cabina',
+  title: 'Veli · Gestión y rentabilidad para estudios de belleza',
   description:
-    'Veli: control financiero sin báscula, agenda conectada a WhatsApp, vitrina propia y liquidación transparente para negocios de belleza.',
+    'Agenda en línea, cotizaciones claras, control de insumos y liquidación de comisiones para estudios de belleza.',
   applicationName: 'Veli',
   icons: {
     apple: '/icons/icon-192.png',
@@ -36,9 +36,9 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: 'Veli',
-    title: 'Veli · Gestión y Rentabilidad en Cabina',
+    title: 'Veli · Gestión y rentabilidad para estudios de belleza',
     description:
-      'Control de insumos sin báscula, agenda conectada a WhatsApp y utilidad neta real por servicio.',
+      'Agenda conectada a WhatsApp, control de insumos y ganancia neta por servicio.',
     locale: 'es_CO',
     images: [
       {
@@ -51,8 +51,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'Veli · Gestión y Rentabilidad en Cabina',
-    description: 'Cotización sin báscula, agenda y rentabilidad real para estudios.',
+    title: 'Veli · Gestión y rentabilidad para estudios de belleza',
+    description: 'Agenda, cotizaciones y rentabilidad por servicio para estudios de belleza.',
     images: ['/icons/icon-512.png'],
   },
 };
