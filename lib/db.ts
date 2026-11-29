@@ -419,8 +419,11 @@ export async function registrarContactoReactivacion(
 export async function deleteClienta(id: string): Promise<void> {
   // ON DELETE CASCADE en consultas ya borra el historial.
   const supabase = createClient();
-  const { error } = await supabase.from('clientas').delete().eq('id', id);
+  const { data, error } = await supabase.from('clientas').delete().eq('id', id).select('id');
   if (error) throw error;
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error('FORBIDDEN_DELETE: No tienes permisos para eliminar clientes en este estudio.');
+  }
 }
 
 export async function searchClientas(query: string): Promise<Clienta[]> {
@@ -672,7 +675,7 @@ export async function getNextCita(): Promise<{ nombre: string; fecha: string } |
     .maybeSingle();
 
   return {
-    nombre: cl?.nombre || 'Clienta',
+    nombre: cl?.nombre || 'Cliente',
     fecha: data.proxima_cita,
   };
 }

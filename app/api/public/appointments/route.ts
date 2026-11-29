@@ -12,6 +12,7 @@ import {
   diaSemanaBogota,
   esFechaYmdValida,
   haySolapamientoCitas,
+  horarioPorDefectoEspecialista,
   parsearMinutosHm,
   sumarDiasYmd,
   type AvailableSlot,
@@ -247,7 +248,7 @@ export async function POST(req: Request) {
     body = await req.json();
   } catch {
     return Response.json(
-      { error: 'Cuerpo JSON inválido' },
+      { error: 'No pudimos procesar los datos enviados. Intenta de nuevo.' },
       { status: 400, headers: NO_STORE_HEADERS }
     );
   }
@@ -271,10 +272,10 @@ export async function POST(req: Request) {
   const notes = typeof raw.notes === 'string' ? raw.notes.trim() : '';
 
   if (!esSlugVitrinaValido(slug)) {
-    return Response.json({ error: 'Organización inválida' }, { status: 400, headers: NO_STORE_HEADERS });
+    return Response.json({ error: 'Estudio no válido' }, { status: 400, headers: NO_STORE_HEADERS });
   }
   if (!esUuidValido(specialistId)) {
-    return Response.json({ error: 'Selecciona una especialista válida' }, { status: 400, headers: NO_STORE_HEADERS });
+    return Response.json({ error: 'Selecciona un especialista válido' }, { status: 400, headers: NO_STORE_HEADERS });
   }
   if (serviceId && !esUuidValido(serviceId)) {
     return Response.json({ error: 'Servicio inválido' }, { status: 400, headers: NO_STORE_HEADERS });
@@ -305,13 +306,44 @@ export async function POST(req: Request) {
     const especialista = ctx.specialists.find((s) => s.id === specialistId);
     if (!especialista) {
       return Response.json(
-        { error: 'La especialista seleccionada no está disponible' },
+        { error: 'El especialista seleccionado no está disponible' },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     const startUtc = bogotaLocalToUtcDate(date, time);
+    if (startUtc.getTime() <= Date.now()) {
+      return Response.json(
+        { error: 'No es posible agendar citas en una fecha u hora pasada.' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
     const endUtc = new Date(startUtc.getTime() + ctx.durationMinutes * 60_000);
+
+    const diaBogota = diaSemanaBogota(date);
+    const reglasEspecialista = ctx.schedules.filter((r) => r.specialistId === specialistId);
+    const reglaDia: SpecialistScheduleRule | undefined =
+      reglasEspecialista.length > 0
+        ? reglasEspecialista.find((r) => r.dayOfWeek === diaBogota)
+        : horarioPorDefectoEspecialista(specialistId, diaBogota);
+    const minInicioCita = parsearMinutosHm(time);
+    const minApertura = reglaDia ? parsearMinutosHm(reglaDia.startTime) : null;
+    const minCierre = reglaDia ? parsearMinutosHm(reglaDia.endTime) : null;
+
+    if (
+      !reglaDia ||
+      !reglaDia.active ||
+      minInicioCita === null ||
+      minApertura === null ||
+      minCierre === null ||
+      minInicioCita < minApertura ||
+      minInicioCita + ctx.durationMinutes > minCierre
+    ) {
+      return Response.json(
+        { error: 'Ese horario está fuera de la jornada de atención del especialista.' },
+        { status: 409, headers: NO_STORE_HEADERS }
+      );
+    }
 
     if (haySolapamientoCitas(startUtc, endUtc, ctx.busyIntervals, specialistId)) {
       return Response.json(
@@ -362,12 +394,19 @@ export async function POST(req: Request) {
       .single();
 
     if (insertErr || !insertada) {
+      const errMsg = insertErr?.message ?? '';
       if (
         insertErr?.code === '23P01' ||
-        (insertErr?.message ?? '').includes('APPOINTMENT_OVERLAP')
+        errMsg.includes('APPOINTMENT_OVERLAP')
       ) {
         return Response.json(
           { error: 'Ese horario acaba de ocuparse. Por favor elige otra hora disponible.' },
+          { status: 409, headers: NO_STORE_HEADERS }
+        );
+      }
+      if (errMsg.includes('APPOINTMENT_OUTSIDE_SCHEDULE')) {
+        return Response.json(
+          { error: 'Ese horario está fuera de la jornada de atención del especialista.' },
           { status: 409, headers: NO_STORE_HEADERS }
         );
       }
