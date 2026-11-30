@@ -13,8 +13,23 @@ import {
   sumarDiasISO,
   todayISO,
 } from '@/lib/utils';
+import {
+  ESPECIALIDADES,
+  LISTA_ESPECIALIDADES,
+  especialidadesActivas,
+  etiquetaCategoriaServicio,
+  nombreEspecialidad,
+  tieneEspecialidad,
+} from '@/lib/especialidades';
+import { VERTICALES } from '@/lib/flags/verticales';
+import { obtenerEtiquetaWorkspacePorVertical } from '@/lib/organizations/navegacion';
+import { GUIA_MEDICION_POR_VERTICAL } from '@/lib/datos/culturaDatos';
 
 const RAIZ = process.cwd();
+
+function escaparRegExp(texto: string): string {
+  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function listarArchivosTsRecursivo(dirAbs: string): string[] {
   const salida: string[] = [];
@@ -144,5 +159,101 @@ describe('Paso 1 · #14: guardarraíl contra fechas UTC', () => {
         /\b(?:cobradoAt|createdAt|created_at|updatedAt|updated_at)\b[^;\n]*\.(?:slice|substring)\(0,\s*10\)/
       )
     ).toEqual([]);
+  });
+});
+
+describe('Paso 1 · #25: tabla canónica de especialidades', () => {
+  it('nombra las 5 especialidades una sola vez, en español y con mayúscula inicial', () => {
+    expect(LISTA_ESPECIALIDADES.map((e) => e.id)).toEqual([...VERTICALES]);
+    expect(LISTA_ESPECIALIDADES.map((e) => e.nombre)).toEqual([
+      'Peluquería y color',
+      'Uñas y manicura',
+      'Barbería',
+      'Spa y estética',
+      'Cejas, pestañas y maquillaje',
+    ]);
+  });
+
+  it('configuración, atención y guías de medición leen el mismo nombre', () => {
+    for (const vertical of VERTICALES) {
+      expect(obtenerEtiquetaWorkspacePorVertical(vertical).nombreGiro).toBe(
+        ESPECIALIDADES[vertical].nombre
+      );
+      expect(GUIA_MEDICION_POR_VERTICAL[vertical].nombreVertical).toBe(
+        ESPECIALIDADES[vertical].nombre
+      );
+    }
+  });
+
+  it('usa Peluquería y color para cuentas sin especialidad reconocida', () => {
+    expect(nombreEspecialidad(null)).toBe('Peluquería y color');
+    expect(nombreEspecialidad('desconocida')).toBe('Peluquería y color');
+  });
+
+  it('da la categoría propia del servicio según la especialidad del estudio', () => {
+    expect(etiquetaCategoriaServicio('nail_bar', 'peinado')).toBe('Pedicura / spa de pies');
+    expect(etiquetaCategoriaServicio('beauty_lounge', 'peinado')).toBe('Cejas / laminado');
+    expect(etiquetaCategoriaServicio('hair_studio', 'corte')).toBe('Corte');
+  });
+
+  it('no inventa categoría si es genérica o ajena a la especialidad', () => {
+    expect(etiquetaCategoriaServicio('hair_studio', 'otro')).toBeNull();
+    expect(etiquetaCategoriaServicio('nail_bar', 'decoloracion')).toBeNull();
+    expect(etiquetaCategoriaServicio('nail_bar', null)).toBeNull();
+  });
+});
+
+describe('Paso 1 · #25: consulta única "¿tiene esta especialidad?"', () => {
+  it('hoy responde con la especialidad guardada en la organización', () => {
+    expect(tieneEspecialidad({ vertical: 'nail_bar' }, 'nail_bar')).toBe(true);
+    expect(tieneEspecialidad({ vertical: 'nail_bar' }, 'hair_studio')).toBe(false);
+  });
+
+  it('trata una cuenta sin especialidad como Peluquería y color', () => {
+    expect(especialidadesActivas(null)).toEqual(['hair_studio']);
+    expect(tieneEspecialidad({ vertical: null }, 'hair_studio')).toBe(true);
+  });
+
+  it('queda lista para salones con varias especialidades (#24)', () => {
+    const hibrido = {
+      vertical: 'hair_studio',
+      verticalesActivas: ['nail_bar', ' Barber_Studio ', 'inventada'],
+    };
+    expect(especialidadesActivas(hibrido)).toEqual(['hair_studio', 'nail_bar', 'barber_studio']);
+    expect(tieneEspecialidad(hibrido, 'barber_studio')).toBe(true);
+    expect(tieneEspecialidad(hibrido, 'spa_estetica')).toBe(false);
+  });
+
+  it('ignora una lista de especialidades vacía o sin valores válidos', () => {
+    expect(especialidadesActivas({ vertical: 'spa_estetica', verticalesActivas: [] })).toEqual([
+      'spa_estetica',
+    ]);
+    expect(
+      especialidadesActivas({ vertical: 'spa_estetica', verticalesActivas: ['inventada'] })
+    ).toEqual(['spa_estetica']);
+  });
+});
+
+describe('Paso 1 · #25: guardarraíl de nombres únicos', () => {
+  it('ningún otro archivo escribe a mano el nombre de una especialidad', () => {
+    const nombres = [
+      ...LISTA_ESPECIALIDADES.map((e) => e.nombre),
+      'Uñas, cejas y pestañas',
+      'Maquillaje y eventos',
+    ];
+    const patron = new RegExp(`['"\`](?:${nombres.map(escaparRegExp).join('|')})['"\`]`);
+    expect(
+      archivosConPatron(patron).filter((ruta) => ruta !== path.join('lib', 'especialidades.ts'))
+    ).toEqual([]);
+  });
+
+  it('el importador explora el catálogo por especialidad con los nombres canónicos', () => {
+    const fuente = readFileSync(
+      path.join(RAIZ, 'components', 'catalogos', 'SelectorCatalogoColombia.tsx'),
+      'utf8'
+    );
+    expect(fuente).toContain('Explorar catálogo por especialidad');
+    expect(fuente).toContain('LISTA_ESPECIALIDADES');
+    expect(fuente).not.toContain('Especialidad principal del estudio');
   });
 });

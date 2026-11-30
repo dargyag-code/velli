@@ -19,6 +19,7 @@ import {
   type SegmentoMercadoColombia,
 } from '@/lib/catalogos/referenciasMercadoColombia';
 import { formatearPrecioCop, type CategoriaServicioDB } from '@/lib/cotizador';
+import { LISTA_ESPECIALIDADES } from '@/lib/especialidades';
 
 export interface ItemCatalogoSeleccionado {
   id: string;
@@ -36,13 +37,6 @@ export interface ItemCatalogoSeleccionado {
   esPersonalizado?: boolean;
 }
 
-const OPCIONES_VERTICAL: ReadonlyArray<{ id: VerticalSalon; label: string }> = [
-  { id: 'hair_studio', label: 'Peluquería y color' },
-  { id: 'barber_studio', label: 'Barbería' },
-  { id: 'nail_bar', label: 'Uñas, cejas y pestañas' },
-  { id: 'spa_estetica', label: 'Spa y estética' },
-  { id: 'beauty_lounge', label: 'Maquillaje y eventos' },
-];
 
 export function mapearCategoriaCatalogoADb(
   proc: Pick<ProcedimientoCatalogoMaestro, 'vertical' | 'categoria' | 'usa_sin_bascula' | 'id'>
@@ -321,10 +315,10 @@ export default function SelectorCatalogoColombia({
       <div className="space-y-3 pb-4 border-b border-[#E4E4E7]">
         <div>
           <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-            Especialidad principal del estudio
+            Explorar catálogo por especialidad
           </span>
           <div className="flex flex-wrap gap-1.5">
-            {OPCIONES_VERTICAL.map((op) => {
+            {LISTA_ESPECIALIDADES.map((op) => {
               const activa = vertical === op.id;
               return (
                 <button
@@ -337,7 +331,7 @@ export default function SelectorCatalogoColombia({
                       : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
                   }`}
                 >
-                  {op.label}
+                  {op.nombre}
                 </button>
               );
             })}

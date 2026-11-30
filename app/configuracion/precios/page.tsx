@@ -83,6 +83,7 @@ import {
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
 import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
+import { ESPECIALIDADES } from '@/lib/especialidades';
 import {
   listarMiembrosOrganizacionCliente,
   obtenerContextoOrganizacionActivaCliente,
@@ -113,54 +114,6 @@ const ETIQUETAS_VARIABLE: Record<ClaveVariable, string> = {
   estado: 'Estado de la fibra',
   canas: 'Porcentaje de canas',
 };
-
-function obtenerCategoriasServicioPorVertical(
-  vertical: VerticalSalon
-): Array<{ valor: CategoriaServicioDB; etiqueta: string }> {
-  switch (vertical) {
-    case 'barber_studio':
-      return [
-        { valor: 'corte', etiqueta: 'Corte / fade' },
-        { valor: 'otro', etiqueta: 'Barba y afeitado' },
-        { valor: 'tratamiento', etiqueta: 'Ritual / hidratación' },
-        { valor: 'peinado', etiqueta: 'Cejas / diseño' },
-        { valor: 'color', etiqueta: 'Camuflaje / color' },
-      ];
-    case 'nail_bar':
-      return [
-        { valor: 'otro', etiqueta: 'Manicura / semipermanente' },
-        { valor: 'tratamiento', etiqueta: 'Sistemas (acrílico / gel)' },
-        { valor: 'peinado', etiqueta: 'Pedicura / spa de pies' },
-        { valor: 'corte', etiqueta: 'Retiro / mantenimiento' },
-      ];
-    case 'spa_estetica':
-      return [
-        { valor: 'tratamiento', etiqueta: 'Limpieza / facial' },
-        { valor: 'otro', etiqueta: 'Masaje / corporal' },
-        { valor: 'peinado', etiqueta: 'Depilación' },
-        { valor: 'corte', etiqueta: 'Protocolo en cabina' },
-      ];
-    case 'beauty_lounge':
-      return [
-        { valor: 'peinado', etiqueta: 'Cejas / laminado' },
-        { valor: 'tratamiento', etiqueta: 'Pestañas / lifting' },
-        { valor: 'otro', etiqueta: 'Maquillaje social / novia' },
-        { valor: 'corte', etiqueta: 'Ondas / peinado' },
-      ];
-    case 'hair_studio':
-    default:
-      return [
-        { valor: 'corte', etiqueta: 'Corte' },
-        { valor: 'tratamiento', etiqueta: 'Tratamiento' },
-        { valor: 'color', etiqueta: 'Color / tinte' },
-        { valor: 'decoloracion', etiqueta: 'Decoloración / mechas' },
-        { valor: 'alisado', etiqueta: 'Alisado / queratina' },
-        { valor: 'rizos', etiqueta: 'Rizos / definición' },
-        { valor: 'peinado', etiqueta: 'Peinado / cepillado' },
-        { valor: 'otro', etiqueta: 'Otro' },
-      ];
-  }
-}
 
 function obtenerTiposProductoPorVertical(
   vertical: VerticalSalon
@@ -285,10 +238,7 @@ export default function ConfiguracionPreciosPage() {
   const tienePlanPro = true;
   const { hairClinical } = useVerticalPacks({ vertical: verticalOrg });
 
-  const categoriasDisponibles = useMemo(
-    () => obtenerCategoriasServicioPorVertical(verticalOrg),
-    [verticalOrg]
-  );
+  const categoriasDisponibles = ESPECIALIDADES[verticalOrg].categoriasServicio;
   const tiposProductoDisponibles = useMemo(
     () => obtenerTiposProductoPorVertical(verticalOrg),
     [verticalOrg]

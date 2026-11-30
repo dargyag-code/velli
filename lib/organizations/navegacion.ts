@@ -3,6 +3,7 @@
 // y etiqueta operativa del Workspace adaptada a la vertical del estudio.
 // ══════════════════════════════════════════════════════════════════════════
 
+import { ESPECIALIDADES } from '@/lib/especialidades';
 import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
 import type { OrgRole } from './rbac';
 
@@ -28,35 +29,35 @@ const ETIQUETAS_WORKSPACE_POR_VERTICAL: Record<VerticalSalon, EtiquetaWorkspaceV
     label: 'Atención en silla',
     accionAbrir: 'Abrir silla',
     enMinuscula: 'silla',
-    nombreGiro: 'Peluquería y color',
+    nombreGiro: ESPECIALIDADES.hair_studio.nombre,
   },
   barber_studio: {
     shortLabel: 'Silla',
     label: 'Atención en silla',
     accionAbrir: 'Abrir silla',
     enMinuscula: 'silla',
-    nombreGiro: 'Barbería',
+    nombreGiro: ESPECIALIDADES.barber_studio.nombre,
   },
   nail_bar: {
     shortLabel: 'Mesa',
     label: 'Atención en mesa',
     accionAbrir: 'Abrir mesa',
     enMinuscula: 'mesa',
-    nombreGiro: 'Uñas y manicura',
+    nombreGiro: ESPECIALIDADES.nail_bar.nombre,
   },
   spa_estetica: {
     shortLabel: 'Cabina',
     label: 'Atención en cabina',
     accionAbrir: 'Abrir cabina',
     enMinuscula: 'cabina',
-    nombreGiro: 'Spa y estética',
+    nombreGiro: ESPECIALIDADES.spa_estetica.nombre,
   },
   beauty_lounge: {
     shortLabel: 'Estación',
     label: 'Atención en estación',
     accionAbrir: 'Abrir estación',
     enMinuscula: 'estación',
-    nombreGiro: 'Cejas, pestañas y maquillaje',
+    nombreGiro: ESPECIALIDADES.beauty_lounge.nombre,
   },
 };
 

@@ -97,6 +97,7 @@ import {
   REGLA_COMISION_SALUDABLE_DEFECTO,
 } from '@/lib/comision';
 import { sumarDiasISO, todayISO } from '@/lib/utils';
+import { etiquetaCategoriaServicio } from '@/lib/especialidades';
 
 const STORAGE_ULTIMA_ESTILISTA = 'velli_ultima_estilista_id';
 
@@ -1266,11 +1267,17 @@ function VelliWorkspaceInner() {
       ? `${Math.round(calculoComision.detalle.valor)}%`
       : formatearPrecioCop(calculoComision.detalle.valor);
 
+  // Subtítulo del ticket: la categoría propia del servicio (por ejemplo
+  // "Pedicura / spa de pies") y no el nombre de la especialidad del estudio.
+  const categoriaServicioTicket =
+    etiquetaCategoriaServicio(verticalEfectiva, servicioActual?.categoria) ??
+    etiquetaWorkspace.nombreGiro;
+
   const resumenVariablesTicket = hairClinical.packActivo
     ? `${ETIQUETA_LARGO_TICKET[variablesEfectivas.largo?.valor ?? 'medio']} · ${
         ETIQUETA_DENSIDAD_TICKET[variablesEfectivas.densidad?.valor ?? 'media']
       }`
-    : etiquetaWorkspace.nombreGiro;
+    : categoriaServicioTicket;
 
   const esSpecialist = orgActiva?.role === 'specialist';
 
@@ -2116,7 +2123,7 @@ function VelliWorkspaceInner() {
                       <p className="font-sans text-[11px] text-[#52525B] truncate mt-0.5">
                         {tieneVariablesCapilaresActivas
                           ? resumenVariablesTicket
-                          : etiquetaWorkspace.nombreGiro}
+                          : categoriaServicioTicket}
                       </p>
                     </div>
                   </div>
