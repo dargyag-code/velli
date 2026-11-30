@@ -733,3 +733,52 @@ describe('Paso 2 · #09, #22 y #23: insignia de prueba en la barra lateral y Vit
     expect(fuente).toContain('Copiar enlace público');
   });
 });
+
+describe('Paso 2 · /s/[slug]: categorías con mayúscula inicial y sin recorte', () => {
+  it('deja solo la inicial en mayúscula', async () => {
+    const { formatearCategoriaPublica } = await import('@/lib/vitrina/motor');
+    expect(formatearCategoriaPublica('Barba y Afeitado')).toBe('Barba y afeitado');
+    expect(formatearCategoriaPublica('CEJAS Y PESTAÑAS')).toBe('Cejas y pestañas');
+    expect(formatearCategoriaPublica('  pestañas  ')).toBe('Pestañas');
+    expect(formatearCategoriaPublica('')).toBe('');
+    expect(formatearCategoriaPublica(null)).toBe('');
+    // En la tienda solo sube la inicial: el estudio puede escribir marcas.
+    expect(formatearCategoriaPublica('línea Olaplex', { conservarResto: true })).toBe('Línea Olaplex');
+  });
+
+  it('ninguna categoría pública de servicio usa mayúscula en cada palabra', async () => {
+    const { formatearCategoriaVitrinaPorVertical } = await import('@/lib/vitrina/motor');
+    const { CATALOGO_MAESTRO_COLOMBIA } = await import('@/lib/catalogos/catalogoMaestroColombia');
+    const { mapearCategoriaCatalogoADb } = await import(
+      '@/components/catalogos/SelectorCatalogoColombia'
+    );
+    const etiquetas = new Set<string>();
+    for (const vertical of VERTICALES) {
+      for (const codigo of ['color', 'decoloracion', 'tratamiento', 'corte', 'alisado', 'rizos', 'peinado', 'cuero_cabelludo', 'extensiones', 'otro']) {
+        etiquetas.add(formatearCategoriaVitrinaPorVertical(codigo, vertical));
+      }
+      for (const proc of CATALOGO_MAESTRO_COLOMBIA.filter((p) => p.vertical === vertical)) {
+        etiquetas.add(
+          formatearCategoriaVitrinaPorVertical(mapearCategoriaCatalogoADb(proc), vertical, proc.nombre)
+        );
+        etiquetas.add(formatearCategoriaVitrinaPorVertical(proc.categoria, vertical, proc.nombre));
+      }
+    }
+    for (const etiqueta of etiquetas) {
+      expect(etiqueta.charAt(0)).toBe(etiqueta.charAt(0).toUpperCase());
+      expect(etiqueta.slice(1)).toBe(etiqueta.slice(1).toLowerCase());
+    }
+    expect(etiquetas.has('Pestañas')).toBe(true);
+  });
+
+  it('las píldoras bajan de línea en escritorio y las etiquetas no se fuerzan a mayúsculas', () => {
+    const fuente = leer('components/vitrina/VitrinaPublicaClient.tsx');
+    expect(fuente).toMatch(/aria-label="Categorías"\s*className="flex flex-wrap gap-2 mt-3"/);
+    expect(fuente).not.toContain('v-noscroll flex gap-2 mt-3 overflow-x-auto');
+    expect(fuente).not.toMatch(/uppercase[^"]*">\s*\{etiquetaCategoriaServicio\(srv\)\}/);
+    expect(fuente).not.toMatch(/uppercase[^"]*">\s*\{prod\.category\}/);
+    expect(fuente).toContain(
+      'formatearCategoriaPublica(p.category, { conservarResto: true }) !== categoriaActiva'
+    );
+  });
+});
