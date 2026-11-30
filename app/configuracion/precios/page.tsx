@@ -10,13 +10,13 @@ import {
   Package,
   Percent,
   Calculator,
-  Trash2,
   Lock,
   Sliders,
   Edit3,
   Archive,
   RotateCcw,
   Clock,
+  History,
 } from 'lucide-react';
 import {
   Btn,
@@ -58,6 +58,11 @@ import {
   crearReglaComision,
   cerrarReglaComision,
   reemplazarReglaComision,
+  listarMovimientosCompraInsumos,
+  historialComprasPorInsumo,
+  variacionPrecioCompra,
+  formatearPresentacionInsumo,
+  type MovimientoCompraInsumo,
   type ClaveVariable,
   type CategoriaServicioDB,
   type ValorLargo,
@@ -86,6 +91,7 @@ import {
 } from '@/lib/semilla-financiera';
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
+import { formatDate } from '@/lib/utils';
 import { type VerticalSalon } from '@/lib/flags';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import {
@@ -235,6 +241,12 @@ export default function ConfiguracionPreciosPage() {
   const [editProdCosto, setEditProdCosto] = useState<string>('0');
   const [errorEditProd, setErrorEditProd] = useState<string | null>(null);
   const [procesandoProdId, setProcesandoProdId] = useState<string | null>(null);
+  // Historial append-only de precio de compra (`movimientos_compra_insumos`):
+  // se lee al abrir Insumos y costos y tras cambiar un costo.
+  const [movimientosCompra, setMovimientosCompra] = useState<MovimientoCompraInsumo[] | null>(
+    null
+  );
+  const [historialAbiertoId, setHistorialAbiertoId] = useState<string | null>(null);
 
   const [comEstilistaId, setComEstilistaId] = useState<string>('');
   const [comServicioId, setComServicioId] = useState<string>('');
@@ -353,6 +365,26 @@ export default function ConfiguracionPreciosPage() {
   useEffect(() => {
     cargarTodo();
   }, [cargarTodo]);
+
+  const cargarMovimientosCompra = useCallback(async () => {
+    try {
+      setMovimientosCompra(await listarMovimientosCompraInsumos());
+    } catch (err) {
+      console.error('[precios.historialCompras]', err);
+      setMovimientosCompra([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pestana === 'quimica' && movimientosCompra === null) {
+      void cargarMovimientosCompra();
+    }
+  }, [pestana, movimientosCompra, cargarMovimientosCompra]);
+
+  const historialPorInsumo = useMemo(
+    () => historialComprasPorInsumo(movimientosCompra ?? []),
+    [movimientosCompra]
+  );
 
   const servicioActual = useMemo(
     () => servicios.find((s) => s.id === servicioId) ?? null,
@@ -815,6 +847,7 @@ export default function ConfiguracionPreciosPage() {
     }
     setErrorEditProd(null);
     setProcesandoProdId(editProdId);
+    const costoAnterior = productos.find((p) => p.id === editProdId)?.precioCompra;
     try {
       const actualizado = await actualizarProductoSalon(editProdId, {
         nombre: editProdNombre.trim(),
@@ -826,6 +859,9 @@ export default function ConfiguracionPreciosPage() {
       });
       setProductos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)));
       setEditProdId(null);
+      if (costoAnterior !== actualizado.precioCompra) {
+        void cargarMovimientosCompra();
+      }
       showToast('Insumo actualizado en el catálogo', 'success');
     } catch (err) {
       console.error('[precios.editarProducto]', err);
@@ -982,9 +1018,9 @@ export default function ConfiguracionPreciosPage() {
     try {
       await cerrarReglaComision(id);
       setComisiones((prev) => prev.filter((c) => c.id !== id));
-      showToast('Regla de comisión eliminada', 'success');
+      showToast('Regla desactivada. Los cobros anteriores conservan su comisión.', 'success');
     } catch {
-      showToast('No se pudo eliminar la regla', 'error');
+      showToast('No se pudo desactivar la regla', 'error');
     }
   };
 
@@ -2140,62 +2176,121 @@ export default function ConfiguracionPreciosPage() {
                       );
                     }
 
+                    const historial = historialPorInsumo[p.id] ?? [];
+                    const historialAbierto = historialAbiertoId === p.id && historial.length > 0;
+
                     return (
                       <div
                         key={p.id}
-                        className={`flex flex-wrap justify-between items-center gap-3 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] ${
+                        className={`rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] ${
                           !p.activo ? 'opacity-65' : ''
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-[#111111] truncate">
-                              {p.nombre}
-                              {p.marca ? (
-                                <span className="font-normal text-[#52525B]"> · {p.marca}</span>
-                              ) : null}
-                            </span>
-                            {!p.activo && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#52525B]">
-                                Archivado
+                        <div className="flex flex-wrap justify-between items-center gap-3 p-3.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-[#111111] truncate">
+                                {p.nombre}
+                                {p.marca ? (
+                                  <span className="font-normal text-[#52525B]"> · {p.marca}</span>
+                                ) : null}
                               </span>
-                            )}
+                              {!p.activo && (
+                                <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#52525B]">
+                                  Archivado
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#71717A] tabular-nums mt-0.5">
+                              Presentación:{' '}
+                              <span className="font-mono font-semibold">
+                                {p.presentacionCantidad}
+                                {p.unidad}
+                              </span>{' '}
+                              · Compra: {formatearPrecioCop(p.precioCompra)}
+                            </div>
                           </div>
-                          <div className="text-xs text-[#71717A] tabular-nums mt-0.5">
-                            Presentación:{' '}
-                            <span className="font-mono font-semibold">
-                              {p.presentacionCantidad}
-                              {p.unidad}
-                            </span>{' '}
-                            · Compra: {formatearPrecioCop(p.precioCompra)}
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
+                              {formatearPrecioCop(unitario)} / {p.unidad}
+                            </span>
+                            {historial.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setHistorialAbiertoId(historialAbierto ? null : p.id)}
+                                aria-expanded={historialAbierto}
+                                aria-label={`Historial de precio de compra de ${p.nombre}`}
+                                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <History size={13} />
+                                <span className="tabular-nums">Historial ({historial.length})</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={ocupadoProd}
+                              onClick={() => iniciarEdicionProducto(p)}
+                              aria-label={`Editar ${p.nombre}`}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 size={13} />
+                              <span>Editar</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={ocupadoProd}
+                              onClick={() => handleToggleActivoProducto(p)}
+                              aria-label={p.activo ? `Desactivar ${p.nombre}` : `Reactivar ${p.nombre}`}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {p.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
+                              <span>{p.activo ? 'Archivar' : 'Activar'}</span>
+                            </button>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
-                            {formatearPrecioCop(unitario)} / {p.unidad}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={ocupadoProd}
-                            onClick={() => iniciarEdicionProducto(p)}
-                            aria-label={`Editar ${p.nombre}`}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Edit3 size={13} />
-                            <span>Editar</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={ocupadoProd}
-                            onClick={() => handleToggleActivoProducto(p)}
-                            aria-label={p.activo ? `Desactivar ${p.nombre}` : `Reactivar ${p.nombre}`}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {p.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
-                            <span>{p.activo ? 'Archivar' : 'Activar'}</span>
-                          </button>
-                        </div>
+                        {historialAbierto && (
+                          <div className="border-t border-[#E4E4E7] px-3.5 py-3 space-y-2">
+                            <p className="m-0 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                              Historial de precio de compra
+                            </p>
+                            <ul className="m-0 p-0 list-none space-y-1.5">
+                              {historial.map((mov) => {
+                                const variacion = variacionPrecioCompra(mov);
+                                return (
+                                  <li
+                                    key={mov.id}
+                                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs"
+                                  >
+                                    <span className="text-[#52525B] tabular-nums">
+                                      {formatDate(mov.createdAt)}
+                                    </span>
+                                    <span className="font-semibold text-[#111111] tabular-nums">
+                                      {formatearPrecioCop(mov.precioCompraAnterior)} →{' '}
+                                      {formatearPrecioCop(mov.precioCompraNuevo)}
+                                      {variacion && (
+                                        <span className="font-normal text-[#71717A]">
+                                          {' '}
+                                          ({variacion})
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                                      {formatearPresentacionInsumo(
+                                        mov.presentacionCantidad,
+                                        mov.unidad
+                                      )}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            <p className="m-0 text-[11px] text-[#71717A]">
+                              Cada cambio de costo queda registrado; no se edita ni se borra.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2435,6 +2530,10 @@ export default function ConfiguracionPreciosPage() {
               <p className="m-0 text-xs text-[#52525B] leading-relaxed">
                 Prioridad automática: regla por especialista + servicio → por especialista → por servicio → regla general del estudio.
               </p>
+              <p className="m-0 text-xs text-[#52525B] leading-relaxed">
+                <strong className="text-[#111111]">Nueva versión</strong> reemplaza la regla desde hoy: los cobros anteriores conservan la comisión con la que se calcularon.{' '}
+                <strong className="text-[#111111]">Desactivar</strong> la cierra sin borrar su historial.
+              </p>
 
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
@@ -2592,6 +2691,10 @@ export default function ConfiguracionPreciosPage() {
                       'Todo el equipo';
                     const nomSrv =
                       servicios.find((s) => s.id === c.servicioId)?.nombre ?? 'Todos los servicios';
+                    const vigenteDesde =
+                      'vigenteDesde' in c && typeof c.vigenteDesde === 'string' && c.vigenteDesde
+                        ? formatDate(c.vigenteDesde)
+                        : null;
                     return (
                       <div
                         key={c.id ?? 'regla-general'}
@@ -2612,25 +2715,33 @@ export default function ConfiguracionPreciosPage() {
                               : 'Sobre cobrado'}
                             )
                           </span>
+                          <span className="block mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                            {c.id
+                              ? vigenteDesde
+                                ? `Versión vigente desde ${vigenteDesde}`
+                                : 'Versión vigente'
+                              : 'Regla sugerida por Veli · aún sin guardar'}
+                          </span>
                         </div>
                         {c.id && c.id !== 'regla-saludable-defecto' && (
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => iniciarEdicionReglaComision(c)}
-                              aria-label="Editar regla de comisión"
+                              aria-label="Publicar una nueva versión de esta regla"
                               className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Edit3 size={13} />
-                              <span>Editar</span>
+                              <span>Nueva versión</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleEliminarComision(c.id!)}
-                              aria-label="Eliminar regla"
-                              className="min-w-[38px] min-h-[38px] rounded-lg bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-[#B45309] flex items-center justify-center cursor-pointer transition-colors"
+                              aria-label="Desactivar regla (se conserva su historial)"
+                              className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-xs font-bold text-[#B45309] inline-flex items-center gap-1 cursor-pointer transition-colors"
                             >
-                              <Trash2 size={14} />
+                              <Archive size={13} />
+                              <span>Desactivar</span>
                             </button>
                           </div>
                         )}

@@ -617,3 +617,65 @@ describe('Paso 2 · #12 (parcial) y #15: Reportes con conteos reales y textos cl
     expect(fuente).toContain('esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {');
   });
 });
+
+describe('Paso 2 · Insumos y costos: historial de compras y versionado de comisiones', () => {
+  const movimiento = (
+    id: string,
+    productoId: string,
+    createdAt: string,
+    anterior: number,
+    nuevo: number
+  ) => ({
+    id,
+    organizationId: 'org-1',
+    productoId,
+    precioCompraAnterior: anterior,
+    precioCompraNuevo: nuevo,
+    presentacionCantidad: 60,
+    unidad: 'g' as const,
+    createdAt,
+  });
+
+  it('agrupa el historial por insumo del más reciente al más antiguo', async () => {
+    const { historialComprasPorInsumo } = await import('@/lib/cotizador/historialCompras');
+    const historial = historialComprasPorInsumo([
+      movimiento('m1', 'tinte', '2026-10-01T10:00:00Z', 26_000, 27_900),
+      movimiento('m2', 'gel', '2026-11-01T10:00:00Z', 30_000, 32_000),
+      movimiento('m3', 'tinte', '2026-11-20T10:00:00Z', 27_900, 29_500),
+    ]);
+    expect(historial.tinte.map((m) => m.id)).toEqual(['m3', 'm1']);
+    expect(historial.gel.map((m) => m.id)).toEqual(['m2']);
+    expect(historialComprasPorInsumo([])).toEqual({});
+  });
+
+  it('describe la variación del precio y la presentación del envase', async () => {
+    const { variacionPrecioCompra, formatearPresentacionInsumo } = await import(
+      '@/lib/cotizador/historialCompras'
+    );
+    expect(variacionPrecioCompra({ precioCompraAnterior: 27_900, precioCompraNuevo: 29_500 })).toBe('+6%');
+    expect(variacionPrecioCompra({ precioCompraAnterior: 100_000, precioCompraNuevo: 90_000 })).toBe('−10%');
+    expect(variacionPrecioCompra({ precioCompraAnterior: 50_000, precioCompraNuevo: 50_000 })).toBe('0%');
+    expect(variacionPrecioCompra({ precioCompraAnterior: 0, precioCompraNuevo: 50_000 })).toBeNull();
+    expect(formatearPresentacionInsumo(1000, 'ml')).toBe('1.000 ml');
+    expect(formatearPresentacionInsumo(60, 'g')).toBe('60 g');
+    expect(formatearPresentacionInsumo(1, 'unidad')).toBe('1 und.');
+  });
+
+  it('Insumos y costos muestra el historial y lo refresca al cambiar un costo, sin editarlo', () => {
+    const fuente = leer('app/configuracion/precios/page.tsx');
+    expect(fuente).toContain('Historial de precio de compra');
+    expect(fuente).toContain('await listarMovimientosCompraInsumos()');
+    expect(fuente).toContain('if (costoAnterior !== actualizado.precioCompra) {');
+    expect(fuente).not.toMatch(/movimientos_compra_insumos['"]\)\s*\.(?:update|delete|upsert)/);
+  });
+
+  it('Reglas de comisión explican versión y desactivación en lugar de "eliminar"', () => {
+    const fuente = leer('app/configuracion/precios/page.tsx');
+    expect(fuente).toContain('<span>Nueva versión</span>');
+    expect(fuente).toContain('<span>Desactivar</span>');
+    expect(fuente).toContain('Versión vigente desde ${vigenteDesde}');
+    expect(fuente).toContain('Regla sugerida por Veli · aún sin guardar');
+    expect(fuente).not.toContain('Regla de comisión eliminada');
+    expect(fuente).not.toContain('aria-label="Eliminar regla"');
+  });
+});
