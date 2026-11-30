@@ -370,3 +370,88 @@ describe('Paso 2 · #13 y #18: selector buscable en lugar de muros de botones', 
     expect(fuente).toContain('<optgroup key={grupo.id} label={grupo.etiqueta}>');
   });
 });
+
+describe('Paso 2 · #06 (parcial): Equipo sin UUID y con "Especialista principal"', () => {
+  it('normaliza el nombre semilla heredado sin tocar los demás nombres', async () => {
+    const { normalizarNombreEspecialista, NOMBRE_ESPECIALISTA_SEMILLA } = await import(
+      '@/lib/cotizador/db'
+    );
+    expect(NOMBRE_ESPECIALISTA_SEMILLA).toBe('Especialista principal');
+    expect(normalizarNombreEspecialista('Especialista Principal')).toBe('Especialista principal');
+    expect(normalizarNombreEspecialista('  ESPECIALISTA PRINCIPAL ')).toBe('Especialista principal');
+    expect(normalizarNombreEspecialista('Ana María')).toBe('Ana María');
+  });
+
+  it('etiqueta a los miembros con nombre y rol, sin fragmentos del identificador', async () => {
+    const { etiquetasMiembrosOrganizacion } = await import('@/lib/organizations');
+    expect(
+      etiquetasMiembrosOrganizacion([
+        { nombre: 'Ana', role: 'specialist' },
+        { nombre: null, role: 'manager' },
+        { nombre: 'Titular Norte', role: 'owner' },
+      ])
+    ).toEqual([
+      'Ana · Especialista',
+      'Administración · sin nombre en su perfil',
+      'Titular Norte · Titular',
+    ]);
+    // Dos cuentas con la misma etiqueta se numeran para distinguirlas.
+    expect(
+      etiquetasMiembrosOrganizacion([
+        { nombre: '', role: 'specialist' },
+        { nombre: 'Ana', role: 'specialist' },
+        { nombre: '   ', role: 'specialist' },
+      ])
+    ).toEqual([
+      'Especialista · sin nombre en su perfil (1)',
+      'Ana · Especialista',
+      'Especialista · sin nombre en su perfil (2)',
+    ]);
+  });
+
+  it('el listado de miembros ya no muestra "(33bb2fe9)" ni "usuario 33bb2fe9"', async () => {
+    const { listarMiembrosOrganizacionCliente } = await import('@/lib/organizations');
+    const filas = [
+      { id: 'm1', organization_id: 'org-1', user_id: '33bb2fe9-1111-4222-8333-444455556666', role: 'specialist', active: true, created_at: '2026-11-01' },
+      { id: 'm2', organization_id: 'org-1', user_id: '9a8b7c6d-1111-4222-8333-444455556666', role: 'manager', active: true, created_at: '2026-11-02' },
+    ];
+    const cliente = {
+      from: (tabla: string) => {
+        if (tabla === 'organization_members') {
+          return {
+            select: () => ({
+              eq: () => ({ eq: () => ({ order: async () => ({ data: filas, error: null }) }) }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [{ id: '33bb2fe9-1111-4222-8333-444455556666', nombre: 'Camila' }],
+            }),
+          }),
+        };
+      },
+    };
+    const miembros = await listarMiembrosOrganizacionCliente(cliente as never, 'org-1');
+    expect(miembros.map((m) => m.displayLabel)).toEqual([
+      'Camila · Especialista',
+      'Administración · sin nombre en su perfil',
+    ]);
+    for (const m of miembros) {
+      expect(m.displayLabel).not.toMatch(/33bb2fe9|9a8b7c6d|usuario /);
+    }
+  });
+
+  it('la semilla crea "Especialista principal" y el formulario de Equipo queda alineado', () => {
+    const db = leer('lib/cotizador/db.ts');
+    expect(db).toContain('{ nombre: NOMBRE_ESPECIALISTA_SEMILLA, activo: true }');
+    expect(db).not.toContain("nombre: 'Especialista Principal'");
+
+    const precios = leer('app/configuracion/precios/page.tsx');
+    expect(precios).toContain(
+      'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2.5 items-end'
+    );
+    expect(precios).toContain('Cuenta en Veli');
+  });
+});

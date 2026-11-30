@@ -258,6 +258,22 @@ async function requerirUserId(supabase: SupabaseClient): Promise<string> {
 
 // ── Mappers snake_case ⇄ camelCase ─────────────────────────────────────────
 
+/** Nombre del especialista que se crea con un estudio nuevo. */
+export const NOMBRE_ESPECIALISTA_SEMILLA = 'Especialista principal';
+
+/**
+ * Nombre visible de un especialista. Los estudios creados antes del Paso 2
+ * guardaron la semilla como "Especialista Principal": se muestra con la misma
+ * mayúscula inicial que el resto de la interfaz (#06). La liquidación agrupa
+ * por id o por nombre en minúsculas, así que no cambia ningún corte.
+ */
+export function normalizarNombreEspecialista(nombre: string): string {
+  const limpio = nombre.trim();
+  return limpio.toLowerCase() === NOMBRE_ESPECIALISTA_SEMILLA.toLowerCase()
+    ? NOMBRE_ESPECIALISTA_SEMILLA
+    : limpio;
+}
+
 function rowToEstilista(r: Record<string, unknown>): EstilistaSalon {
   const pe = (r.perfil_extendido as Record<string, unknown>) ?? {};
   const memberIdRaw =
@@ -279,7 +295,7 @@ function rowToEstilista(r: Record<string, unknown>): EstilistaSalon {
     organizationId: r.organization_id ? String(r.organization_id) : undefined,
     memberId: memberIdRaw,
     telefono: telefonoRaw,
-    nombre: String(r.nombre),
+    nombre: normalizarNombreEspecialista(String(r.nombre ?? '')),
     activo: Boolean(r.activo),
     perfilExtendido: pe,
     createdAt: String(r.created_at),
@@ -1110,7 +1126,7 @@ let sembrandoBaseFinancieraLock: Promise<{
  *   siembra el catálogo químico inicial (`CATALOGO_QUIMICO_SEMILLA`). En `barber_studio`,
  *   `nail_bar`, `spa_estetica` y `beauty_lounge` NO siembra decolorante, tinte, matizante,
  *   peróxido ni alisado capilar, y jamás reinyecta insumos borrados por el negocio.
- * - Si `estilistas` está vacío, crea `Especialista Principal`.
+ * - Si `estilistas` está vacío, crea `Especialista principal`.
  * - Si `comisiones` está vacío, crea 1 regla general saludable (`40%` sobre `precio_menos_producto`).
  */
 export async function sembrarBaseFinancieraSalon(
@@ -1175,7 +1191,7 @@ export async function sembrarBaseFinancieraSalon(
     if (estsTodas.length === 0) {
       try {
         const creada = await crearEstilista(
-          { nombre: 'Especialista Principal', activo: true },
+          { nombre: NOMBRE_ESPECIALISTA_SEMILLA, activo: true },
           supabase
         );
         estsTodas = [creada];

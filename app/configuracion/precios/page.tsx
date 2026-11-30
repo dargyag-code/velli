@@ -2232,49 +2232,63 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={nuevaEstilistaNombre}
-                  onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
-                  placeholder="Nombre del especialista…"
-                  className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
-                />
-                <input
-                  type="tel"
-                  maxLength={32}
-                  value={nuevaEstilistaTelefono}
-                  onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
-                  placeholder="WhatsApp (ej. 300 123 4567)"
-                  className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-xs tabular-nums text-[#111111] placeholder-[#71717A]"
-                />
-                <select
-                  value={nuevaEstilistaMemberId}
-                  onChange={(e) => setNuevaEstilistaMemberId(e.target.value)}
-                  className="min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs text-[#111111]"
-                >
-                  <option value="">Sin cuenta vinculada (solo nómina)</option>
-                  {miembrosOrg.map((m) => {
-                    const ocupada = miembrosOcupadosSet.has(m.userId);
-                    return (
-                      <option key={m.userId} value={m.userId} disabled={ocupada}>
-                        {m.displayLabel}
-                        {ocupada ? ' · ya vinculada' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div>
-                <Btn
-                  size="md"
-                  variant="primary"
+              <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2.5 items-end">
+                <label className="block min-w-0">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Nombre
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={nuevaEstilistaNombre}
+                    onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
+                    placeholder="Nombre del especialista"
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    WhatsApp
+                  </span>
+                  <input
+                    type="tel"
+                    maxLength={32}
+                    value={nuevaEstilistaTelefono}
+                    onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
+                    placeholder="300 123 4567"
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm tabular-nums text-[#111111] placeholder-[#71717A]"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Cuenta en Veli
+                  </span>
+                  <select
+                    value={nuevaEstilistaMemberId}
+                    onChange={(e) => setNuevaEstilistaMemberId(e.target.value)}
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111]"
+                  >
+                    <option value="">Sin cuenta vinculada (solo nómina)</option>
+                    {miembrosOrg.map((m) => {
+                      const ocupada = miembrosOcupadosSet.has(m.userId);
+                      return (
+                        <option key={m.userId} value={m.userId} disabled={ocupada}>
+                          {m.displayLabel}
+                          {ocupada ? ' · ya vinculada' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <button
+                  type="button"
                   disabled={guardandoEstilista}
                   onClick={handleAgregarEstilista}
+                  className="min-h-[46px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer border-none transition-colors disabled:opacity-50 whitespace-nowrap"
                 >
-                  Agregar especialista
-                </Btn>
+                  <Plus size={14} />
+                  <span>{guardandoEstilista ? 'Agregando…' : 'Agregar especialista'}</span>
+                </button>
               </div>
 
               {estilistas.length > 0 ? (

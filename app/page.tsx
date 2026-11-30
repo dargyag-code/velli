@@ -69,6 +69,7 @@ import {
   crearCotizacion,
   crearCotizacionOperativaSilla,
   enviarCotizacion,
+  NOMBRE_ESPECIALISTA_SEMILLA,
   type ClaveVariable,
   type ValorLargo,
   type ValorDensidad,
@@ -1582,7 +1583,7 @@ function VelliWorkspaceInner() {
 
                     {estilistas.length === 0 ? (
                       <div className="px-3 py-2 rounded-lg bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7] inline-flex items-center gap-1.5 text-xs font-semibold">
-                        <span>Especialista principal</span>
+                        <span>{NOMBRE_ESPECIALISTA_SEMILLA}</span>
                         {!esSpecialist && (
                           <span className="font-mono text-[11px] bg-white border border-[#E4E4E7] text-[#52525B] px-1.5 py-0.5 rounded-md tabular-nums">
                             40%
@@ -2347,7 +2348,7 @@ function VelliWorkspaceInner() {
                         <div className="min-w-0">
                           <p className="font-sans text-xs font-bold text-[#111111] truncate">
                             Comisión de especialista (
-                            {estSeleccionadaObj?.nombre ?? 'Especialista principal'} ·{' '}
+                            {estSeleccionadaObj?.nombre ?? NOMBRE_ESPECIALISTA_SEMILLA} ·{' '}
                             {etiquetaPctEstilistaActiva})
                           </p>
                           <p className="font-sans text-[11px] text-[#52525B]">
