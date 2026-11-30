@@ -179,7 +179,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-cepillado-blower",
     "vertical": "hair_studio",
-    "categoria": "Cepillado y Peinado",
+    "categoria": "Cepillado y peinado",
     "nombre": "Cepillado / Blower con lavado",
     "alias_busqueda": [
       "blower",
@@ -206,7 +206,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-cepillado-plancha",
     "vertical": "hair_studio",
-    "categoria": "Cepillado y Peinado",
+    "categoria": "Cepillado y peinado",
     "nombre": "Cepillado + plancha sellado",
     "alias_busqueda": [
       "blower y plancha",
@@ -232,7 +232,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-cepillado-ondas",
     "vertical": "hair_studio",
-    "categoria": "Cepillado y Peinado",
+    "categoria": "Cepillado y peinado",
     "nombre": "Blower + ondas con pinza",
     "alias_busqueda": [
       "ondas",
@@ -258,7 +258,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-lavado-secado-express",
     "vertical": "hair_studio",
-    "categoria": "Cepillado y Peinado",
+    "categoria": "Cepillado y peinado",
     "nombre": "Lavado y secado al aire o difusor",
     "alias_busqueda": [
       "lavado express",
@@ -441,7 +441,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-balayage-completo",
     "vertical": "hair_studio",
-    "categoria": "Decoloración y Balayage",
+    "categoria": "Decoloración y balayage",
     "nombre": "Balayage / Diseño de color completo",
     "alias_busqueda": [
       "balayage",
@@ -468,7 +468,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-babylights",
     "vertical": "hair_studio",
-    "categoria": "Decoloración y Balayage",
+    "categoria": "Decoloración y balayage",
     "nombre": "Babylights / Iluminaciones finas",
     "alias_busqueda": [
       "babylights",
@@ -494,7 +494,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-contorno-money-piece",
     "vertical": "hair_studio",
-    "categoria": "Decoloración y Balayage",
+    "categoria": "Decoloración y balayage",
     "nombre": "Iluminación de contorno (Money Piece)",
     "alias_busqueda": [
       "money piece",
@@ -520,7 +520,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-decoloracion-global",
     "vertical": "hair_studio",
-    "categoria": "Decoloración y Balayage",
+    "categoria": "Decoloración y balayage",
     "nombre": "Decoloración global + matiz",
     "alias_busqueda": [
       "decoloracion total",
@@ -546,7 +546,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-correccion-color",
     "vertical": "hair_studio",
-    "categoria": "Decoloración y Balayage",
+    "categoria": "Decoloración y balayage",
     "nombre": "Corrección de color / Arrastre controlado",
     "alias_busqueda": [
       "correccion de color",
@@ -572,7 +572,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-keratina-alisado",
     "vertical": "hair_studio",
-    "categoria": "Alisados y Keratinas",
+    "categoria": "Alisados y keratinas",
     "nombre": "Keratina / Alisado progresivo sin formol",
     "alias_busqueda": [
       "keratina",
@@ -599,7 +599,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-aminoacidos-capilares",
     "vertical": "hair_studio",
-    "categoria": "Alisados y Keratinas",
+    "categoria": "Alisados y keratinas",
     "nombre": "Alisado con aminoácidos orgánicos",
     "alias_busqueda": [
       "aminoacidos",
@@ -625,7 +625,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-cirugia-capilar",
     "vertical": "hair_studio",
-    "categoria": "Alisados y Keratinas",
+    "categoria": "Alisados y keratinas",
     "nombre": "Cirugía capilar termoactiva",
     "alias_busqueda": [
       "cirugia capilar",
@@ -650,7 +650,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-botox-capilar",
     "vertical": "hair_studio",
-    "categoria": "Alisados y Keratinas",
+    "categoria": "Alisados y keratinas",
     "nombre": "Bótox capilar rejuvenecedor",
     "alias_busqueda": [
       "botox capilar",
@@ -675,7 +675,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-hidratacion-profunda",
     "vertical": "hair_studio",
-    "categoria": "Tratamientos Capilares",
+    "categoria": "Tratamientos capilares",
     "nombre": "Ritual de hidratación y nutrición profunda",
     "alias_busqueda": [
       "hidratacion",
@@ -701,7 +701,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-repolarizacion",
     "vertical": "hair_studio",
-    "categoria": "Tratamientos Capilares",
+    "categoria": "Tratamientos capilares",
     "nombre": "Repolarización capilar reconstructora",
     "alias_busqueda": [
       "repolarizacion",
@@ -727,7 +727,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-reparacion-enlaces-plex",
     "vertical": "hair_studio",
-    "categoria": "Tratamientos Capilares",
+    "categoria": "Tratamientos capilares",
     "nombre": "Reparación molecular de enlaces (Plex / K18)",
     "alias_busqueda": [
       "olaplex",
@@ -754,7 +754,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-detox-cuero-cabelludo",
     "vertical": "hair_studio",
-    "categoria": "Tratamientos Capilares",
+    "categoria": "Tratamientos capilares",
     "nombre": "Detox capilar y spa de cuero cabelludo",
     "alias_busqueda": [
       "detox capilar",
@@ -780,7 +780,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-corte-en-seco-rizos",
     "vertical": "hair_studio",
-    "categoria": "Rizos y Texturas",
+    "categoria": "Rizos y texturas",
     "nombre": "Corte en seco para rizos y texturas",
     "alias_busqueda": [
       "corte en seco",
@@ -807,7 +807,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-definicion-rizos",
     "vertical": "hair_studio",
-    "categoria": "Rizos y Texturas",
+    "categoria": "Rizos y texturas",
     "nombre": "Definición de rizos + hidratación y difusor",
     "alias_busqueda": [
       "definicion de rizos",
@@ -834,7 +834,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-corte-definicion-rizos",
     "vertical": "hair_studio",
-    "categoria": "Rizos y Texturas",
+    "categoria": "Rizos y texturas",
     "nombre": "Experiencia integral rizos (Corte + Definición)",
     "alias_busqueda": [
       "paquete rizos",
@@ -860,7 +860,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "hair-transicion-desintoxicacion-rizos",
     "vertical": "hair_studio",
-    "categoria": "Rizos y Texturas",
+    "categoria": "Rizos y texturas",
     "nombre": "Asesoría y tratamiento de transición capilar",
     "alias_busqueda": [
       "transicion capilar",
@@ -1250,7 +1250,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-perfilado-cejas",
     "vertical": "barber_studio",
-    "categoria": "Cejas y Facial",
+    "categoria": "Cejas y facial",
     "nombre": "Perfilado de cejas (navaja, hilo o cera)",
     "alias_busqueda": [
       "cejas barberia",
@@ -1276,7 +1276,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-facial-express-mascarilla",
     "vertical": "barber_studio",
-    "categoria": "Cejas y Facial",
+    "categoria": "Cejas y facial",
     "nombre": "Facial express con vapor y mascarilla negra",
     "alias_busqueda": [
       "mascarilla negra",
@@ -1302,7 +1302,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-depilacion-nariz-oidos",
     "vertical": "barber_studio",
-    "categoria": "Cejas y Facial",
+    "categoria": "Cejas y facial",
     "nombre": "Depilación con cera de nariz y oídos",
     "alias_busqueda": [
       "cera nariz",
@@ -1327,7 +1327,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-limpieza-facial-barberia",
     "vertical": "barber_studio",
-    "categoria": "Cejas y Facial",
+    "categoria": "Cejas y facial",
     "nombre": "Limpieza facial profunda en silla",
     "alias_busqueda": [
       "limpieza facial barberia",
@@ -1352,7 +1352,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-camuflaje-canas-cabello",
     "vertical": "barber_studio",
-    "categoria": "Color y Canas",
+    "categoria": "Color y canas",
     "nombre": "Camuflaje de canas en cabello",
     "alias_busqueda": [
       "camuflaje canas",
@@ -1378,7 +1378,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-pigmentacion-barba",
     "vertical": "barber_studio",
-    "categoria": "Color y Canas",
+    "categoria": "Color y canas",
     "nombre": "Pigmentación o camuflaje de canas en barba",
     "alias_busqueda": [
       "pigmentacion barba",
@@ -1404,7 +1404,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "barber-platinado-decoloracion",
     "vertical": "barber_studio",
-    "categoria": "Color y Canas",
+    "categoria": "Color y canas",
     "nombre": "Platinado o mechas en cabello corto",
     "alias_busqueda": [
       "platinado",
@@ -1561,7 +1561,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-acrilicas-set-nuevo",
     "vertical": "nail_bar",
-    "categoria": "Estructuras y Esculpidas",
+    "categoria": "Estructuras y esculpidas",
     "nombre": "Uñas acrílicas esculpidas (set nuevo)",
     "alias_busqueda": [
       "acrilicas",
@@ -1587,7 +1587,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-polygel-set-nuevo",
     "vertical": "nail_bar",
-    "categoria": "Estructuras y Esculpidas",
+    "categoria": "Estructuras y esculpidas",
     "nombre": "Uñas en polygel / acrygel (set nuevo)",
     "alias_busqueda": [
       "polygel",
@@ -1613,7 +1613,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-press-on-soft-gel",
     "vertical": "nail_bar",
-    "categoria": "Estructuras y Esculpidas",
+    "categoria": "Estructuras y esculpidas",
     "nombre": "Uñas Press-On / Soft Gel (sistema Gel-X)",
     "alias_busqueda": [
       "press on",
@@ -1640,7 +1640,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-kapping-forrado",
     "vertical": "nail_bar",
-    "categoria": "Estructuras y Esculpidas",
+    "categoria": "Estructuras y esculpidas",
     "nombre": "Kapping / Baño de acrílico o gel en uña natural",
     "alias_busqueda": [
       "kapping",
@@ -1666,7 +1666,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-nail-art-diseno",
     "vertical": "nail_bar",
-    "categoria": "Estructuras y Esculpidas",
+    "categoria": "Estructuras y esculpidas",
     "nombre": "Adicional Nail Art / Diseño personalizado",
     "alias_busqueda": [
       "nail art",
@@ -1693,7 +1693,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-reparacion-una",
     "vertical": "nail_bar",
-    "categoria": "Estructuras y Esculpidas",
+    "categoria": "Estructuras y esculpidas",
     "nombre": "Reparación o reconstrucción por uña",
     "alias_busqueda": [
       "uña rota",
@@ -1719,7 +1719,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-mantenimiento-acrilicas",
     "vertical": "nail_bar",
-    "categoria": "Retiros y Mantenimiento",
+    "categoria": "Retiros y mantenimiento",
     "nombre": "Mantenimiento / Retoque de acrílicas",
     "alias_busqueda": [
       "mantenimiento acrilicas",
@@ -1744,7 +1744,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-mantenimiento-polygel",
     "vertical": "nail_bar",
-    "categoria": "Retiros y Mantenimiento",
+    "categoria": "Retiros y mantenimiento",
     "nombre": "Mantenimiento / Retoque de polygel",
     "alias_busqueda": [
       "mantenimiento polygel",
@@ -1769,7 +1769,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-retiro-semipermanente",
     "vertical": "nail_bar",
-    "categoria": "Retiros y Mantenimiento",
+    "categoria": "Retiros y mantenimiento",
     "nombre": "Retiro seguro de semipermanente",
     "alias_busqueda": [
       "retiro semipermanente",
@@ -1794,7 +1794,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "nail-retiro-acrilicas-polygel",
     "vertical": "nail_bar",
-    "categoria": "Retiros y Mantenimiento",
+    "categoria": "Retiros y mantenimiento",
     "nombre": "Retiro completo de acrílicas, polygel o press-on",
     "alias_busqueda": [
       "retiro acrilicas",
@@ -1922,7 +1922,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-diseno-cejas-hilo-cera",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Cejas",
     "nombre": "Diseño de cejas con hilo o cera",
     "alias_busqueda": [
@@ -1949,7 +1949,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-cejas-henna",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Cejas",
     "nombre": "Diseño de cejas + sombreado con henna",
     "alias_busqueda": [
@@ -1975,7 +1975,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-laminado-cejas",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Cejas",
     "nombre": "Laminado de cejas (Brow Lamination)",
     "alias_busqueda": [
@@ -2001,7 +2001,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-laminado-cejas-tinte",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Cejas",
     "nombre": "Laminado de cejas + tinte híbrido y diseño",
     "alias_busqueda": [
@@ -2026,7 +2026,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-depilacion-bozo-hilo-cera",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Cejas",
     "nombre": "Depilación de bozo con hilo o cera",
     "alias_busqueda": [
@@ -2052,7 +2052,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-lifting-pestanas",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Pestañas",
     "nombre": "Lifting de pestañas con tinte y keratina",
     "alias_busqueda": [
@@ -2078,7 +2078,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-extensiones-pelo-a-pelo-clasicas",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Pestañas",
     "nombre": "Extensiones de pestañas pelo a pelo (Clásicas)",
     "alias_busqueda": [
@@ -2104,7 +2104,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-extensiones-efecto-rimel-hibridas",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Pestañas",
     "nombre": "Extensiones de pestañas Híbridas / Efecto Rímel",
     "alias_busqueda": [
@@ -2130,7 +2130,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-extensiones-volumen-ruso",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Pestañas",
     "nombre": "Extensiones de pestañas Volumen Ruso (3D–5D)",
     "alias_busqueda": [
@@ -2156,7 +2156,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-retoque-pestanas",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Pestañas",
     "nombre": "Retoque / Mantenimiento de pestañas (15–21 días)",
     "alias_busqueda": [
@@ -2181,7 +2181,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   },
   {
     "id": "nail-retiro-pestanas",
-    "vertical": "nail_bar",
+    "vertical": "beauty_lounge",
     "categoria": "Pestañas",
     "nombre": "Retiro profesional de extensiones de pestañas",
     "alias_busqueda": [
@@ -2573,7 +2573,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-drenaje-linfatico-manual",
     "vertical": "spa_estetica",
-    "categoria": "Corporal y Moldeo",
+    "categoria": "Corporal y moldeo",
     "nombre": "Drenaje linfático manual estético",
     "alias_busqueda": [
       "drenaje linfatico",
@@ -2599,7 +2599,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-drenaje-postoperatorio-especializado",
     "vertical": "spa_estetica",
-    "categoria": "Corporal y Moldeo",
+    "categoria": "Corporal y moldeo",
     "nombre": "Drenaje postoperatorio especializado (habilitación salud)",
     "alias_busqueda": [
       "postoperatorio",
@@ -2625,7 +2625,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-maderoterapia-corporal",
     "vertical": "spa_estetica",
-    "categoria": "Corporal y Moldeo",
+    "categoria": "Corporal y moldeo",
     "nombre": "Maderoterapia moldeadora y anticelulítica",
     "alias_busqueda": [
       "maderoterapia",
@@ -2651,7 +2651,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-exfoliacion-hidratacion-corporal",
     "vertical": "spa_estetica",
-    "categoria": "Corporal y Moldeo",
+    "categoria": "Corporal y moldeo",
     "nombre": "Exfoliación y velo hidratante corporal",
     "alias_busqueda": [
       "exfoliacion corporal",
@@ -2677,7 +2677,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-limpieza-espalda",
     "vertical": "spa_estetica",
-    "categoria": "Corporal y Moldeo",
+    "categoria": "Corporal y moldeo",
     "nombre": "Limpieza profunda de espalda (Back Facial)",
     "alias_busqueda": [
       "limpieza espalda",
@@ -2703,7 +2703,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-radiofrecuencia-vacumterapia",
     "vertical": "spa_estetica",
-    "categoria": "Corporal y Moldeo",
+    "categoria": "Corporal y moldeo",
     "nombre": "Sesión de aparatología (Radiofrecuencia / Vacum)",
     "alias_busqueda": [
       "radiofrecuencia",
@@ -2729,7 +2729,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-cera-axilas",
     "vertical": "spa_estetica",
-    "categoria": "Depilación con Cera",
+    "categoria": "Depilación con cera",
     "nombre": "Depilación con cera — Axilas",
     "alias_busqueda": [
       "cera axilas",
@@ -2754,7 +2754,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-cera-bikini-brasileno",
     "vertical": "spa_estetica",
-    "categoria": "Depilación con Cera",
+    "categoria": "Depilación con cera",
     "nombre": "Depilación con cera — Bikini completo / Brasileño",
     "alias_busqueda": [
       "cera bikini",
@@ -2780,7 +2780,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-cera-piernas-completas",
     "vertical": "spa_estetica",
-    "categoria": "Depilación con Cera",
+    "categoria": "Depilación con cera",
     "nombre": "Depilación con cera — Piernas completas",
     "alias_busqueda": [
       "cera piernas",
@@ -2805,7 +2805,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-cera-espalda-pecho",
     "vertical": "spa_estetica",
-    "categoria": "Depilación con Cera",
+    "categoria": "Depilación con cera",
     "nombre": "Depilación con cera — Espalda o pecho",
     "alias_busqueda": [
       "cera espalda",
@@ -2830,7 +2830,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-laser-zona-pequena",
     "vertical": "spa_estetica",
-    "categoria": "Depilación Láser",
+    "categoria": "Depilación láser",
     "nombre": "Depilación láser diodo — Zona pequeña (sesión)",
     "alias_busqueda": [
       "laser axilas",
@@ -2856,7 +2856,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-laser-zona-mediana",
     "vertical": "spa_estetica",
-    "categoria": "Depilación Láser",
+    "categoria": "Depilación láser",
     "nombre": "Depilación láser diodo — Zona mediana (sesión)",
     "alias_busqueda": [
       "laser bikini",
@@ -2882,7 +2882,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "spa-laser-zona-grande",
     "vertical": "spa_estetica",
-    "categoria": "Depilación Láser",
+    "categoria": "Depilación láser",
     "nombre": "Depilación láser diodo — Zona grande (sesión)",
     "alias_busqueda": [
       "laser piernas completas",
@@ -3089,7 +3089,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-ondas-glam-agua",
     "vertical": "beauty_lounge",
-    "categoria": "Peinados y Ondas",
+    "categoria": "Peinados y ondas",
     "nombre": "Ondas al agua / Ondas glam de evento",
     "alias_busqueda": [
       "ondas al agua",
@@ -3115,7 +3115,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-peinado-recogido-evento",
     "vertical": "beauty_lounge",
-    "categoria": "Peinados y Ondas",
+    "categoria": "Peinados y ondas",
     "nombre": "Peinado recogido o semirecogido social",
     "alias_busqueda": [
       "recogido",
@@ -3142,7 +3142,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-peinado-ondas-sueltas",
     "vertical": "beauty_lounge",
-    "categoria": "Peinados y Ondas",
+    "categoria": "Peinados y ondas",
     "nombre": "Styling de ondas sueltas / boho",
     "alias_busqueda": [
       "ondas sueltas",
@@ -3168,7 +3168,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-peinado-coleta-pulida",
     "vertical": "beauty_lounge",
-    "categoria": "Peinados y Ondas",
+    "categoria": "Peinados y ondas",
     "nombre": "Coleta pulida efecto lifting (Clean Look)",
     "alias_busqueda": [
       "coleta pulida",
@@ -3194,7 +3194,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-peinado-novia",
     "vertical": "beauty_lounge",
-    "categoria": "Peinados y Ondas",
+    "categoria": "Peinados y ondas",
     "nombre": "Peinado nupcial + postura de velo o tocado",
     "alias_busqueda": [
       "peinado novia",
@@ -3220,7 +3220,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-combo-maquillaje-peinado-social",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Paquete Social: Maquillaje + Peinado / Ondas",
     "alias_busqueda": [
       "maquillaje y peinado",
@@ -3246,7 +3246,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-paquete-novia-completo",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Paquete Novia Completo (Prueba + Día del evento)",
     "alias_busqueda": [
       "paquete novia",
@@ -3272,7 +3272,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-paquete-quinceanera-grado",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Paquete Grado / Quinceañera (Makeup + Peinado + Uñas)",
     "alias_busqueda": [
       "quinceañera",
@@ -3298,7 +3298,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-combo-manos-pies-semipermanente",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Combo Manicura + Pedicura semipermanente",
     "alias_busqueda": [
       "manos y pies",
@@ -3324,7 +3324,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-combo-mirada-cejas-pestanas",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Combo Mirada: Laminado de cejas + Lifting de pestañas",
     "alias_busqueda": [
       "combo mirada",
@@ -3350,7 +3350,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-combo-refresh-express",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Combo Refresh: Blower + Manicura + Diseño de cejas",
     "alias_busqueda": [
       "combo refresh",
@@ -3376,7 +3376,7 @@ export const CATALOGO_MAESTRO_COLOMBIA: readonly ProcedimientoCatalogoMaestro[] 
   {
     "id": "lounge-dia-de-spa-integral",
     "vertical": "beauty_lounge",
-    "categoria": "Paquetes Integrales",
+    "categoria": "Paquetes integrales",
     "nombre": "Medio Día de Spa (Masaje + Limpieza facial + Pedicura)",
     "alias_busqueda": [
       "dia de spa",

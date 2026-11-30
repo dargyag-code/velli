@@ -257,3 +257,34 @@ describe('Paso 1 · #25: guardarraíl de nombres únicos', () => {
     expect(fuente).not.toContain('Especialidad principal del estudio');
   });
 });
+
+describe('Paso 1 · #25: catálogo Colombia alineado con las especialidades', () => {
+  it('escribe las categorías en español con mayúscula inicial', async () => {
+    const { CATALOGO_MAESTRO_COLOMBIA } = await import('@/lib/catalogos/catalogoMaestroColombia');
+    const enTitleCase = [...new Set(CATALOGO_MAESTRO_COLOMBIA.map((p) => p.categoria))].filter(
+      (categoria) => categoria.split(' ').slice(1).some((palabra) => /^\p{Lu}/u.test(palabra))
+    );
+    expect(enTitleCase).toEqual([]);
+  });
+
+  it('ubica cejas y pestañas en "Cejas, pestañas y maquillaje" y no en uñas', async () => {
+    const { CATALOGO_MAESTRO_COLOMBIA } = await import('@/lib/catalogos/catalogoMaestroColombia');
+    const deCejasOPestanas = CATALOGO_MAESTRO_COLOMBIA.filter((p) =>
+      /^(cejas|pestañas)$/i.test(p.categoria)
+    );
+    expect(deCejasOPestanas.length).toBeGreaterThan(0);
+    expect(deCejasOPestanas.every((p) => p.vertical === 'beauty_lounge')).toBe(true);
+  });
+
+  it('el importador guarda cejas y pestañas en las categorías canónicas de su especialidad', async () => {
+    const { CATALOGO_MAESTRO_COLOMBIA } = await import('@/lib/catalogos/catalogoMaestroColombia');
+    const { mapearCategoriaCatalogoADb } = await import(
+      '@/components/catalogos/SelectorCatalogoColombia'
+    );
+    for (const proc of CATALOGO_MAESTRO_COLOMBIA.filter((p) => p.vertical === 'beauty_lounge')) {
+      const etiqueta = etiquetaCategoriaServicio('beauty_lounge', mapearCategoriaCatalogoADb(proc));
+      if (proc.categoria === 'Cejas') expect(etiqueta).toBe('Cejas / laminado');
+      if (proc.categoria === 'Pestañas') expect(etiqueta).toBe('Pestañas / lifting');
+    }
+  });
+});
