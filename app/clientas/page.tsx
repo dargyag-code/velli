@@ -12,7 +12,9 @@ import {
   MessageCircle,
   Check,
   Clock,
+  FileUp,
 } from 'lucide-react';
+import ImportadorClientesCsv from '@/components/clienta/ImportadorClientesCsv';
 import {
   VelvetTopHeader,
   Btn,
@@ -29,6 +31,7 @@ import {
 } from '@/lib/clientas/reactivacion';
 import { getAllClientas, registrarContactoReactivacion } from '@/lib/db';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
+import { canPerformOrgAction } from '@/lib/organizations/rbac';
 import { getProfile } from '@/lib/profile';
 import { showToast } from '@/lib/toast';
 import { Clienta } from '@/lib/types';
@@ -61,8 +64,18 @@ export default function ClientasPage() {
   const [sort, setSort] = useState<SortKey>('ultima');
   const [filterRizo, setFilterRizo] = useState<FilterRizo>('todas');
   const [showFilters, setShowFilters] = useState(false);
+  const [importadorAbierto, setImportadorAbierto] = useState(false);
 
   const { verticalEfectiva, hairClinical } = useVerticalPacks(orgActiva);
+
+  // Importar por CSV: solo owner / manager (#02). El endpoint vuelve a exigirlo.
+  const puedeImportar = Boolean(
+    orgActiva &&
+      canPerformOrgAction(
+        { role: orgActiva.role, active: true, organizationId: orgActiva.id },
+        'clients:import'
+      )
+  );
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +130,11 @@ export default function ClientasPage() {
       if (sort === 'visitas') return b.totalVisitas - a.totalVisitas;
       return 0;
     });
+
+  const contactosExistentes = useMemo(
+    () => clientas.map((c) => ({ telefono: c.telefono, email: c.email ?? null })),
+    [clientas]
+  );
 
   const todasInactivas30 = useMemo(
     () => segmentarClientasPorReactivar(clientas, { umbralMinimoDias: 30 }),
@@ -224,6 +242,17 @@ export default function ClientasPage() {
               </h1>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {puedeImportar && (
+                <Btn
+                  size="md"
+                  variant="outline"
+                  icon={<FileUp size={14} />}
+                  onClick={() => setImportadorAbierto(true)}
+                >
+                  <span className="sm:hidden">Importar</span>
+                  <span className="hidden sm:inline">Importar CSV</span>
+                </Btn>
+              )}
               <Link href="/clientas/nueva" className="no-underline">
                 <Btn size="md" variant="primary" icon={<Plus size={14} />}>
                   Nuevo
@@ -539,6 +568,18 @@ export default function ClientasPage() {
           </>
         )}
       </main>
+
+      {puedeImportar && orgActiva && (
+        <ImportadorClientesCsv
+          abierto={importadorAbierto}
+          onCerrar={() => setImportadorAbierto(false)}
+          organizationId={orgActiva.id}
+          clientesExistentes={contactosExistentes}
+          onImportado={(insertados) => {
+            if (insertados > 0) void load();
+          }}
+        />
+      )}
     </div>
   );
 }

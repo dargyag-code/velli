@@ -50,6 +50,7 @@ export type OrgPermission =
   | 'commissions:manage'
   | 'reports:view_net_profit'
   | 'clients:delete'
+  | 'clients:import'
   | 'workspace:quote_in_chair'
   | 'clients:read_write'
   | 'clinical:diagnose';
@@ -67,6 +68,9 @@ const PERMISSION_MATRIX: Record<OrgPermission, readonly OrgRole[]> = {
   'commissions:manage': ['owner', 'manager'],
   'reports:view_net_profit': ['owner', 'manager'],
   'clients:delete': ['owner', 'manager'],
+  // Importación masiva de clientes por CSV (#02): la RLS de `clientas` deja
+  // insertar a cualquier miembro, así que el endpoint aplica esta regla.
+  'clients:import': ['owner', 'manager'],
 
   // Operación en silla para todos los miembros activos de la organización
   'workspace:quote_in_chair': ['owner', 'manager', 'specialist'],
@@ -103,6 +107,11 @@ export function canPerformOrgAction(
 ): boolean {
   const allowed = PERMISSION_MATRIX[permission];
   return hasOrgRole(member, allowed, expectedOrgId);
+}
+
+/** Roles con un permiso, para `requireOrgAccess({ allowedRoles })` en Route Handlers. */
+export function rolesConPermiso(permission: OrgPermission): readonly OrgRole[] {
+  return PERMISSION_MATRIX[permission];
 }
 
 export function canViewNetProfitReports(
