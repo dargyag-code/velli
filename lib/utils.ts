@@ -20,6 +20,14 @@ export function formatDateShort(dateStr: string): string {
   });
 }
 
+/**
+ * Cantidad con la palabra en singular o plural: "1 cliente", "2 clientes",
+ * "1.250 clientes". Evita los "(s)" y los "1 clientes" en la interfaz.
+ */
+export function contarConPlural(cantidad: number, singular: string, plural: string): string {
+  return `${cantidad.toLocaleString('es-CO')} ${cantidad === 1 ? singular : plural}`;
+}
+
 export function getInitials(nombre: string): string {
   return nombre
     .split(' ')

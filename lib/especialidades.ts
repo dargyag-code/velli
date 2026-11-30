@@ -156,3 +156,78 @@ export function tieneEspecialidad(
 ): boolean {
   return especialidadesActivas(contexto).includes(especialidad);
 }
+
+/**
+ * Nombre neutro de cada categoría de la base, para cuando la especialidad del
+ * estudio no la describe (por ejemplo, un servicio de color importado en uñas).
+ */
+const ETIQUETA_CATEGORIA_NEUTRA: Readonly<Record<CategoriaServicioDB, string>> = {
+  corte: 'Corte',
+  color: 'Color',
+  decoloracion: 'Decoloración',
+  alisado: 'Alisado',
+  tratamiento: 'Tratamiento',
+  rizos: 'Rizos',
+  peinado: 'Peinado',
+  cuero_cabelludo: 'Cuero cabelludo',
+  extensiones: 'Extensiones',
+  otro: 'Otros',
+};
+
+function esCategoriaServicioDB(valor: string): valor is CategoriaServicioDB {
+  return Object.prototype.hasOwnProperty.call(ETIQUETA_CATEGORIA_NEUTRA, valor);
+}
+
+/**
+ * Nombre con el que se filtra o se muestra la categoría de un servicio del
+ * estudio: el de su especialidad ("Pedicura / spa de pies" en uñas) o, si la
+ * especialidad no la describe, uno neutro. Nunca toma el nombre que esa misma
+ * categoría tiene en otra especialidad ("Peinado y diseño" en uñas).
+ */
+export function nombreCategoriaServicio(
+  vertical: VerticalSalon | string | null | undefined,
+  categoria: CategoriaServicioDB | string | null | undefined
+): string {
+  const valor = categoria || 'otro';
+  const propia = etiquetaCategoriaServicio(vertical, valor);
+  if (propia) return propia;
+  return esCategoriaServicioDB(valor) ? ETIQUETA_CATEGORIA_NEUTRA[valor] : ETIQUETA_CATEGORIA_NEUTRA.otro;
+}
+
+export interface CategoriaServicioPresente {
+  /** Valor de `servicios_salon.categoria`. */
+  readonly id: string;
+  readonly etiqueta: string;
+  /** Servicios del estudio en esa categoría. */
+  readonly conteo: number;
+}
+
+/**
+ * Categorías que de verdad usan los servicios del estudio, con su conteo, en
+ * el orden de la especialidad (las que ella no describe van al final). Sirve
+ * para pintar filtros sin inventar categorías que el estudio no tiene.
+ */
+export function categoriasServicioPresentes(
+  vertical: VerticalSalon | string | null | undefined,
+  servicios: ReadonlyArray<{ readonly categoria?: CategoriaServicioDB | string | null }>
+): CategoriaServicioPresente[] {
+  const conteos = new Map<string, number>();
+  for (const servicio of servicios) {
+    const categoria = servicio.categoria || 'otro';
+    conteos.set(categoria, (conteos.get(categoria) ?? 0) + 1);
+  }
+
+  const orden: readonly string[] = ESPECIALIDADES[
+    normalizarVerticalSalon(vertical)
+  ].categoriasServicio.map((item) => item.valor);
+  const posicion = (categoria: string) => {
+    const indice = orden.indexOf(categoria);
+    return indice === -1 ? orden.length : indice;
+  };
+
+  return Array.from(conteos.entries())
+    .map(([id, conteo]) => ({ id, conteo, etiqueta: nombreCategoriaServicio(vertical, id) }))
+    .sort(
+      (a, b) => posicion(a.id) - posicion(b.id) || a.etiqueta.localeCompare(b.etiqueta, 'es')
+    );
+}

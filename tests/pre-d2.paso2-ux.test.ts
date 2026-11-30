@@ -21,6 +21,12 @@ import {
   ETIQUETA_WORKSPACE_EN_CARGA,
   obtenerTabsNavegacionPorRol,
 } from '@/lib/organizations/navegacion';
+import {
+  ESPECIALIDADES,
+  categoriasServicioPresentes,
+  nombreCategoriaServicio,
+} from '@/lib/especialidades';
+import { contarConPlural } from '@/lib/utils';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/agenda',
@@ -220,4 +226,83 @@ describe('Paso 2 · #01: sin destello de peluquería mientras se resuelve la esp
       expect(fuente).toContain('cargandoVertical ? undefined : verticalOrg');
     }
   );
+});
+
+describe('Paso 2 · #10: FilterBar en Atención con las categorías reales del estudio', () => {
+  it('nombra cada categoría con su especialidad y nunca con la de otra', () => {
+    expect(nombreCategoriaServicio('nail_bar', 'peinado')).toBe('Pedicura / spa de pies');
+    expect(nombreCategoriaServicio('nail_bar', 'tratamiento')).toBe('Sistemas (acrílico / gel)');
+    expect(nombreCategoriaServicio('nail_bar', 'otro')).toBe('Manicura / semipermanente');
+    expect(nombreCategoriaServicio('barber_studio', 'color')).toBe('Camuflaje / color');
+    expect(nombreCategoriaServicio('hair_studio', 'peinado')).toBe('Peinado / cepillado');
+    expect(nombreCategoriaServicio('hair_studio', 'otro')).toBe('Otros');
+    // Categoría que la especialidad no describe (color importado en uñas): nombre neutro.
+    expect(nombreCategoriaServicio('nail_bar', 'color')).toBe('Color');
+    expect(nombreCategoriaServicio('nail_bar', null)).toBe('Manicura / semipermanente');
+  });
+
+  it('en uñas no aparecen "Peinado y diseño" ni "Tratamiento"', () => {
+    const servicios = [
+      { categoria: 'otro' },
+      { categoria: 'peinado' },
+      { categoria: 'tratamiento' },
+      { categoria: 'otro' },
+    ];
+    const etiquetas = categoriasServicioPresentes('nail_bar', servicios).map((c) => c.etiqueta);
+    expect(etiquetas).not.toContain('Peinado y diseño');
+    expect(etiquetas).not.toContain('Tratamiento');
+    expect(etiquetas).not.toContain('Peinado');
+  });
+
+  it('solo muestra las categorías que usan los servicios, con conteo y en el orden de la especialidad', () => {
+    const categorias = categoriasServicioPresentes('nail_bar', [
+      { categoria: 'peinado' },
+      { categoria: 'otro' },
+      { categoria: 'otro' },
+      { categoria: 'color' },
+    ]);
+    expect(categorias).toEqual([
+      { id: 'otro', etiqueta: 'Manicura / semipermanente', conteo: 2 },
+      { id: 'peinado', etiqueta: 'Pedicura / spa de pies', conteo: 1 },
+      { id: 'color', etiqueta: 'Color', conteo: 1 },
+    ]);
+    expect(categoriasServicioPresentes('spa_estetica', [])).toEqual([]);
+  });
+
+  it.each(Object.keys(ESPECIALIDADES))('las categorías de %s tienen nombres distintos entre sí', (vertical) => {
+    const todas = categoriasServicioPresentes(
+      vertical,
+      [
+        'color',
+        'decoloracion',
+        'tratamiento',
+        'corte',
+        'alisado',
+        'rizos',
+        'peinado',
+        'cuero_cabelludo',
+        'extensiones',
+        'otro',
+      ].map((categoria) => ({ categoria }))
+    );
+    const etiquetas = todas.map((c) => c.etiqueta);
+    expect(new Set(etiquetas).size).toBe(etiquetas.length);
+  });
+
+  it('pluraliza cantidades sin "(s)" ni "1 clientes"', () => {
+    expect(contarConPlural(1, 'cliente', 'clientes')).toBe('1 cliente');
+    expect(contarConPlural(0, 'cliente', 'clientes')).toBe('0 clientes');
+    expect(contarConPlural(2, 'cliente', 'clientes')).toBe('2 clientes');
+    expect(contarConPlural(1250, 'cliente', 'clientes')).toBe('1.250 clientes');
+  });
+
+  it('Atención usa FilterBar con categorías dinámicas y el buscador de clientes en plural', () => {
+    const fuente = leer('app/page.tsx');
+    expect(fuente).toContain('<FilterBar');
+    expect(fuente).toContain('categoriasServicioPresentes(verticalEfectiva, servicios)');
+    expect(fuente).not.toContain('Peinado y diseño');
+    expect(fuente).not.toContain('ETIQUETA_CATEGORIA_SERVICIO');
+    expect(fuente).not.toContain('`Buscar entre ${todasClientas.length} clientes…`');
+    expect(fuente).toMatch(/contarConPlural\(\s*todasClientas\.length,\s*'cliente',\s*'clientes'\s*\)/);
+  });
 });

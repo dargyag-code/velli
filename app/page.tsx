@@ -24,6 +24,7 @@ import { diagnosticoDesdeConsulta, PORCENTAJE_CANAS_POR_TRAMO } from '@/lib/colo
 import SelectorTramoCanas from '@/components/color/SelectorTramoCanas';
 import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
+import FilterBar, { type OpcionFiltro } from '@/components/v2/FilterBar';
 import { showToast } from '@/lib/toast';
 import { type VerticalSalon } from '@/lib/flags';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
@@ -97,8 +98,12 @@ import {
   PORCENTAJE_COMISION_SALUDABLE_DEFECTO,
   REGLA_COMISION_SALUDABLE_DEFECTO,
 } from '@/lib/comision';
-import { sumarDiasISO, todayISO } from '@/lib/utils';
-import { etiquetaCategoriaServicio } from '@/lib/especialidades';
+import { contarConPlural, sumarDiasISO, todayISO } from '@/lib/utils';
+import {
+  categoriasServicioPresentes,
+  etiquetaCategoriaServicio,
+  nombreCategoriaServicio,
+} from '@/lib/especialidades';
 
 const STORAGE_ULTIMA_ESTILISTA = 'velli_ultima_estilista_id';
 
@@ -177,19 +182,6 @@ const ETIQUETA_DENSIDAD_TICKET: Record<ValorDensidad, string> = {
   baja: 'Densidad baja',
   media: 'Densidad media',
   alta: 'Densidad alta',
-};
-
-const ETIQUETA_CATEGORIA_SERVICIO: Record<string, string> = {
-  corte: 'Corte',
-  color: 'Color',
-  decoloracion: 'Decoloración',
-  alisado: 'Alisado',
-  tratamiento: 'Tratamiento',
-  rizos: 'Rizos',
-  peinado: 'Peinado y diseño',
-  cuero_cabelludo: 'Cuero cabelludo',
-  extensiones: 'Extensiones',
-  otro: 'Otros',
 };
 
 function precioBaseSugeridoPorServicio(srv?: ServicioSalon | null): number {
@@ -1038,37 +1030,40 @@ function VelliWorkspaceInner() {
     });
   }, [todasClientas, busquedaCliente]);
 
-  const categoriasServicioPresentes = useMemo(() => {
-    const vistas = new Set<string>();
-    const lista: Array<{ valor: string; etiqueta: string }> = [
-      { valor: 'todas', etiqueta: 'Todos' },
-    ];
-    for (const s of servicios) {
-      const cat = s.categoria || 'otro';
-      if (vistas.has(cat)) continue;
-      vistas.add(cat);
-      lista.push({
-        valor: cat,
-        etiqueta: ETIQUETA_CATEGORIA_SERVICIO[cat] ?? cat,
-      });
-    }
-    return lista;
-  }, [servicios]);
+  // Píldoras de categoría a partir de los servicios activos reales del estudio y
+  // con el nombre de su especialidad: en uñas, "peinado" es pedicura (#10).
+  const categoriasServicio = useMemo(
+    () => categoriasServicioPresentes(verticalEfectiva, servicios),
+    [verticalEfectiva, servicios]
+  );
+
+  const opcionesCategoriaServicio = useMemo(
+    (): OpcionFiltro[] => [
+      { id: 'todas', etiqueta: 'Todos', conteo: servicios.length },
+      ...categoriasServicio,
+    ],
+    [categoriasServicio, servicios.length]
+  );
+
+  // Si la categoría elegida ya no existe (por ejemplo, tras recargar), se vuelve a "Todos".
+  const categoriaFiltroEfectiva = categoriasServicio.some((c) => c.id === categoriaServicioFiltro)
+    ? categoriaServicioFiltro
+    : 'todas';
 
   const serviciosVisibles = useMemo(() => {
     const q = normalizarTextoBusqueda(busquedaServicio);
     return servicios.filter((srv) => {
-      if (categoriaServicioFiltro !== 'todas' && srv.categoria !== categoriaServicioFiltro) {
+      if (categoriaFiltroEfectiva !== 'todas' && srv.categoria !== categoriaFiltroEfectiva) {
         return false;
       }
       if (!q) return true;
-      const etqCat = ETIQUETA_CATEGORIA_SERVICIO[srv.categoria] ?? srv.categoria;
+      const etqCat = nombreCategoriaServicio(verticalEfectiva, srv.categoria);
       return (
         normalizarTextoBusqueda(srv.nombre).includes(q) ||
         normalizarTextoBusqueda(etqCat).includes(q)
       );
     });
-  }, [servicios, busquedaServicio, categoriaServicioFiltro]);
+  }, [servicios, busquedaServicio, categoriaFiltroEfectiva, verticalEfectiva]);
 
   const tieneVariablesCapilaresActivas =
     hairClinical.packActivo &&
@@ -1420,7 +1415,11 @@ function VelliWorkspaceInner() {
                           type="search"
                           value={busquedaCliente}
                           onChange={(e) => setBusquedaCliente(e.target.value)}
-                          placeholder={`Buscar entre ${todasClientas.length} clientes…`}
+                          placeholder={`Buscar entre ${contarConPlural(
+                            todasClientas.length,
+                            'cliente',
+                            'clientes'
+                          )}…`}
                           aria-label="Buscar cliente por nombre o teléfono"
                           className="w-full min-w-0 min-h-[40px] pl-8 pr-8 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
                         />
@@ -1637,54 +1636,16 @@ function VelliWorkspaceInner() {
                     </span>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="relative">
-                      <Search
-                        size={14}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
-                      />
-                      <input
-                        type="search"
-                        value={busquedaServicio}
-                        onChange={(e) => setBusquedaServicio(e.target.value)}
-                        placeholder="Buscar servicio o categoría…"
-                        aria-label="Buscar servicio"
-                        className="w-full min-w-0 min-h-[40px] pl-8 pr-8 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
-                      />
-                      {busquedaServicio && (
-                        <button
-                          type="button"
-                          onClick={() => setBusquedaServicio('')}
-                          aria-label="Limpiar búsqueda de servicio"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111111] cursor-pointer"
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
-                    </div>
-
-                    {categoriasServicioPresentes.length > 2 && (
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 v-noscroll">
-                        {categoriasServicioPresentes.map((cat) => {
-                          const activa = categoriaServicioFiltro === cat.valor;
-                          return (
-                            <button
-                              key={cat.valor}
-                              type="button"
-                              onClick={() => setCategoriaServicioFiltro(cat.valor)}
-                              className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                                activa
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
-                              }`}
-                            >
-                              {cat.etiqueta}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                  <FilterBar
+                    busqueda={busquedaServicio}
+                    onBusquedaChange={setBusquedaServicio}
+                    placeholder="Buscar servicio o categoría…"
+                    etiquetaBusqueda="Buscar servicio"
+                    categorias={categoriasServicio.length > 1 ? opcionesCategoriaServicio : undefined}
+                    categoriaActiva={categoriaFiltroEfectiva}
+                    onCategoriaChange={setCategoriaServicioFiltro}
+                    etiquetaCategorias="Categorías de servicio"
+                  />
 
                   {serviciosVisibles.length === 0 ? (
                     <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-2">
