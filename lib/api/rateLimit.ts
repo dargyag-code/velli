@@ -156,6 +156,47 @@ export function importarClientesLimiter(): Ratelimit | null {
   return _importarClientesLimiter;
 }
 
+let _invitacionesEquipoLimiter: Ratelimit | null | undefined;
+
+/** Límite por usuario para crear, reenviar y revocar invitaciones de equipo (#05). */
+export function invitacionesEquipoLimiter(): Ratelimit | null {
+  if (_invitacionesEquipoLimiter !== undefined) return _invitacionesEquipoLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _invitacionesEquipoLimiter = null;
+    return null;
+  }
+  _invitacionesEquipoLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(30, '1 h'),
+    prefix: 'velli:rl:invitaciones_equipo',
+    analytics: false,
+  });
+  return _invitacionesEquipoLimiter;
+}
+
+let _invitacionPublicaLimiter: Ratelimit | null | undefined;
+
+/**
+ * Límite por IP para la pantalla pública `/unirse/<token>` y para aceptar una
+ * invitación: frena el recorrido de tokens por fuerza bruta.
+ */
+export function invitacionPublicaLimiter(): Ratelimit | null {
+  if (_invitacionPublicaLimiter !== undefined) return _invitacionPublicaLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _invitacionPublicaLimiter = null;
+    return null;
+  }
+  _invitacionPublicaLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(40, '1 h'),
+    prefix: 'velli:rl:invitacion_publica',
+    analytics: false,
+  });
+  return _invitacionPublicaLimiter;
+}
+
 // ── checkRateLimit ─────────────────────────────────────────────────────────
 export interface RateLimitResult {
   ok: boolean;

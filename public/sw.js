@@ -63,6 +63,8 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/_next/data/')) return;
   // R16: excluir la ruta pública de cotizaciones (/c/<token>) del caché del SW.
   if (url.pathname === '/c' || url.pathname.startsWith('/c/')) return;
+  // Invitaciones de equipo por token (/unirse/<token>): nunca en caché.
+  if (url.pathname === '/unirse' || url.pathname.startsWith('/unirse/')) return;
 
   const isNavigation =
     request.mode === 'navigate' ||

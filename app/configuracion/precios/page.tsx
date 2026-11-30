@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Clock,
   History,
+  KeyRound,
 } from 'lucide-react';
 import {
   Btn,
@@ -118,8 +119,25 @@ import SelectorCatalogoColombia, {
   type ItemCatalogoSeleccionado,
 } from '@/components/catalogos/SelectorCatalogoColombia';
 import TarjetaGuiaMedicionVertical from '@/components/datos/TarjetaGuiaMedicionVertical';
+import PanelAccesoEquipo, { useResumenEquipo } from '@/components/equipo/PanelAccesoEquipo';
+import ModalInvitacionEquipo, {
+  type SolicitudInvitacion,
+} from '@/components/equipo/ModalInvitacionEquipo';
+import { codigoErrorDesdeSql, mensajeErrorInvitacion } from '@/lib/equipo/invitaciones';
+import { describirCupoEspecialistas } from '@/lib/equipo/cupos';
 
 type PestanaPrecios = 'servicios' | 'quimica' | 'comisiones';
+
+/** Opción de «Cuenta de acceso» al crear un especialista: invitar por correo (#05). */
+const CUENTA_INVITAR_POR_CORREO = '__invitar__';
+
+/** Mensaje claro cuando la base rechaza un alta o reactivación por el tope del plan. */
+function mensajeErrorEspecialista(err: unknown, porDefecto: string): string {
+  const texto = err && typeof err === 'object' && 'message' in err ? String(err.message) : '';
+  return codigoErrorDesdeSql(texto) === 'tope_especialistas'
+    ? mensajeErrorInvitacion('tope_especialistas')
+    : porDefecto;
+}
 
 const ORDEN_VARIABLES: ClaveVariable[] = ['largo', 'densidad', 'estado', 'canas'];
 
@@ -223,6 +241,15 @@ export default function ConfiguracionPreciosPage() {
   const [editEstMemberId, setEditEstMemberId] = useState('');
   const [procesandoEstId, setProcesandoEstId] = useState<string | null>(null);
   const [miembrosOrg, setMiembrosOrg] = useState<MiembroOrganizacionConPerfil[]>([]);
+  const [rolOrg, setRolOrg] = useState<MiembroOrganizacionConPerfil['role'] | null>(null);
+  const [solicitudInvitacion, setSolicitudInvitacion] = useState<SolicitudInvitacion | null>(null);
+  // Equipo con acceso (#05, #06): se lee al abrir «Equipo y comisiones».
+  const {
+    resumen: resumenEquipo,
+    cargando: cargandoEquipo,
+    error: errorEquipo,
+    recargar: recargarEquipo,
+  } = useResumenEquipo(pestana === 'comisiones');
 
   const [prodNombre, setProdNombre] = useState('');
   const [prodMarca, setProdMarca] = useState('');
@@ -294,6 +321,7 @@ export default function ConfiguracionPreciosPage() {
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
       setVerticalCargada(verticalActiva);
       setVerticalExplorador(verticalActiva);
+      setRolOrg(orgCtx?.role ?? null);
       if (orgCtx?.id) {
         listarMiembrosOrganizacionCliente(supabase, orgCtx.id)
           .then(setMiembrosOrg)
@@ -802,6 +830,11 @@ export default function ConfiguracionPreciosPage() {
   };
 
   const handleToggleActivoEstilista = async (est: EstilistaSalon) => {
+    // Soft cap (#05): reactivar exige lugar en el plan; desactivar, nunca.
+    if (!est.activo && resumenEquipo?.cupo.lleno) {
+      showToast(mensajeErrorInvitacion('tope_especialistas'), 'error');
+      return;
+    }
     setProcesandoEstId(est.id);
     try {
       const actualizada = await actualizarEstilista(est.id, { activo: !est.activo });
@@ -810,9 +843,13 @@ export default function ConfiguracionPreciosPage() {
         actualizada.activo ? 'Especialista activado' : 'Especialista desactivado',
         'success'
       );
+      void recargarEquipo();
     } catch (err) {
       console.error('[precios.toggleEstilista]', err);
-      showToast('No se pudo actualizar el estado del especialista', 'error');
+      showToast(
+        mensajeErrorEspecialista(err, 'No se pudo actualizar el estado del especialista'),
+        'error'
+      );
     } finally {
       setProcesandoEstId(null);
     }
@@ -894,22 +931,39 @@ export default function ConfiguracionPreciosPage() {
       showToast('Ingresa el nombre del especialista', 'error');
       return;
     }
+    // Soft cap (#05): el plan define cuántos especialistas activos caben.
+    if (resumenEquipo?.cupo.lleno) {
+      showToast(mensajeErrorInvitacion('tope_especialistas'), 'error');
+      return;
+    }
+    const invitarAlCrear = nuevaEstilistaMemberId === CUENTA_INVITAR_POR_CORREO;
     setGuardandoEstilista(true);
     try {
       const creada = await crearEstilista({
         nombre: nuevaEstilistaNombre.trim(),
         activo: true,
         telefono: nuevaEstilistaTelefono.trim() || null,
-        memberId: nuevaEstilistaMemberId.trim() || null,
+        memberId: invitarAlCrear ? null : nuevaEstilistaMemberId.trim() || null,
       });
       setEstilistas((prev) => [...prev, creada]);
       setNuevaEstilistaNombre('');
       setNuevaEstilistaTelefono('');
       setNuevaEstilistaMemberId('');
       showToast('Especialista agregado al equipo', 'success');
+      void recargarEquipo();
+      if (invitarAlCrear) {
+        setSolicitudInvitacion({
+          especialista: {
+            id: creada.id,
+            nombre: creada.nombre,
+            telefono: creada.telefono ?? null,
+            activo: creada.activo,
+          },
+        });
+      }
     } catch (err) {
       console.error('[precios.estilista]', err);
-      showToast('No se pudo guardar el especialista', 'error');
+      showToast(mensajeErrorEspecialista(err, 'No se pudo guardar el especialista'), 'error');
     } finally {
       setGuardandoEstilista(false);
     }
@@ -1201,6 +1255,37 @@ export default function ConfiguracionPreciosPage() {
 
   const miembrosOcupadosSet = useMemo(
     () => new Set(estilistas.filter((e) => e.activo && e.memberId).map((e) => e.memberId!)),
+    [estilistas]
+  );
+
+  // «Cuenta de acceso» con el correo real de cada cuenta (#06). Si el servidor
+  // aún no respondió, se usa la lista anterior (nombre y rol).
+  const cuentasDeAcceso = useMemo(
+    (): Array<{ userId: string; displayLabel: string }> =>
+      resumenEquipo
+        ? resumenEquipo.miembros.map((m) => ({ userId: m.userId, displayLabel: m.etiqueta }))
+        : miembrosOrg.map((m) => ({ userId: m.userId, displayLabel: m.displayLabel })),
+    [resumenEquipo, miembrosOrg]
+  );
+
+  const invitacionPorEspecialista = useMemo(() => {
+    const mapa = new Map<string, { expiresAt: string; vencida: boolean }>();
+    for (const inv of resumenEquipo?.invitaciones ?? []) {
+      if (inv.estilistaId) {
+        mapa.set(inv.estilistaId, { expiresAt: inv.expiresAt, vencida: inv.estado === 'vencida' });
+      }
+    }
+    return mapa;
+  }, [resumenEquipo]);
+
+  const especialistasInvitables = useMemo(
+    () =>
+      estilistas.map((e) => ({
+        id: e.id,
+        nombre: e.nombre,
+        telefono: e.telefono ?? null,
+        activo: e.activo,
+      })),
     [estilistas]
   );
 
@@ -2311,6 +2396,11 @@ export default function ConfiguracionPreciosPage() {
                   <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
                     Equipo de especialistas
                   </h2>
+                  {resumenEquipo && (
+                    <p className="m-0 text-xs text-[#52525B] tabular-nums">
+                      {describirCupoEspecialistas(resumenEquipo.cupo)}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -2343,7 +2433,7 @@ export default function ConfiguracionPreciosPage() {
                 </label>
                 <label className="block min-w-0">
                   <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                    Cuenta en Veli
+                    Cuenta de acceso
                   </span>
                   <select
                     value={nuevaEstilistaMemberId}
@@ -2351,7 +2441,8 @@ export default function ConfiguracionPreciosPage() {
                     className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111]"
                   >
                     <option value="">Sin cuenta vinculada (solo nómina)</option>
-                    {miembrosOrg.map((m) => {
+                    <option value={CUENTA_INVITAR_POR_CORREO}>Invitar por correo al guardar…</option>
+                    {cuentasDeAcceso.map((m) => {
                       const ocupada = miembrosOcupadosSet.has(m.userId);
                       return (
                         <option key={m.userId} value={m.userId} disabled={ocupada}>
@@ -2378,7 +2469,8 @@ export default function ConfiguracionPreciosPage() {
                   {estilistas.map((e) => {
                     const enEdicionEst = editEstId === e.id;
                     const ocupadoEst = procesandoEstId === e.id;
-                    const miembroVinculado = miembrosOrg.find((m) => m.userId === e.memberId);
+                    const miembroVinculado = cuentasDeAcceso.find((m) => m.userId === e.memberId);
+                    const invitacionAbierta = invitacionPorEspecialista.get(e.id);
 
                     if (enEdicionEst) {
                       return (
@@ -2409,7 +2501,7 @@ export default function ConfiguracionPreciosPage() {
                               className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#111111]"
                             >
                               <option value="">Sin cuenta vinculada</option>
-                              {miembrosOrg.map((m) => {
+                              {cuentasDeAcceso.map((m) => {
                                 const ocupadaPorOtro = estilistas.some(
                                   (otro) =>
                                     otro.id !== e.id &&
@@ -2479,13 +2571,46 @@ export default function ConfiguracionPreciosPage() {
                                 Cuenta vinculada: {miembroVinculado.displayLabel}
                               </span>
                             )}
+                            {!miembroVinculado && invitacionAbierta && (
+                              <span
+                                className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold tabular-nums ${
+                                  invitacionAbierta.vencida
+                                    ? 'bg-[#FEF2F2] border-[#DC2626]/30 text-[#DC2626]'
+                                    : 'bg-[#FFFBEB] border-[#B45309]/30 text-[#B45309]'
+                                }`}
+                              >
+                                {invitacionAbierta.vencida
+                                  ? 'Invitación vencida'
+                                  : `Invitación pendiente · vence ${formatDate(invitacionAbierta.expiresAt)}`}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-[#71717A] mt-0.5 font-mono tabular-nums">
                             {e.telefono ? `WA: ${e.telefono}` : 'Sin WhatsApp registrado'}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!miembroVinculado && (
+                            <button
+                              type="button"
+                              disabled={ocupadoEst}
+                              onClick={() =>
+                                setSolicitudInvitacion({
+                                  especialista: {
+                                    id: e.id,
+                                    nombre: e.nombre,
+                                    telefono: e.telefono ?? null,
+                                    activo: e.activo,
+                                  },
+                                })
+                              }
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <KeyRound size={13} />
+                              <span>{invitacionAbierta ? 'Nuevo enlace' : 'Dar acceso'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={ocupadoEst}
@@ -2515,6 +2640,16 @@ export default function ConfiguracionPreciosPage() {
                 </p>
               )}
             </section>
+
+            <PanelAccesoEquipo
+              resumen={resumenEquipo}
+              cargando={cargandoEquipo}
+              error={errorEquipo}
+              especialistas={especialistasInvitables}
+              esTitular={rolOrg === 'owner'}
+              onInvitar={setSolicitudInvitacion}
+              onActualizar={recargarEquipo}
+            />
 
             <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
@@ -3010,6 +3145,15 @@ export default function ConfiguracionPreciosPage() {
           </div>
         )}
       </main>
+
+      <ModalInvitacionEquipo
+        solicitud={solicitudInvitacion}
+        onCerrar={() => setSolicitudInvitacion(null)}
+        permiteAdministradores={resumenEquipo?.permiteAdministradores ?? false}
+        gestionaAdministradores={rolOrg === 'owner'}
+        cupoLleno={resumenEquipo?.cupo.lleno ?? false}
+        onInvitado={() => void recargarEquipo()}
+      />
     </div>
   );
 }

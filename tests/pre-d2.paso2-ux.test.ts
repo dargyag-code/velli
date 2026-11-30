@@ -452,7 +452,8 @@ describe('Paso 2 · #06 (parcial): Equipo sin UUID y con "Especialista principal
     expect(precios).toContain(
       'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2.5 items-end'
     );
-    expect(precios).toContain('Cuenta en Veli');
+    // Paso 4 (#05/#06): el selector se llama «Cuenta de acceso» y lista correos reales.
+    expect(precios).toContain('Cuenta de acceso');
   });
 });
 
