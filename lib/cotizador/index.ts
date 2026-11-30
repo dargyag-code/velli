@@ -10,3 +10,4 @@ export * from './costo';
 export * from './comision';
 export * from './whatsapp';
 export * from './db';
+export * from './historialCompras';

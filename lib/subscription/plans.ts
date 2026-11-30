@@ -8,6 +8,7 @@
 //   - 'pro_ia'  → Plan Corporativo ($299.000 COP / 30 días · especialistas ilimitados + marca blanca)
 
 import { flagsActivos } from '@/lib/flags';
+import type { SuscripcionEfectiva } from './estado';
 
 export type PlanId = 'basico' | 'pro' | 'pro_ia';
 
@@ -186,6 +187,38 @@ export function esPlanId(v: unknown): v is PlanId {
  * Normaliza cualquier código de plan (canónico DB, comercial o alias legado)
  * al `PlanId` válido en base de datos, o `null` si no existe.
  */
+export interface InsigniaPlan {
+  readonly texto: string;
+  /** `plan`: pagado y al día · `prueba`: prueba gratuita · `alerta`: vence pronto o venció. */
+  readonly tono: 'plan' | 'prueba' | 'alerta';
+}
+
+/** Días de prueba desde los que la insignia pasa a tono de alerta (igual que el aviso superior). */
+export const DIAS_AVISO_FIN_PRUEBA = 5;
+
+/**
+ * Insignia del plan en la barra lateral (#09): la prueba gratuita se ve como
+ * "Prueba · 5 d" y no como un plan contratado. Sin suscripción conocida no
+ * devuelve nada, para no pintar un plan que luego cambia.
+ */
+export function insigniaPlanSidebar(
+  sub: Pick<SuscripcionEfectiva, 'estado' | 'plan' | 'diasRestantes'> | null | undefined
+): InsigniaPlan | null {
+  if (!sub) return null;
+  if (sub.estado === 'trialing') {
+    const dias = sub.diasRestantes;
+    const conDias = typeof dias === 'number' && Number.isFinite(dias) && dias >= 0;
+    return {
+      texto: conDias ? `Prueba · ${dias} d` : 'Prueba',
+      tono: conDias && dias <= DIAS_AVISO_FIN_PRUEBA ? 'alerta' : 'prueba',
+    };
+  }
+  if (sub.estado === 'expired') return { texto: 'Vencido', tono: 'alerta' };
+  const planId = resolverPlanId(sub.plan);
+  if (!planId) return null;
+  return { texto: PLANES[planId].nombre, tono: sub.estado === 'past_due' ? 'alerta' : 'plan' };
+}
+
 export function resolverPlanId(v: unknown): PlanId | null {
   if (typeof v !== 'string') return null;
   const limpio = v.trim().toLowerCase();

@@ -293,6 +293,37 @@ export interface MiembroOrganizacionConPerfil extends OrganizationMemberRecord {
   displayLabel: string;
 }
 
+const ETIQUETA_ROL_MIEMBRO: Record<OrgRole, string> = {
+  owner: 'Titular',
+  manager: 'Administración',
+  specialist: 'Especialista',
+};
+
+/**
+ * Etiquetas visibles de los miembros al vincular cuentas en Equipo: nombre y
+ * rol, nunca fragmentos del identificador interno (#06; el correo llega con
+ * las invitaciones, #05). Si dos etiquetas coinciden, se numeran para poder
+ * distinguirlas.
+ */
+export function etiquetasMiembrosOrganizacion(
+  miembros: ReadonlyArray<{ readonly nombre?: string | null; readonly role: OrgRole }>
+): string[] {
+  const base = miembros.map((miembro) => {
+    const nombre = miembro.nombre?.trim();
+    const rol = ETIQUETA_ROL_MIEMBRO[miembro.role];
+    return nombre ? `${nombre} · ${rol}` : `${rol} · sin nombre en su perfil`;
+  });
+  const total = new Map<string, number>();
+  for (const etiqueta of base) total.set(etiqueta, (total.get(etiqueta) ?? 0) + 1);
+  const vistas = new Map<string, number>();
+  return base.map((etiqueta) => {
+    if ((total.get(etiqueta) ?? 0) < 2) return etiqueta;
+    const numero = (vistas.get(etiqueta) ?? 0) + 1;
+    vistas.set(etiqueta, numero);
+    return `${etiqueta} (${numero})`;
+  });
+}
+
 /**
  * Lista los miembros activos de una organización para vincular cuentas `specialist`
  * con filas operativas de `public.estilistas` (`estilistas.member_id = user_id` · A2).
@@ -332,34 +363,25 @@ export async function listarMiembrosOrganizacionCliente(
       }
     }
   } catch {
-    // RLS de profiles puede limitar lectura cruzada; se usa etiqueta de rol + ID corto
+    // RLS de profiles puede limitar lectura cruzada; entonces se muestra solo el rol.
   }
 
-  const etiquetaRol: Record<OrgRole, string> = {
-    owner: 'Titular',
-    manager: 'Administración',
-    specialist: 'Especialista',
-  };
+  const etiquetas = etiquetasMiembrosOrganizacion(
+    filas.map((row) => ({
+      nombre: nombresPorUserId.get(String(row.user_id)) ?? null,
+      role: row.role as OrgRole,
+    }))
+  );
 
-  return filas.map((row) => {
-    const uid = String(row.user_id);
-    const role = row.role as OrgRole;
-    const nombrePerfil = nombresPorUserId.get(uid);
-    const corto = uid.slice(0, 8);
-    const displayLabel = nombrePerfil
-      ? `${nombrePerfil} · ${etiquetaRol[role]} (${corto})`
-      : `${etiquetaRol[role]} · usuario ${corto}`;
-
-    return {
-      id: String(row.id),
-      organizationId: String(row.organization_id),
-      userId: uid,
-      role,
-      active: Boolean(row.active),
-      createdAt: String(row.created_at ?? ''),
-      displayLabel,
-    };
-  });
+  return filas.map((row, indice) => ({
+    id: String(row.id),
+    organizationId: String(row.organization_id),
+    userId: String(row.user_id),
+    role: row.role as OrgRole,
+    active: Boolean(row.active),
+    createdAt: String(row.created_at ?? ''),
+    displayLabel: etiquetas[indice],
+  }));
 }
 
 export interface ResultadoDisponibilidadSlug {

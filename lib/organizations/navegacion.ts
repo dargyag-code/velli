@@ -16,12 +16,24 @@ export interface MainNavTabItem {
 }
 
 export interface EtiquetaWorkspaceVertical {
-  shortLabel: 'Silla' | 'Mesa' | 'Cabina' | 'Estación';
+  shortLabel: 'Silla' | 'Mesa' | 'Cabina' | 'Estación' | 'Atención';
   label: string;
   accionAbrir: string;
-  enMinuscula: 'silla' | 'mesa' | 'cabina' | 'estación';
+  enMinuscula: 'silla' | 'mesa' | 'cabina' | 'estación' | 'atención';
   nombreGiro: string;
 }
+
+/**
+ * Etiqueta neutra mientras la especialidad del estudio todavía no se conoce
+ * (primera carga): ni "silla" ni ninguna otra estación (#01).
+ */
+export const ETIQUETA_WORKSPACE_EN_CARGA: EtiquetaWorkspaceVertical = {
+  shortLabel: 'Atención',
+  label: 'Atención',
+  accionAbrir: 'Ir a atención',
+  enMinuscula: 'atención',
+  nombreGiro: 'Tu estudio',
+};
 
 const ETIQUETAS_WORKSPACE_POR_VERTICAL: Record<VerticalSalon, EtiquetaWorkspaceVertical> = {
   hair_studio: {
@@ -72,8 +84,8 @@ export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
   {
     key: 'workspace',
     href: '/',
-    label: 'Atención en silla',
-    shortLabel: 'Silla',
+    label: ETIQUETA_WORKSPACE_EN_CARGA.label,
+    shortLabel: ETIQUETA_WORKSPACE_EN_CARGA.shortLabel,
     allowedRoles: ['owner', 'manager', 'specialist'],
   },
   {
@@ -126,8 +138,10 @@ export const SPECIALIST_FALLBACK_ROUTE = '/agenda' as const;
 export const MANAGER_BILLING_FALLBACK_ROUTE = '/' as const;
 
 /**
- * Devuelve las pestañas visibles en `VelvetTopHeader` según el rol activo y,
- * opcionalmente, adapta la etiqueta del Workspace a la vertical de la organización.
+ * Devuelve las pestañas visibles en `VelvetTopHeader` según el rol activo y
+ * adapta la etiqueta del Workspace a la vertical de la organización. Sin
+ * vertical (`undefined`, aún no se conoce) la etiqueta queda neutra; `null`
+ * es una cuenta sin organización y usa la vertical por defecto.
  */
 export function obtenerTabsNavegacionPorRol(
   role: OrgRole | null | undefined,
@@ -138,9 +152,8 @@ export function obtenerTabsNavegacionPorRol(
       ? MAIN_NAV_TABS.filter((tab) => tab.allowedRoles.includes('specialist'))
       : MAIN_NAV_TABS;
 
-  if (!vertical) return base;
+  if (vertical === undefined) return base;
   const ws = obtenerEtiquetaWorkspacePorVertical(vertical);
-  if (ws.shortLabel === 'Silla') return base;
 
   return base.map((tab) =>
     tab.key === 'workspace'

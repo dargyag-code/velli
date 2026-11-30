@@ -838,7 +838,7 @@ describe('Ola C1 · Bloque 4: Vitrina sin precio fantasma, categorías por 5 ver
         'barber_studio',
         'Platinado / Color Global Masculino'
       )
-    ).toBe('Color y Camuflaje');
+    ).toBe('Color y camuflaje');
     expect(
       formatearCategoriaVitrinaPorVertical('color', 'barber_studio', 'Camuflaje de Canas en Barba')
     ).not.toBe('Diseño de Rubios');

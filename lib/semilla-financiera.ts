@@ -14,6 +14,7 @@ import {
   type VariablesActivasServicio,
 } from './cotizador/precio';
 import type { VariablesCotizacion } from './cotizador/variables';
+import { tieneEspecialidad, type ContextoEspecialidades } from './especialidades';
 
 export type UnidadFisica = 'tubo_60g' | 'cazo_30g' | 'onza_30ml' | 'aplicacion_35g';
 
@@ -122,6 +123,37 @@ export const CATALOGO_QUIMICO_SEMILLA: ProductoQuimicoSemilla[] = [
     gramosPorUnidadFisica: 35,
   },
 ];
+
+const CODIGOS_INSUMOS_SEMILLA_CAPILAR: ReadonlySet<string> = new Set(
+  CATALOGO_QUIMICO_SEMILLA.map((item) => item.codigo)
+);
+
+/**
+ * Especialidad a la que pertenece un insumo semilla según su código
+ * (`perfil_extendido.codigo`), o `null` si lo creó el estudio. Hoy solo
+ * `hair_studio` siembra insumos (`sembrarBaseFinancieraSalon`).
+ */
+export function especialidadInsumoSemilla(
+  perfilExtendido?: Record<string, unknown> | null
+): VerticalSalon | null {
+  const codigo = perfilExtendido?.['codigo'];
+  return typeof codigo === 'string' && CODIGOS_INSUMOS_SEMILLA_CAPILAR.has(codigo)
+    ? 'hair_studio'
+    : null;
+}
+
+/**
+ * ¿Es un insumo semilla de una especialidad que el estudio no trabaja? Pasa
+ * cuando un estudio cambia de especialidad: los tintes sembrados siguen en su
+ * catálogo pero no describen sus costos reales (#12).
+ */
+export function esInsumoSemillaDeOtraEspecialidad(
+  producto: { readonly perfilExtendido?: Record<string, unknown> | null },
+  contexto: ContextoEspecialidades | null | undefined
+): boolean {
+  const especialidad = especialidadInsumoSemilla(producto.perfilExtendido);
+  return especialidad !== null && !tieneEspecialidad(contexto, especialidad);
+}
 
 /**
  * 2. SERVICIOS BASE SEMILLA CAPILARES (Exclusivos para procedimientos capilares `hair_studio`)

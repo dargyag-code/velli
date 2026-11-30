@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Plus,
   Check,
   Sparkles,
@@ -12,15 +10,21 @@ import {
   Package,
   Percent,
   Calculator,
-  Trash2,
   Lock,
   Sliders,
   Edit3,
   Archive,
   RotateCcw,
   Clock,
+  History,
 } from 'lucide-react';
-import { Btn, VelvetTopHeader } from '@/components/v2';
+import {
+  Btn,
+  SelectorBuscable,
+  VelvetTopHeader,
+  type OpcionFiltro,
+  type OpcionSelectorBuscable,
+} from '@/components/v2';
 import { getProfile } from '@/lib/profile';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
 import { showToast } from '@/lib/toast';
@@ -54,6 +58,11 @@ import {
   crearReglaComision,
   cerrarReglaComision,
   reemplazarReglaComision,
+  listarMovimientosCompraInsumos,
+  historialComprasPorInsumo,
+  variacionPrecioCompra,
+  formatearPresentacionInsumo,
+  type MovimientoCompraInsumo,
   type ClaveVariable,
   type CategoriaServicioDB,
   type ValorLargo,
@@ -82,8 +91,14 @@ import {
 } from '@/lib/semilla-financiera';
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
-import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
-import { ESPECIALIDADES } from '@/lib/especialidades';
+import { formatDate } from '@/lib/utils';
+import { type VerticalSalon } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
+import {
+  ESPECIALIDADES,
+  categoriasServicioPresentes,
+  nombreCategoriaServicio,
+} from '@/lib/especialidades';
 import {
   listarMiembrosOrganizacionCliente,
   obtenerContextoOrganizacionActivaCliente,
@@ -144,8 +159,15 @@ const OPCIONES_REDONDEO: Array<{ valor: number; etiqueta: string }> = [
 ];
 
 export default function ConfiguracionPreciosPage() {
-  const router = useRouter();
   const [pestana, setPestana] = useState<PestanaPrecios>('servicios');
+
+  // Abre la pestaña pedida por enlace, p. ej. desde Reportes para registrar un WhatsApp.
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get('pestana');
+    if (pedida === 'servicios' || pedida === 'quimica' || pedida === 'comisiones') {
+      setPestana(pedida);
+    }
+  }, []);
   const [cargando, setCargando] = useState(true);
   const [, setSub] = useState<SuscripcionEfectiva | null>(null);
 
@@ -159,7 +181,8 @@ export default function ConfiguracionPreciosPage() {
   const [creandoServicio, setCreandoServicio] = useState(false);
   const [importandoCatalogo, setImportandoCatalogo] = useState(false);
   const [guardandoImportacion, setGuardandoImportacion] = useState(false);
-  const [verticalOrg, setVerticalOrg] = useState<VerticalSalon>('hair_studio');
+  // `undefined` hasta leer la organización: nada de peluquería mientras carga (#01).
+  const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);
   const [verticalExplorador, setVerticalExplorador] = useState<VerticalSalon>('hair_studio');
   const [cityCodeCatalogo, setCityCodeCatalogo] = useState<CodigoCiudadColombia>('BOG');
   const [segmentoCatalogo, setSegmentoCatalogo] = useState<SegmentoMercadoColombia>('estandar');
@@ -218,6 +241,12 @@ export default function ConfiguracionPreciosPage() {
   const [editProdCosto, setEditProdCosto] = useState<string>('0');
   const [errorEditProd, setErrorEditProd] = useState<string | null>(null);
   const [procesandoProdId, setProcesandoProdId] = useState<string | null>(null);
+  // Historial append-only de precio de compra (`movimientos_compra_insumos`):
+  // se lee al abrir Insumos y costos y tras cambiar un costo.
+  const [movimientosCompra, setMovimientosCompra] = useState<MovimientoCompraInsumo[] | null>(
+    null
+  );
+  const [historialAbiertoId, setHistorialAbiertoId] = useState<string | null>(null);
 
   const [comEstilistaId, setComEstilistaId] = useState<string>('');
   const [comServicioId, setComServicioId] = useState<string>('');
@@ -236,7 +265,10 @@ export default function ConfiguracionPreciosPage() {
   const [simOxidanteId, setSimOxidanteId] = useState<string>('');
 
   const tienePlanPro = true;
-  const { hairClinical } = useVerticalPacks({ vertical: verticalOrg });
+  const { hairClinical, verticalEfectiva, cargandoVertical } = useVerticalPacks({
+    vertical: verticalCargada,
+  });
+  const verticalOrg = verticalEfectiva;
 
   const categoriasDisponibles = ESPECIALIDADES[verticalOrg].categoriasServicio;
   const tiposProductoDisponibles = useMemo(
@@ -260,7 +292,7 @@ export default function ConfiguracionPreciosPage() {
       ]);
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
-      setVerticalOrg(verticalActiva);
+      setVerticalCargada(verticalActiva);
       setVerticalExplorador(verticalActiva);
       if (orgCtx?.id) {
         listarMiembrosOrganizacionCliente(supabase, orgCtx.id)
@@ -333,6 +365,26 @@ export default function ConfiguracionPreciosPage() {
   useEffect(() => {
     cargarTodo();
   }, [cargarTodo]);
+
+  const cargarMovimientosCompra = useCallback(async () => {
+    try {
+      setMovimientosCompra(await listarMovimientosCompraInsumos());
+    } catch (err) {
+      console.error('[precios.historialCompras]', err);
+      setMovimientosCompra([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pestana === 'quimica' && movimientosCompra === null) {
+      void cargarMovimientosCompra();
+    }
+  }, [pestana, movimientosCompra, cargarMovimientosCompra]);
+
+  const historialPorInsumo = useMemo(
+    () => historialComprasPorInsumo(movimientosCompra ?? []),
+    [movimientosCompra]
+  );
 
   const servicioActual = useMemo(
     () => servicios.find((s) => s.id === servicioId) ?? null,
@@ -795,6 +847,7 @@ export default function ConfiguracionPreciosPage() {
     }
     setErrorEditProd(null);
     setProcesandoProdId(editProdId);
+    const costoAnterior = productos.find((p) => p.id === editProdId)?.precioCompra;
     try {
       const actualizado = await actualizarProductoSalon(editProdId, {
         nombre: editProdNombre.trim(),
@@ -806,6 +859,9 @@ export default function ConfiguracionPreciosPage() {
       });
       setProductos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)));
       setEditProdId(null);
+      if (costoAnterior !== actualizado.precioCompra) {
+        void cargarMovimientosCompra();
+      }
       showToast('Insumo actualizado en el catálogo', 'success');
     } catch (err) {
       console.error('[precios.editarProducto]', err);
@@ -962,9 +1018,9 @@ export default function ConfiguracionPreciosPage() {
     try {
       await cerrarReglaComision(id);
       setComisiones((prev) => prev.filter((c) => c.id !== id));
-      showToast('Regla de comisión eliminada', 'success');
+      showToast('Regla desactivada. Los cobros anteriores conservan su comisión.', 'success');
     } catch {
-      showToast('No se pudo eliminar la regla', 'error');
+      showToast('No se pudo desactivar la regla', 'error');
     }
   };
 
@@ -1148,6 +1204,56 @@ export default function ConfiguracionPreciosPage() {
     [estilistas]
   );
 
+  // Servicios para los selectores buscables (#13, #18): activos primero, con
+  // tarifa vigente, duración y la categoría con el nombre de la especialidad.
+  const opcionesServicios = useMemo(
+    (): OpcionSelectorBuscable[] =>
+      [...servicios]
+        .sort((a, b) => Number(b.activo) - Number(a.activo))
+        .map((srv) => {
+          const plant = plantillasMap[srv.id];
+          const tarifa = plant ? plant.precioBase : obtenerSemillaServicio(srv).tarifaBaseCop;
+          return {
+            id: srv.id,
+            etiqueta: srv.nombre,
+            detalle: [
+              formatearPrecioCop(tarifa),
+              srv.duracionMinutos ? `${srv.duracionMinutos} min` : null,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            categoria: srv.categoria,
+            textoBusqueda: nombreCategoriaServicio(verticalOrg, srv.categoria),
+            insignia: srv.activo ? undefined : 'Inactivo',
+            atenuada: !srv.activo,
+          };
+        }),
+    [servicios, plantillasMap, verticalOrg]
+  );
+
+  const categoriasServicios = useMemo(
+    () => categoriasServicioPresentes(verticalOrg, servicios),
+    [verticalOrg, servicios]
+  );
+
+  const opcionesCategoriasServicios = useMemo(
+    (): OpcionFiltro[] => [
+      { id: 'todas', etiqueta: 'Todos', conteo: servicios.length },
+      ...categoriasServicios,
+    ],
+    [categoriasServicios, servicios.length]
+  );
+
+  // Selector rápido de Insumos y costos: servicios agrupados por categoría.
+  const gruposServiciosPorCategoria = useMemo(
+    () =>
+      categoriasServicios.map((cat) => ({
+        ...cat,
+        servicios: servicios.filter((srv) => (srv.categoria || 'otro') === cat.id),
+      })),
+    [categoriasServicios, servicios]
+  );
+
   const costoUnitarioPreview = useMemo(() => {
     const cant = Number(prodCantidad);
     const costo = Number(prodCosto.replace(/\D/g, ''));
@@ -1161,24 +1267,20 @@ export default function ConfiguracionPreciosPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-36 lg:pb-12">
-      <VelvetTopHeader verticalOrganizacion={verticalOrg} />
+      <VelvetTopHeader verticalOrganizacion={cargandoVertical ? undefined : verticalOrg} />
 
       <div className="border-b border-[#E4E4E7] px-4 sm:px-6 pt-6 pb-4">
         <div className="max-w-5xl mx-auto flex items-center gap-3.5">
-          <button
-            type="button"
-            onClick={() => router.push('/configuracion')}
-            aria-label="Volver a configuración"
-            className="min-w-[44px] min-h-[44px] rounded-full bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-          >
-            <ArrowLeft size={18} />
-          </button>
           <div className="min-w-0">
-            <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
-              {hairClinical.packActivo
-                ? 'Servicios, catálogo químico y comisiones'
-                : 'Servicios, insumos y comisiones'}
-            </h1>
+            {cargandoVertical ? (
+              <div className="skeleton-shimmer h-8 w-72 max-w-full rounded-lg" aria-hidden />
+            ) : (
+              <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
+                {hairClinical.packActivo
+                  ? 'Servicios, catálogo químico y comisiones'
+                  : 'Servicios, insumos y comisiones'}
+              </h1>
+            )}
           </div>
         </div>
       </div>
@@ -1228,9 +1330,9 @@ export default function ConfiguracionPreciosPage() {
           </button>
         </div>
 
-        <TarjetaGuiaMedicionVertical vertical={verticalOrg} />
+        {!cargandoVertical && <TarjetaGuiaMedicionVertical vertical={verticalOrg} />}
 
-        {(pestana === 'servicios' || pestana === 'quimica') && (
+        {pestana === 'servicios' && (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">
             <div className="flex flex-wrap justify-between items-center gap-2">
               <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
@@ -1290,11 +1392,7 @@ export default function ConfiguracionPreciosPage() {
                       type="text"
                       value={nuevoServicioNombre}
                       onChange={(e) => setNuevoServicioNombre(e.target.value)}
-                      placeholder={
-                        hairClinical.packActivo
-                          ? 'Ej. Balayage de alta precisión, Hidratación profunda…'
-                          : 'Ej. Manicura rusa, Diseño de barba, Protocolo hidratante…'
-                      }
+                      placeholder={ESPECIALIDADES[verticalOrg].ejemplos.servicio}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
@@ -1361,51 +1459,15 @@ export default function ConfiguracionPreciosPage() {
             {cargando ? (
               <div className="skeleton-shimmer h-12 rounded-xl" />
             ) : (
-              <div className="flex gap-2 flex-wrap">
-                {servicios.map((srv) => {
-                  const seleccionado = srv.id === servicioId;
-                  const plant = plantillasMap[srv.id];
-                  const semillaSrv = obtenerSemillaServicio(srv);
-                  const tarifaChip = plant ? plant.precioBase : semillaSrv.tarifaBaseCop;
-                  return (
-                    <button
-                      key={srv.id}
-                      type="button"
-                      onClick={() => setServicioId(srv.id)}
-                      className={`min-h-[46px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                        seleccionado
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : !srv.activo
-                            ? 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7] opacity-75'
-                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:border-[#E4E4E7]'
-                      }`}
-                    >
-                      <span>{srv.nombre}</span>
-                      <span
-                        className={`tabular-nums text-[11px] font-semibold ${
-                          seleccionado ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                        }`}
-                      >
-                        · {formatearPrecioCop(tarifaChip)}
-                      </span>
-                      {srv.duracionMinutos ? (
-                        <span
-                          className={`font-mono tabular-nums text-[10px] ${
-                            seleccionado ? 'text-[#E4E4E7]' : 'text-[#71717A]'
-                          }`}
-                        >
-                          ({srv.duracionMinutos}m)
-                        </span>
-                      ) : null}
-                      {!srv.activo && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-[#F4F4F5] text-[#52525B] text-[10px] font-bold">
-                          Inactivo
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <SelectorBuscable
+                etiqueta="Servicio a editar"
+                ocultarEtiqueta
+                opciones={opcionesServicios}
+                valor={servicioId}
+                onChange={setServicioId}
+                placeholder="Buscar servicio por nombre o categoría…"
+                categorias={opcionesCategoriasServicios}
+              />
             )}
           </section>
         )}
@@ -1466,7 +1528,7 @@ export default function ConfiguracionPreciosPage() {
 
                 <div className="md:col-span-4">
                   <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                    Categoría ({verticalOrg === 'hair_studio' ? 'Estudio' : 'Giro activo'})
+                    Categoría
                   </label>
                   <select
                     value={servicioCategoriaEdit}
@@ -1549,9 +1611,10 @@ export default function ConfiguracionPreciosPage() {
                           key={op.valor}
                           type="button"
                           onClick={() => setRedondeo(op.valor)}
+                          aria-pressed={active}
                           className={`min-h-[48px] px-2 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
+                              ? 'bg-[#111111] text-white border-[#111111]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
                           }`}
                         >
@@ -1713,6 +1776,29 @@ export default function ConfiguracionPreciosPage() {
                   </div>
                 </div>
 
+                <label className="block">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Servicio
+                  </span>
+                  <select
+                    value={servicioId}
+                    onChange={(e) => setServicioId(e.target.value)}
+                    aria-label="Elegir el servicio cuyos insumos quieres editar"
+                    className="w-full sm:max-w-md min-h-[44px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                  >
+                    {gruposServiciosPorCategoria.map((grupo) => (
+                      <optgroup key={grupo.id} label={grupo.etiqueta}>
+                        {grupo.servicios.map((srv) => (
+                          <option key={srv.id} value={srv.id}>
+                            {srv.nombre}
+                            {srv.activo ? '' : ' (inactivo)'}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+
                 {hairClinical.packActivo ? (
                   <>
                     <label className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center gap-3 text-xs font-bold text-[#111111] cursor-pointer">
@@ -1824,11 +1910,7 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={prodNombre}
                     onChange={(e) => setProdNombre(e.target.value)}
-                    placeholder={
-                      hairClinical.packActivo
-                        ? 'Ej. Tubo tinte 60 g, Oxidante 20 vol'
-                        : 'Ej. Base rubber 15 ml, Kit desechable, Cuchillas…'
-                    }
+                    placeholder={ESPECIALIDADES[verticalOrg].ejemplos.insumo}
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
@@ -1840,11 +1922,7 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={prodMarca}
                     onChange={(e) => setProdMarca(e.target.value)}
-                    placeholder={
-                      hairClinical.packActivo
-                        ? 'Ej. Wella, Schwarzkopf, Alfaparf'
-                        : 'Ej. Organic Nails, Wahl, Germaine…'
-                    }
+                    placeholder={ESPECIALIDADES[verticalOrg].ejemplos.marca}
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
@@ -1894,9 +1972,10 @@ export default function ConfiguracionPreciosPage() {
                           key={v}
                           type="button"
                           onClick={() => setProdUnidad(v)}
+                          aria-pressed={active}
                           className={`min-h-[46px] rounded-xl font-mono text-xs font-bold border transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#F4F4F5] text-[#111111] border-[#111111]'
+                              ? 'bg-[#111111] text-white border-[#111111]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
                           }`}
                         >
@@ -2097,62 +2176,121 @@ export default function ConfiguracionPreciosPage() {
                       );
                     }
 
+                    const historial = historialPorInsumo[p.id] ?? [];
+                    const historialAbierto = historialAbiertoId === p.id && historial.length > 0;
+
                     return (
                       <div
                         key={p.id}
-                        className={`flex flex-wrap justify-between items-center gap-3 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] ${
+                        className={`rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] ${
                           !p.activo ? 'opacity-65' : ''
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-[#111111] truncate">
-                              {p.nombre}
-                              {p.marca ? (
-                                <span className="font-normal text-[#52525B]"> · {p.marca}</span>
-                              ) : null}
-                            </span>
-                            {!p.activo && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#52525B]">
-                                Archivado
+                        <div className="flex flex-wrap justify-between items-center gap-3 p-3.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-[#111111] truncate">
+                                {p.nombre}
+                                {p.marca ? (
+                                  <span className="font-normal text-[#52525B]"> · {p.marca}</span>
+                                ) : null}
                               </span>
-                            )}
+                              {!p.activo && (
+                                <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#52525B]">
+                                  Archivado
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#71717A] tabular-nums mt-0.5">
+                              Presentación:{' '}
+                              <span className="font-mono font-semibold">
+                                {p.presentacionCantidad}
+                                {p.unidad}
+                              </span>{' '}
+                              · Compra: {formatearPrecioCop(p.precioCompra)}
+                            </div>
                           </div>
-                          <div className="text-xs text-[#71717A] tabular-nums mt-0.5">
-                            Presentación:{' '}
-                            <span className="font-mono font-semibold">
-                              {p.presentacionCantidad}
-                              {p.unidad}
-                            </span>{' '}
-                            · Compra: {formatearPrecioCop(p.precioCompra)}
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
+                              {formatearPrecioCop(unitario)} / {p.unidad}
+                            </span>
+                            {historial.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setHistorialAbiertoId(historialAbierto ? null : p.id)}
+                                aria-expanded={historialAbierto}
+                                aria-label={`Historial de precio de compra de ${p.nombre}`}
+                                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <History size={13} />
+                                <span className="tabular-nums">Historial ({historial.length})</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={ocupadoProd}
+                              onClick={() => iniciarEdicionProducto(p)}
+                              aria-label={`Editar ${p.nombre}`}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 size={13} />
+                              <span>Editar</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={ocupadoProd}
+                              onClick={() => handleToggleActivoProducto(p)}
+                              aria-label={p.activo ? `Desactivar ${p.nombre}` : `Reactivar ${p.nombre}`}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {p.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
+                              <span>{p.activo ? 'Archivar' : 'Activar'}</span>
+                            </button>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
-                            {formatearPrecioCop(unitario)} / {p.unidad}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={ocupadoProd}
-                            onClick={() => iniciarEdicionProducto(p)}
-                            aria-label={`Editar ${p.nombre}`}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Edit3 size={13} />
-                            <span>Editar</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={ocupadoProd}
-                            onClick={() => handleToggleActivoProducto(p)}
-                            aria-label={p.activo ? `Desactivar ${p.nombre}` : `Reactivar ${p.nombre}`}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {p.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
-                            <span>{p.activo ? 'Archivar' : 'Activar'}</span>
-                          </button>
-                        </div>
+                        {historialAbierto && (
+                          <div className="border-t border-[#E4E4E7] px-3.5 py-3 space-y-2">
+                            <p className="m-0 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                              Historial de precio de compra
+                            </p>
+                            <ul className="m-0 p-0 list-none space-y-1.5">
+                              {historial.map((mov) => {
+                                const variacion = variacionPrecioCompra(mov);
+                                return (
+                                  <li
+                                    key={mov.id}
+                                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs"
+                                  >
+                                    <span className="text-[#52525B] tabular-nums">
+                                      {formatDate(mov.createdAt)}
+                                    </span>
+                                    <span className="font-semibold text-[#111111] tabular-nums">
+                                      {formatearPrecioCop(mov.precioCompraAnterior)} →{' '}
+                                      {formatearPrecioCop(mov.precioCompraNuevo)}
+                                      {variacion && (
+                                        <span className="font-normal text-[#71717A]">
+                                          {' '}
+                                          ({variacion})
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                                      {formatearPresentacionInsumo(
+                                        mov.presentacionCantidad,
+                                        mov.unidad
+                                      )}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            <p className="m-0 text-[11px] text-[#71717A]">
+                              Cada cambio de costo queda registrado; no se edita ni se borra.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2176,49 +2314,63 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={nuevaEstilistaNombre}
-                  onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
-                  placeholder="Nombre del especialista…"
-                  className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
-                />
-                <input
-                  type="tel"
-                  maxLength={32}
-                  value={nuevaEstilistaTelefono}
-                  onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
-                  placeholder="WhatsApp (ej. 300 123 4567)"
-                  className="min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-xs tabular-nums text-[#111111] placeholder-[#71717A]"
-                />
-                <select
-                  value={nuevaEstilistaMemberId}
-                  onChange={(e) => setNuevaEstilistaMemberId(e.target.value)}
-                  className="min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs text-[#111111]"
-                >
-                  <option value="">Sin cuenta vinculada (solo nómina)</option>
-                  {miembrosOrg.map((m) => {
-                    const ocupada = miembrosOcupadosSet.has(m.userId);
-                    return (
-                      <option key={m.userId} value={m.userId} disabled={ocupada}>
-                        {m.displayLabel}
-                        {ocupada ? ' · ya vinculada' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div>
-                <Btn
-                  size="md"
-                  variant="primary"
+              <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2.5 items-end">
+                <label className="block min-w-0">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Nombre
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={nuevaEstilistaNombre}
+                    onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
+                    placeholder="Nombre del especialista"
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    WhatsApp
+                  </span>
+                  <input
+                    type="tel"
+                    maxLength={32}
+                    value={nuevaEstilistaTelefono}
+                    onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
+                    placeholder="300 123 4567"
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm tabular-nums text-[#111111] placeholder-[#71717A]"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Cuenta en Veli
+                  </span>
+                  <select
+                    value={nuevaEstilistaMemberId}
+                    onChange={(e) => setNuevaEstilistaMemberId(e.target.value)}
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111]"
+                  >
+                    <option value="">Sin cuenta vinculada (solo nómina)</option>
+                    {miembrosOrg.map((m) => {
+                      const ocupada = miembrosOcupadosSet.has(m.userId);
+                      return (
+                        <option key={m.userId} value={m.userId} disabled={ocupada}>
+                          {m.displayLabel}
+                          {ocupada ? ' · ya vinculada' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <button
+                  type="button"
                   disabled={guardandoEstilista}
                   onClick={handleAgregarEstilista}
+                  className="min-h-[46px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer border-none transition-colors disabled:opacity-50 whitespace-nowrap"
                 >
-                  Agregar especialista
-                </Btn>
+                  <Plus size={14} />
+                  <span>{guardandoEstilista ? 'Agregando…' : 'Agregar especialista'}</span>
+                </button>
               </div>
 
               {estilistas.length > 0 ? (
@@ -2378,6 +2530,10 @@ export default function ConfiguracionPreciosPage() {
               <p className="m-0 text-xs text-[#52525B] leading-relaxed">
                 Prioridad automática: regla por especialista + servicio → por especialista → por servicio → regla general del estudio.
               </p>
+              <p className="m-0 text-xs text-[#52525B] leading-relaxed">
+                <strong className="text-[#111111]">Nueva versión</strong> reemplaza la regla desde hoy: los cobros anteriores conservan la comisión con la que se calcularon.{' '}
+                <strong className="text-[#111111]">Desactivar</strong> la cierra sin borrar su historial.
+              </p>
 
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
@@ -2415,41 +2571,15 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Servicio aplicable
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setComServicioId('')}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      comServicioId === ''
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                    }`}
-                  >
-                    Todos los servicios
-                  </button>
-                  {servicios.map((s) => {
-                    const active = comServicioId === s.id;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setComServicioId(s.id)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
-                      >
-                        {s.nombre}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SelectorBuscable
+                etiqueta="Servicio aplicable"
+                opciones={opcionesServicios}
+                valor={comServicioId}
+                onChange={setComServicioId}
+                placeholder="Buscar servicio…"
+                opcionGeneral={{ id: '', etiqueta: 'Todos los servicios', detalle: 'Regla general' }}
+                categorias={opcionesCategoriasServicios}
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 <div>
@@ -2561,6 +2691,10 @@ export default function ConfiguracionPreciosPage() {
                       'Todo el equipo';
                     const nomSrv =
                       servicios.find((s) => s.id === c.servicioId)?.nombre ?? 'Todos los servicios';
+                    const vigenteDesde =
+                      'vigenteDesde' in c && typeof c.vigenteDesde === 'string' && c.vigenteDesde
+                        ? formatDate(c.vigenteDesde)
+                        : null;
                     return (
                       <div
                         key={c.id ?? 'regla-general'}
@@ -2581,25 +2715,33 @@ export default function ConfiguracionPreciosPage() {
                               : 'Sobre cobrado'}
                             )
                           </span>
+                          <span className="block mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                            {c.id
+                              ? vigenteDesde
+                                ? `Versión vigente desde ${vigenteDesde}`
+                                : 'Versión vigente'
+                              : 'Regla sugerida por Veli · aún sin guardar'}
+                          </span>
                         </div>
                         {c.id && c.id !== 'regla-saludable-defecto' && (
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => iniciarEdicionReglaComision(c)}
-                              aria-label="Editar regla de comisión"
+                              aria-label="Publicar una nueva versión de esta regla"
                               className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Edit3 size={13} />
-                              <span>Editar</span>
+                              <span>Nueva versión</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleEliminarComision(c.id!)}
-                              aria-label="Eliminar regla"
-                              className="min-w-[38px] min-h-[38px] rounded-lg bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-[#B45309] flex items-center justify-center cursor-pointer transition-colors"
+                              aria-label="Desactivar regla (se conserva su historial)"
+                              className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-xs font-bold text-[#B45309] inline-flex items-center gap-1 cursor-pointer transition-colors"
                             >
-                              <Trash2 size={14} />
+                              <Archive size={13} />
+                              <span>Desactivar</span>
                             </button>
                           </div>
                         )}
@@ -2625,30 +2767,14 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Servicio a simular
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {servicios.map((s) => {
-                    const active = servicioId === s.id;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setServicioId(s.id)}
-                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
-                      >
-                        {s.nombre}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SelectorBuscable
+                etiqueta="Servicio a simular"
+                opciones={opcionesServicios}
+                valor={servicioId}
+                onChange={setServicioId}
+                placeholder="Buscar servicio…"
+                categorias={opcionesCategoriasServicios}
+              />
 
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">

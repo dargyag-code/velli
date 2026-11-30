@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   TrendingUp,
   FlaskConical,
+  Package,
   UserCheck,
   Sparkles,
   CheckCircle2,
@@ -43,20 +44,25 @@ import {
   type ComisionSalon,
 } from '@/lib/cotizador';
 import { createClient } from '@/lib/supabase/client';
-import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
+import { type VerticalSalon } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import {
   obtenerBrandSettingsOrganizacion,
   obtenerContextoOrganizacionActivaCliente,
   type OrgRole,
 } from '@/lib/organizations';
 import { numeroWhatsApp } from '@/lib/whatsapp';
-import { esModoSinBasculaServicio } from '@/lib/semilla-financiera';
+import {
+  esInsumoSemillaDeOtraEspecialidad,
+  esModoSinBasculaServicio,
+} from '@/lib/semilla-financiera';
+import { tieneEspecialidad } from '@/lib/especialidades';
 import {
   calcularMadurezDatosNegocio,
   type ClienteMadurezSnapshot,
 } from '@/lib/datos/madurezDatos';
 import TarjetaMadurezDatos from '@/components/datos/TarjetaMadurezDatos';
-import { todayISO } from '@/lib/utils';
+import { contarConPlural, todayISO } from '@/lib/utils';
 
 type PeriodoFiltro = 'semana' | 'mes_actual' | 'treinta_dias' | 'todo';
 
@@ -99,7 +105,11 @@ export default function ReportesBIPage() {
   const [rolOrg, setRolOrg] = useState<OrgRole | null>(null);
   const [nombreSalon, setNombreSalon] = useState('Tu Estudio');
   const [ciudadSalon, setCiudadSalon] = useState('Colombia');
-  const [verticalOrg, setVerticalOrg] = useState<VerticalSalon>('hair_studio');
+  // `undefined` hasta leer la organización: nada de peluquería mientras carga (#01).
+  const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);
+  const { hairClinical, etiquetaWorkspace, verticalEfectiva, cargandoVertical } =
+    useVerticalPacks({ vertical: verticalCargada });
+  const verticalOrg = verticalEfectiva;
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
   const [ajustesCotizaciones, setAjustesCotizaciones] = useState<CotizacionAjuste[]>([]);
   const [liquidacionesNomina, setLiquidacionesNomina] = useState<LiquidacionNomina[]>([]);
@@ -158,7 +168,7 @@ export default function ReportesBIPage() {
       ]);
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
-      setVerticalOrg(verticalActiva);
+      setVerticalCargada(verticalActiva);
       setOrgId(orgCtx?.id ?? null);
       setRolOrg(orgCtx?.role ?? null);
 
@@ -456,8 +466,6 @@ export default function ReportesBIPage() {
     [rankingServicios]
   );
 
-  const { hairClinical, etiquetaWorkspace } = useVerticalPacks({ vertical: verticalOrg });
-
   const tieneServiciosSinBascula = useMemo(() => {
     if (serviciosConGramos.length > 0) return true;
     const plantMap = new Map<string, PlantillaPrecio>();
@@ -497,6 +505,9 @@ export default function ReportesBIPage() {
         esSemillaSinRevisar: Boolean(
           p.perfilExtendido?.['codigo'] && p.precioActualizadoAt === p.createdAt
         ),
+        esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {
+          vertical: verticalOrg,
+        }),
       })),
       cotizacionesCobradas: cotizaciones
         .filter((c) => c.estado === 'cobrada')
@@ -526,12 +537,18 @@ export default function ReportesBIPage() {
     verticalOrg,
   ]);
 
+  // El matraz solo tiene sentido en peluquería; mientras carga, ícono neutro.
+  const IconoInsumos =
+    !cargandoVertical && tieneEspecialidad({ vertical: verticalOrg }, 'hair_studio')
+      ? FlaskConical
+      : Package;
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-32 lg:pb-12">
       <VelvetTopHeader
         nombreSalon={nombreSalon}
         ciudadSalon={ciudadSalon}
-        verticalOrganizacion={verticalOrg}
+        verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
       />
       {/* ── Sub-header Reportes y liquidación ─────────────────────────── */}
       <div className="border-b border-[#E4E4E7]">
@@ -609,7 +626,7 @@ export default function ReportesBIPage() {
                 <strong className="text-[#111111]">{kpis.cantidadCerrados}</strong>{' '}
                 {kpis.cantidadCerrados === 1 ? 'servicio cobrado' : 'servicios cobrados'} ·{' '}
                 <span className="text-[#71717A]">
-                  {kpis.cantidadPorCobrar} pendientes en caja
+                  {contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')} en caja
                 </span>
               </p>
             </div>
@@ -622,7 +639,7 @@ export default function ReportesBIPage() {
                 {tieneServiciosSinBascula ? 'Insumos químicos y nómina' : 'Insumos y nómina'}
               </span>
               <span className="w-9 h-9 rounded-lg bg-[#F4F4F5] text-[#111111] flex items-center justify-center">
-                <FlaskConical size={18} />
+                <IconoInsumos size={18} />
               </span>
             </div>
 
@@ -689,7 +706,13 @@ export default function ReportesBIPage() {
           <TarjetaMadurezDatos resultado={madurezDatos} vertical={verticalOrg} />
         )}
 
-        {!cargando && cobradasPeriodo.length === 0 ? (
+        {cargando ? (
+          <div className="space-y-5" aria-busy="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="skeleton-shimmer h-40 rounded-xl" />
+            ))}
+          </div>
+        ) : cobradasPeriodo.length === 0 ? (
           <section className="bg-white rounded-xl p-10 border border-[#E4E4E7] text-center ">
             <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
               <Sparkles size={22} />
@@ -712,7 +735,7 @@ export default function ReportesBIPage() {
                   href="/?tab=cierre"
                   className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold no-underline hover:bg-[#F4F4F5] transition-colors tabular-nums"
                 >
-                  Cerrar {kpis.cantidadPorCobrar} pendiente(s)
+                  Cerrar {contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')}
                 </Link>
               )}
             </div>
@@ -938,7 +961,7 @@ export default function ReportesBIPage() {
                                 : 'bg-[#FFFBEB] text-[#B45309]'
                             }`}
                           >
-                            {item.margenPct}% estudio
+                            Margen estudio: {item.margenPct}%
                           </span>
                         </div>
 
@@ -956,7 +979,11 @@ export default function ReportesBIPage() {
                                   ? 'Servicios cobrados sin especialista comisionable asignado'
                                   : todoPagado
                                     ? 'Liquidación al día en este corte'
-                                    : `${item.serviciosPendientes} pendiente(s) de pago`}
+                                    : `${contarConPlural(
+                                        item.serviciosPendientes,
+                                        'pendiente',
+                                        'pendientes'
+                                      )} de pago`}
                               </span>
                             </div>
                             <div
@@ -1040,16 +1067,26 @@ export default function ReportesBIPage() {
 
                         {!esSinEspecialistaAsignado && (
                           <div className="flex items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={enviarColillaWA}
-                              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border-none"
-                            >
-                              <MessageCircle size={15} />
-                              <span>
-                                {telNormalizado ? 'Enviar por WhatsApp' : 'Sin WhatsApp registrado'}
-                              </span>
-                            </button>
+                            {telNormalizado ? (
+                              <button
+                                type="button"
+                                onClick={enviarColillaWA}
+                                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border-none"
+                              >
+                                <MessageCircle size={15} />
+                                <span>Enviar por WhatsApp</span>
+                              </button>
+                            ) : (
+                              // Sin WhatsApp no hay acción principal: enlace neutro para registrarlo.
+                              <Link
+                                href="/configuracion/precios?pestana=comisiones"
+                                title={`Registra el WhatsApp de ${item.nombre} en Equipo y comisiones`}
+                                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-sans text-xs font-semibold inline-flex items-center justify-center gap-2 no-underline transition-colors"
+                              >
+                                <MessageCircle size={15} className="text-[#71717A]" />
+                                <span>Sin WhatsApp · agregarlo en Equipo</span>
+                              </Link>
+                            )}
                             <button
                               type="button"
                               onClick={copiarColilla}

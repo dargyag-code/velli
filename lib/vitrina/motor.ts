@@ -74,6 +74,22 @@ const CODIGOS_DB_CATEGORIA = new Set([
 ]);
 
 /**
+ * Categoría pública con mayúscula solo inicial ("Barba y afeitado"), sin
+ * mayúscula en cada palabra ni el texto entero en mayúsculas. Con
+ * `conservarResto` solo sube la inicial: para textos que escribió el estudio
+ * (categorías de la tienda) y pueden llevar marcas.
+ */
+export function formatearCategoriaPublica(
+  texto: string | null | undefined,
+  opciones?: { readonly conservarResto?: boolean }
+): string {
+  const limpio = (texto ?? '').trim().replace(/\s+/g, ' ');
+  if (!limpio) return '';
+  const resto = opciones?.conservarResto ? limpio.slice(1) : limpio.slice(1).toLocaleLowerCase('es-CO');
+  return limpio.charAt(0).toLocaleUpperCase('es-CO') + resto;
+}
+
+/**
  * Mapea una categoría cruda de `servicios_salon` o etiqueta del catálogo a su nombre público
  * coherente con la `vertical` real del negocio (A15 — evita que todo caiga en `'otro'` o
  * que un platinado de barbería se muestre como `"Diseño de Rubios"`).
@@ -86,9 +102,9 @@ export function formatearCategoriaVitrinaPorVertical(
   const catTrim = (category ?? '').trim();
   const catLower = catTrim.toLowerCase();
 
-  // Si ya trae una categoría explícita de negocio (ej. "Manicura", "Barba y Afeitado"), respetarla
+  // Si ya trae una categoría explícita de negocio (ej. "Manicura"), respetarla con mayúscula inicial
   if (catTrim && !CODIGOS_DB_CATEGORIA.has(catLower)) {
-    return catTrim;
+    return formatearCategoriaPublica(catTrim);
   }
 
   // Intentar match exacto contra el Catálogo Maestro de esa vertical
@@ -98,7 +114,7 @@ export function formatearCategoriaVitrinaPorVertical(
       (p) => p.vertical === vertical && normalizarTextoBusqueda(p.nombre) === normNombre
     );
     if (matchVertical) {
-      return matchVertical.categoria;
+      return formatearCategoriaPublica(matchVertical.categoria);
     }
   }
 
@@ -106,8 +122,8 @@ export function formatearCategoriaVitrinaPorVertical(
 
   if (vertical === 'barber_studio') {
     if (n.includes('combo') || (n.includes('corte') && n.includes('barba'))) return 'Combos';
-    if (n.includes('barba') || n.includes('afeitado')) return 'Barba y Afeitado';
-    if (catLower === 'corte' || n.includes('fade') || n.includes('corte')) return 'Corte y Fade';
+    if (n.includes('barba') || n.includes('afeitado')) return 'Barba y afeitado';
+    if (catLower === 'corte' || n.includes('fade') || n.includes('corte')) return 'Corte y fade';
     if (
       catLower === 'color' ||
       catLower === 'decoloracion' ||
@@ -115,13 +131,13 @@ export function formatearCategoriaVitrinaPorVertical(
       n.includes('camuflaje') ||
       n.includes('tinte')
     ) {
-      return 'Color y Camuflaje';
+      return 'Color y camuflaje';
     }
-    if (catLower === 'peinado' || n.includes('ceja')) return 'Cejas y Diseño';
+    if (catLower === 'peinado' || n.includes('ceja')) return 'Cejas y diseño';
     if (catLower === 'tratamiento' || catLower === 'cuero_cabelludo' || n.includes('facial')) {
-      return 'Cuidado Facial y Capilar';
+      return 'Cuidado facial y capilar';
     }
-    return 'Servicios de Barbería';
+    return 'Servicios de barbería';
   }
 
   if (vertical === 'nail_bar') {
@@ -136,16 +152,16 @@ export function formatearCategoriaVitrinaPorVertical(
       n.includes('sistema') ||
       n.includes('recubrimiento')
     ) {
-      return 'Sistemas Artificiales';
+      return 'Sistemas artificiales';
     }
     if (catLower === 'corte' || n.includes('retiro') || n.includes('mantenimiento')) {
-      return 'Retiro y Mantenimiento';
+      return 'Retiro y mantenimiento';
     }
     if (n.includes('manicura') || n.includes('semipermanente') || n.includes('rubber')) {
       return 'Manicura';
     }
     if (catLower === 'peinado') return 'Pedicura';
-    return 'Uñas y Mirada';
+    return 'Uñas y mirada';
   }
 
   if (vertical === 'spa_estetica') {
@@ -153,48 +169,48 @@ export function formatearCategoriaVitrinaPorVertical(
       return 'Depilación';
     }
     if (n.includes('masaje') || n.includes('relajante') || n.includes('piedras') || n.includes('descontracturante')) {
-      return 'Masajes y Bienestar';
+      return 'Masajes y bienestar';
     }
     if (n.includes('corporal') || n.includes('drenaje') || n.includes('reductor') || n.includes('maderoterapia')) {
-      return 'Estética Corporal';
+      return 'Estética corporal';
     }
     if (catLower === 'tratamiento' || n.includes('facial') || n.includes('limpieza') || n.includes('hidratacion')) {
-      return 'Estética Facial';
+      return 'Estética facial';
     }
-    return 'Protocolos en Cabina';
+    return 'Protocolos en cabina';
   }
 
   if (vertical === 'beauty_lounge') {
     if (n.includes('novia') || n.includes('quince') || n.includes('paquete')) {
-      return 'Paquetes Novias y Eventos';
+      return 'Paquetes novias y eventos';
     }
     if (n.includes('maquillaje') || n.includes('social') || n.includes('editorial')) {
       return 'Maquillaje';
     }
     if (n.includes('ceja') || n.includes('pestana') || n.includes('lifting') || n.includes('laminado')) {
-      return 'Cejas y Pestañas';
+      return 'Cejas y pestañas';
     }
     if (catLower === 'corte' || catLower === 'peinado' || n.includes('peinado') || n.includes('onda') || n.includes('recogido')) {
-      return 'Peinados y Styling';
+      return 'Peinados y styling';
     }
-    if (catLower === 'tratamiento') return 'Cejas y Pestañas';
-    return 'Maquillaje y Styling';
+    if (catLower === 'tratamiento') return 'Cejas y pestañas';
+    return 'Maquillaje y styling';
   }
 
   // Default: `hair_studio`
   const labelsHair: Record<string, string> = {
     color: 'Coloración',
-    decoloracion: 'Diseño de Rubios',
+    decoloracion: 'Diseño de rubios',
     tratamiento: 'Tratamientos',
-    corte: 'Corte y Diseño',
-    alisado: 'Alisados y Forma',
-    rizos: 'Rizos y Textura',
+    corte: 'Corte y diseño',
+    alisado: 'Alisados y forma',
+    rizos: 'Rizos y textura',
     peinado: 'Peinado',
-    cuero_cabelludo: 'Cuero Cabelludo',
+    cuero_cabelludo: 'Cuero cabelludo',
     extensiones: 'Extensiones',
     otro: 'Servicios',
   };
-  return labelsHair[catLower] ?? (catTrim || 'Servicios');
+  return labelsHair[catLower] ?? (formatearCategoriaPublica(catTrim) || 'Servicios');
 }
 
 export function obtenerPlaceholderBusquedaVitrina(vertical: VerticalSalon): string {

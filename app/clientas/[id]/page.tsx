@@ -27,7 +27,7 @@ import HistorialTimeline from '@/components/clienta/HistorialTimeline';
 import SeguridadLegal from '@/components/clienta/SeguridadLegal';
 import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
 import { getClientaById, getConsultasByClienta, deleteClienta, updateClienta } from '@/lib/db';
-import { useVerticalPacks } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import {
   CATALOGO_VARIABLES,
   calcularTotalesNetosCotizacionConAjustes,
@@ -369,7 +369,9 @@ export default function ClientaPage() {
   const router = useRouter();
   const id = params.id as string;
 
-  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
+  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null | undefined>(
+    undefined
+  );
   const { hairClinical, etiquetaWorkspace } = useVerticalPacks(orgActiva);
 
   const [clienta, setClienta] = useState<Clienta | null>(null);
@@ -424,7 +426,7 @@ export default function ClientaPage() {
         getConsultasByClienta(id),
         obtenerOrganizacionActivaPanel().catch(() => null),
       ]);
-      if (org) setOrgActiva(org);
+      setOrgActiva(org);
       const { cots, ajustesMap } = await cargarCotizacionesSegunRol(org);
       const withSignedPhotos = await Promise.all(
         cs.map(async (consulta) => {
@@ -456,7 +458,7 @@ export default function ClientaPage() {
 
   useEffect(() => {
     if (cotizacionesRefresh === 0) return;
-    cargarCotizacionesSegunRol(orgActiva)
+    cargarCotizacionesSegunRol(orgActiva ?? null)
       .then(({ cots, ajustesMap }) => {
         setCotizaciones(cots);
         setAjustesPorCotizacion(ajustesMap);

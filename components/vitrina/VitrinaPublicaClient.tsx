@@ -25,6 +25,7 @@ import {
 import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
 import { normalizarHexVelvet } from '@/lib/organizations/brand';
 import {
+  formatearCategoriaPublica,
   formatearCategoriaVitrinaPorVertical,
   obtenerPlaceholderBusquedaVitrina,
   obtenerPlaceholderNotasReservaVitrina,
@@ -249,7 +250,7 @@ export default function VitrinaPublicaClient({
         ? servicios.map((s) =>
             formatearCategoriaVitrinaPorVertical(s.category, verticalVitrina, s.name)
           )
-        : productos.map((p) => p.category);
+        : productos.map((p) => formatearCategoriaPublica(p.category, { conservarResto: true }));
     return Array.from(new Set(origen.filter(Boolean)));
   }, [tabActiva, servicios, productos, verticalVitrina]);
 
@@ -272,7 +273,12 @@ export default function VitrinaPublicaClient({
   const productosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return productos.filter((p) => {
-      if (categoriaActiva !== 'todas' && p.category !== categoriaActiva) return false;
+      if (
+        categoriaActiva !== 'todas' &&
+        formatearCategoriaPublica(p.category, { conservarResto: true }) !== categoriaActiva
+      ) {
+        return false;
+      }
       if (
         q &&
         !p.name.toLowerCase().includes(q) &&
@@ -554,7 +560,11 @@ export default function VitrinaPublicaClient({
         </div>
 
         {categoriasDisponibles.length > 1 && (
-          <div className="v-noscroll flex gap-2 mt-3 overflow-x-auto pb-1">
+          <div
+            role="group"
+            aria-label="Categorías"
+            className="flex flex-wrap gap-2 mt-3"
+          >
             {['todas', ...categoriasDisponibles].map((cat) => {
               const activa = categoriaActiva === cat;
               return (
@@ -600,7 +610,7 @@ export default function VitrinaPublicaClient({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] px-2.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B]">
+                      <span className="font-sans text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B]">
                         {etiquetaCategoriaServicio(srv)}
                       </span>
                       {srv.durationMinutes && (
@@ -721,8 +731,8 @@ export default function VitrinaPublicaClient({
                     )}
 
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        {prod.category}
+                      <span className="font-sans text-[11px] font-semibold text-[#52525B]">
+                        {formatearCategoriaPublica(prod.category, { conservarResto: true })}
                       </span>
                       {agotado && (
                         <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] text-[10px] font-bold">

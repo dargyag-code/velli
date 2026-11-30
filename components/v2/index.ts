@@ -13,3 +13,5 @@ export type { VelvetImageUploaderProps } from './VelvetImageUploader';
 export { default as SettingsIconButton } from './SettingsIconButton';
 export { default as FilterBar } from './FilterBar';
 export type { FilterBarProps, OpcionFiltro } from './FilterBar';
+export { default as SelectorBuscable, filtrarOpcionesSelector } from './SelectorBuscable';
+export type { SelectorBuscableProps, OpcionSelectorBuscable } from './SelectorBuscable';

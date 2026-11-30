@@ -38,6 +38,8 @@ import {
   formatearHoraBogotaHm,
   haySolapamientoCitas,
   horarioPorDefectoEspecialista,
+  hoyBogotaYmd,
+  periodoIncluyeHoyBogota,
   sincronizarHoraConSlotsDisponibles,
   sumarDiasYmd,
   type AppointmentRecord,
@@ -53,8 +55,7 @@ import {
   listarPruebasSensibilidad,
   type ConsentimientoClienta,
 } from '@/lib/consentimientos';
-import { useVerticalPacks } from '@/lib/flags';
-import { obtenerEtiquetaWorkspacePorVertical } from '@/lib/organizations';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { createClient } from '@/lib/supabase/client';
 import {
   listarEstilistas,
@@ -126,7 +127,8 @@ export default function AgendaPage() {
 
   const [cargando, setCargando] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [org, setOrg] = useState<OrganizacionPanelResumen | null>(null);
+  // `undefined` hasta leer la organización: la especialidad sale de la caché de sesión (#01).
+  const [org, setOrg] = useState<OrganizacionPanelResumen | null | undefined>(undefined);
   const [vista, setVista] = useState<'dia' | 'semana'>('dia');
   const [fechaBaseYmd, setFechaBaseYmd] = useState<string>(() =>
     formatearFechaBogotaYmd(new Date())
@@ -177,8 +179,7 @@ export default function AgendaPage() {
 
   const esAdmin = org?.role === 'owner' || org?.role === 'manager';
   const esSpecialist = org?.role === 'specialist';
-  const { hairClinical } = useVerticalPacks(org);
-  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(org?.vertical ?? 'hair_studio');
+  const { hairClinical, etiquetaWorkspace } = useVerticalPacks(org);
 
   const miEspecialistaVinculada = useMemo(() => {
     if (!esSpecialist || !currentUserId) return null;
@@ -734,8 +735,8 @@ export default function AgendaPage() {
       <VelvetTopHeader
         nombreSalon={org?.name}
         ciudadSalon={org?.city ?? undefined}
-        rolOrganizacion={org?.role ?? null}
-        verticalOrganizacion={org?.vertical ?? null}
+        rolOrganizacion={org?.role}
+        verticalOrganizacion={org?.vertical}
       />
 
       {/* Sub-header Agenda */}
@@ -810,21 +811,26 @@ export default function AgendaPage() {
           <div className="inline-flex items-center gap-1.5 bg-white border border-[#E4E4E7] rounded-xl p-1">
             <button
               type="button"
+              onClick={() => setFechaBaseYmd(hoyBogotaYmd())}
+              disabled={periodoIncluyeHoyBogota(rangoConsulta.diasYmd)}
+              aria-label="Ir a hoy"
+              className="min-h-[36px] px-3 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] border-none font-sans text-xs font-bold text-[#111111] cursor-pointer disabled:opacity-50 disabled:cursor-default transition-colors"
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
               onClick={() => moverPeriodo(-1)}
               aria-label="Periodo anterior"
               className="w-9 h-9 rounded-xl bg-transparent hover:bg-[#FAFAFA] border-none text-[#111111] flex items-center justify-center cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
-            <button
-              type="button"
-              onClick={() => setFechaBaseYmd(formatearFechaBogotaYmd(new Date()))}
-              className="px-3 py-1.5 rounded-xl bg-transparent hover:bg-[#FAFAFA] border-none font-sans text-xs font-bold text-[#111111] cursor-pointer"
-            >
+            <span className="px-3 py-1.5 font-sans text-xs font-bold text-[#111111] tabular-nums">
               {vista === 'dia'
                 ? formatearTituloDia(fechaBaseYmd)
                 : `Semana ${rangoConsulta.diasYmd[0]} → ${rangoConsulta.diasYmd[6]}`}
-            </button>
+            </span>
             <button
               type="button"
               onClick={() => moverPeriodo(1)}
