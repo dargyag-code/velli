@@ -123,6 +123,19 @@ export function formatearFechaBogotaYmd(dateOrIso: Date | string): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Fecha de hoy (`YYYY-MM-DD`) en Bogotá, sin importar la zona del dispositivo. */
+export function hoyBogotaYmd(ahora: Date = new Date()): string {
+  return formatearFechaBogotaYmd(ahora);
+}
+
+/** ¿El periodo visible de la agenda (un día o una semana) incluye hoy en Bogotá? */
+export function periodoIncluyeHoyBogota(
+  diasYmd: readonly string[],
+  ahora: Date = new Date()
+): boolean {
+  return diasYmd.includes(hoyBogotaYmd(ahora));
+}
+
 /** Devuelve `HH:MM` (24h) en zona horaria `America/Bogota`. */
 export function formatearHoraBogotaHm(dateOrIso: Date | string): string {
   const dt = typeof dateOrIso === 'string' ? new Date(dateOrIso) : dateOrIso;

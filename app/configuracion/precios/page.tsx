@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Plus,
   Check,
   Sparkles,
@@ -155,7 +153,6 @@ const OPCIONES_REDONDEO: Array<{ valor: number; etiqueta: string }> = [
 ];
 
 export default function ConfiguracionPreciosPage() {
-  const router = useRouter();
   const [pestana, setPestana] = useState<PestanaPrecios>('servicios');
   const [cargando, setCargando] = useState(true);
   const [, setSub] = useState<SuscripcionEfectiva | null>(null);
@@ -1230,14 +1227,6 @@ export default function ConfiguracionPreciosPage() {
 
       <div className="border-b border-[#E4E4E7] px-4 sm:px-6 pt-6 pb-4">
         <div className="max-w-5xl mx-auto flex items-center gap-3.5">
-          <button
-            type="button"
-            onClick={() => router.push('/configuracion')}
-            aria-label="Volver a configuración"
-            className="min-w-[44px] min-h-[44px] rounded-full bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-          >
-            <ArrowLeft size={18} />
-          </button>
           <div className="min-w-0">
             {cargandoVertical ? (
               <div className="skeleton-shimmer h-8 w-72 max-w-full rounded-lg" aria-hidden />
@@ -1359,11 +1348,7 @@ export default function ConfiguracionPreciosPage() {
                       type="text"
                       value={nuevoServicioNombre}
                       onChange={(e) => setNuevoServicioNombre(e.target.value)}
-                      placeholder={
-                        hairClinical.packActivo
-                          ? 'Ej. Balayage de alta precisión, Hidratación profunda…'
-                          : 'Ej. Manicura rusa, Diseño de barba, Protocolo hidratante…'
-                      }
+                      placeholder={ESPECIALIDADES[verticalOrg].ejemplos.servicio}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
@@ -1499,7 +1484,7 @@ export default function ConfiguracionPreciosPage() {
 
                 <div className="md:col-span-4">
                   <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                    Categoría ({verticalOrg === 'hair_studio' ? 'Estudio' : 'Giro activo'})
+                    Categoría
                   </label>
                   <select
                     value={servicioCategoriaEdit}
@@ -1582,9 +1567,10 @@ export default function ConfiguracionPreciosPage() {
                           key={op.valor}
                           type="button"
                           onClick={() => setRedondeo(op.valor)}
+                          aria-pressed={active}
                           className={`min-h-[48px] px-2 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
+                              ? 'bg-[#111111] text-white border-[#111111]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
                           }`}
                         >
@@ -1880,11 +1866,7 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={prodNombre}
                     onChange={(e) => setProdNombre(e.target.value)}
-                    placeholder={
-                      hairClinical.packActivo
-                        ? 'Ej. Tubo tinte 60 g, Oxidante 20 vol'
-                        : 'Ej. Base rubber 15 ml, Kit desechable, Cuchillas…'
-                    }
+                    placeholder={ESPECIALIDADES[verticalOrg].ejemplos.insumo}
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
@@ -1896,11 +1878,7 @@ export default function ConfiguracionPreciosPage() {
                     type="text"
                     value={prodMarca}
                     onChange={(e) => setProdMarca(e.target.value)}
-                    placeholder={
-                      hairClinical.packActivo
-                        ? 'Ej. Wella, Schwarzkopf, Alfaparf'
-                        : 'Ej. Organic Nails, Wahl, Germaine…'
-                    }
+                    placeholder={ESPECIALIDADES[verticalOrg].ejemplos.marca}
                     className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
                   />
                 </div>
@@ -1950,9 +1928,10 @@ export default function ConfiguracionPreciosPage() {
                           key={v}
                           type="button"
                           onClick={() => setProdUnidad(v)}
+                          aria-pressed={active}
                           className={`min-h-[46px] rounded-xl font-mono text-xs font-bold border transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#F4F4F5] text-[#111111] border-[#111111]'
+                              ? 'bg-[#111111] text-white border-[#111111]'
                               : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
                           }`}
                         >

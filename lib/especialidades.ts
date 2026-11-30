@@ -25,11 +25,22 @@ export interface CategoriaServicioEspecialidad {
   readonly etiqueta: string;
 }
 
+export interface EjemplosEspecialidad {
+  /** Placeholder del nombre al crear un servicio. */
+  readonly servicio: string;
+  /** Placeholder del nombre al agregar un insumo. */
+  readonly insumo: string;
+  /** Placeholder de la marca comercial del insumo. */
+  readonly marca: string;
+}
+
 export interface Especialidad {
   readonly id: VerticalSalon;
   readonly nombre: string;
   /** Categorías de servicio en el orden en que se ofrecen al crear un servicio. */
   readonly categoriasServicio: readonly CategoriaServicioEspecialidad[];
+  /** Ejemplos propios de la especialidad: nunca mezclan las de otra (#17). */
+  readonly ejemplos: EjemplosEspecialidad;
 }
 
 export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
@@ -46,6 +57,11 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       { valor: 'peinado', etiqueta: 'Peinado / cepillado' },
       { valor: 'otro', etiqueta: 'Otro' },
     ],
+    ejemplos: {
+      servicio: 'Ej. Balayage de alta precisión, Hidratación profunda…',
+      insumo: 'Ej. Tubo de tinte 60 g, Oxidante 20 vol',
+      marca: 'Ej. Wella, Schwarzkopf, Alfaparf',
+    },
   },
   nail_bar: {
     id: 'nail_bar',
@@ -56,6 +72,11 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       { valor: 'peinado', etiqueta: 'Pedicura / spa de pies' },
       { valor: 'corte', etiqueta: 'Retiro / mantenimiento' },
     ],
+    ejemplos: {
+      servicio: 'Ej. Manicura rusa, Uñas esculpidas en gel…',
+      insumo: 'Ej. Base rubber 15 ml, Gel constructor, Limas desechables…',
+      marca: 'Ej. Masglo, OPI, Organic Nails',
+    },
   },
   barber_studio: {
     id: 'barber_studio',
@@ -67,6 +88,11 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       { valor: 'peinado', etiqueta: 'Cejas / diseño' },
       { valor: 'color', etiqueta: 'Camuflaje / color' },
     ],
+    ejemplos: {
+      servicio: 'Ej. Corte fade, Perfilado de barba…',
+      insumo: 'Ej. Cuchillas, Aceite para barba, Toallas desechables…',
+      marca: 'Ej. Wahl, Andis, Reuzel',
+    },
   },
   spa_estetica: {
     id: 'spa_estetica',
@@ -77,6 +103,11 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       { valor: 'peinado', etiqueta: 'Depilación' },
       { valor: 'corte', etiqueta: 'Protocolo en cabina' },
     ],
+    ejemplos: {
+      servicio: 'Ej. Limpieza facial profunda, Masaje relajante…',
+      insumo: 'Ej. Mascarilla hidratante, Cera tibia, Kit desechable…',
+      marca: 'Ej. Germaine de Capuccini, Dermalogica, Bioderma',
+    },
   },
   beauty_lounge: {
     id: 'beauty_lounge',
@@ -87,6 +118,11 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       { valor: 'otro', etiqueta: 'Maquillaje social / novia' },
       { valor: 'corte', etiqueta: 'Ondas / peinado' },
     ],
+    ejemplos: {
+      servicio: 'Ej. Lifting de pestañas, Laminado de cejas…',
+      insumo: 'Ej. Kit de lifting, Pegamento para pestañas, Henna…',
+      marca: 'Ej. Iconsign, Bronsun, Thuya',
+    },
   },
 };
 

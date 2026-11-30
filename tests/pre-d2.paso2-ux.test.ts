@@ -455,3 +455,67 @@ describe('Paso 2 · #06 (parcial): Equipo sin UUID y con "Especialista principal
     expect(precios).toContain('Cuenta en Veli');
   });
 });
+
+describe('Paso 2 · #17: micro-UI de Servicios y tarifas y botón "Hoy" en Agenda', () => {
+  it('los ejemplos de insumos de uñas no mezclan barbería ni spa', () => {
+    const { insumo, marca, servicio } = ESPECIALIDADES.nail_bar.ejemplos;
+    for (const ajeno of ['Wahl', 'Cuchillas', 'Germaine', 'barba', 'Balayage']) {
+      expect(`${insumo} ${marca} ${servicio}`).not.toContain(ajeno);
+    }
+  });
+
+  it('ninguna especialidad usa las marcas de ejemplo de otra', () => {
+    const marcasPorEspecialidad = Object.values(ESPECIALIDADES).map((esp) => ({
+      id: esp.id,
+      marcas: esp.ejemplos.marca
+        .replace(/^Ej\.\s*/, '')
+        .split(',')
+        .map((m) => m.trim()),
+      texto: `${esp.ejemplos.servicio} ${esp.ejemplos.insumo} ${esp.ejemplos.marca}`,
+    }));
+    for (const propia of marcasPorEspecialidad) {
+      for (const otra of marcasPorEspecialidad) {
+        if (otra.id === propia.id) continue;
+        for (const marca of otra.marcas) expect(propia.texto).not.toContain(marca);
+      }
+    }
+  });
+
+  it('Servicios y tarifas: "Categoría" a secas, placeholders de la especialidad, sin flecha y selección unificada', () => {
+    const fuente = leer('app/configuracion/precios/page.tsx');
+    expect(fuente).not.toContain('Giro activo');
+    expect(fuente).not.toContain('Organic Nails, Wahl, Germaine');
+    expect(fuente).not.toContain('Kit desechable, Cuchillas');
+    expect(fuente).toContain('placeholder={ESPECIALIDADES[verticalOrg].ejemplos.insumo}');
+    expect(fuente).toContain('placeholder={ESPECIALIDADES[verticalOrg].ejemplos.marca}');
+    expect(fuente).not.toContain('ArrowLeft');
+    expect(fuente).not.toContain('Volver a configuración');
+    // Redondeo ($1.000) y unidad (Und.) seleccionados con el mismo estilo que el resto.
+    const bloque = (desde: string, hasta: string) =>
+      fuente.slice(fuente.indexOf(desde), fuente.indexOf(hasta, fuente.indexOf(desde)));
+    for (const seccion of [
+      bloque('Redondeo comercial', 'Vigencia de cotización'),
+      bloque('Unidad de medida', 'Presentación ({prodUnidad})'),
+    ]) {
+      expect(seccion).toContain("? 'bg-[#111111] text-white border-[#111111]'");
+      expect(seccion).toContain('aria-pressed={active}');
+      expect(seccion).not.toContain("? 'bg-[#F4F4F5]");
+    }
+  });
+
+  it('"Hoy" usa la fecha de Bogotá aunque en UTC ya sea mañana', async () => {
+    const { hoyBogotaYmd, periodoIncluyeHoyBogota } = await import('@/lib/agenda/disponibilidad');
+    const nocheBogota = new Date('2026-12-01T03:00:00Z'); // 30 nov, 10:00 p. m. en Bogotá
+    expect(hoyBogotaYmd(nocheBogota)).toBe('2026-11-30');
+    expect(periodoIncluyeHoyBogota(['2026-11-30'], nocheBogota)).toBe(true);
+    expect(periodoIncluyeHoyBogota(['2026-12-01'], nocheBogota)).toBe(false);
+    expect(hoyBogotaYmd(new Date('2026-12-01T05:00:00Z'))).toBe('2026-12-01');
+  });
+
+  it('Agenda tiene el botón "Hoy" y deja la fecha como texto', () => {
+    const fuente = leer('app/agenda/page.tsx');
+    expect(fuente).toContain('aria-label="Ir a hoy"');
+    expect(fuente).toContain('onClick={() => setFechaBaseYmd(hoyBogotaYmd())}');
+    expect(fuente).toContain('disabled={periodoIncluyeHoyBogota(rangoConsulta.diasYmd)}');
+  });
+});

@@ -38,6 +38,8 @@ import {
   formatearHoraBogotaHm,
   haySolapamientoCitas,
   horarioPorDefectoEspecialista,
+  hoyBogotaYmd,
+  periodoIncluyeHoyBogota,
   sincronizarHoraConSlotsDisponibles,
   sumarDiasYmd,
   type AppointmentRecord,
@@ -809,21 +811,26 @@ export default function AgendaPage() {
           <div className="inline-flex items-center gap-1.5 bg-white border border-[#E4E4E7] rounded-xl p-1">
             <button
               type="button"
+              onClick={() => setFechaBaseYmd(hoyBogotaYmd())}
+              disabled={periodoIncluyeHoyBogota(rangoConsulta.diasYmd)}
+              aria-label="Ir a hoy"
+              className="min-h-[36px] px-3 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] border-none font-sans text-xs font-bold text-[#111111] cursor-pointer disabled:opacity-50 disabled:cursor-default transition-colors"
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
               onClick={() => moverPeriodo(-1)}
               aria-label="Periodo anterior"
               className="w-9 h-9 rounded-xl bg-transparent hover:bg-[#FAFAFA] border-none text-[#111111] flex items-center justify-center cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
-            <button
-              type="button"
-              onClick={() => setFechaBaseYmd(formatearFechaBogotaYmd(new Date()))}
-              className="px-3 py-1.5 rounded-xl bg-transparent hover:bg-[#FAFAFA] border-none font-sans text-xs font-bold text-[#111111] cursor-pointer"
-            >
+            <span className="px-3 py-1.5 font-sans text-xs font-bold text-[#111111] tabular-nums">
               {vista === 'dia'
                 ? formatearTituloDia(fechaBaseYmd)
                 : `Semana ${rangoConsulta.diasYmd[0]} → ${rangoConsulta.diasYmd[6]}`}
-            </button>
+            </span>
             <button
               type="button"
               onClick={() => moverPeriodo(1)}
