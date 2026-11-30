@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import FilterBar from '@/components/v2/FilterBar';
 import {
   addWeeks,
   diasEntreFechasISO,
@@ -286,5 +289,71 @@ describe('Paso 1 · #25: catálogo Colombia alineado con las especialidades', ()
       if (proc.categoria === 'Cejas') expect(etiqueta).toBe('Cejas / laminado');
       if (proc.categoria === 'Pestañas') expect(etiqueta).toBe('Pestañas / lifting');
     }
+  });
+});
+
+describe('Paso 1 · FilterBar reutilizable', () => {
+  const base = { busqueda: '', onBusquedaChange: () => {}, placeholder: 'Buscar cliente' };
+
+  it('pinta el buscador con nombre accesible y sin botón de limpiar cuando está vacío', () => {
+    const html = renderToStaticMarkup(createElement(FilterBar, base));
+    expect(html).toContain('role="search"');
+    expect(html).toContain('aria-label="Buscar cliente"');
+    expect(html).not.toContain('Limpiar búsqueda');
+  });
+
+  it('ofrece limpiar la búsqueda cuando hay texto', () => {
+    const html = renderToStaticMarkup(createElement(FilterBar, { ...base, busqueda: 'ana' }));
+    expect(html).toContain('aria-label="Limpiar búsqueda"');
+  });
+
+  it('marca la categoría activa y muestra los conteos', () => {
+    const html = renderToStaticMarkup(
+      createElement(FilterBar, {
+        ...base,
+        categorias: [
+          { id: 'liso', etiqueta: 'Liso', conteo: 3 },
+          { id: 'rizado', etiqueta: 'Rizado', conteo: 1 },
+        ],
+        categoriaActiva: 'rizado',
+        etiquetaCategorias: 'Tipo de cabello',
+      })
+    );
+    expect(html).toContain('aria-label="Tipo de cabello"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Rizado/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Liso/);
+    expect(html).toMatch(/>Liso<span[^>]*>3<\/span>/);
+  });
+
+  it('pinta el control segmentado solo cuando recibe segmentos', () => {
+    const sinGrupos = renderToStaticMarkup(
+      createElement(FilterBar, { ...base, categorias: [], segmentos: [] })
+    );
+    expect(sinGrupos).not.toContain('role="group"');
+
+    const conSegmentos = renderToStaticMarkup(
+      createElement(FilterBar, {
+        ...base,
+        segmentos: [
+          { id: 'activos', etiqueta: 'Activos' },
+          { id: 'archivados', etiqueta: 'Archivados' },
+        ],
+        segmentoActivo: 'activos',
+        etiquetaSegmentos: 'Estado',
+      })
+    );
+    expect(conSegmentos).toContain('aria-label="Estado"');
+    expect(conSegmentos).toMatch(/aria-pressed="true"[^>]*>Activos/);
+  });
+
+  it('usa solo tokens de la Base Neutra, sin hex sueltos, sombras ni radios grandes', () => {
+    const fuente = readFileSync(path.join(RAIZ, 'components', 'v2', 'FilterBar.tsx'), 'utf8');
+    expect(fuente).not.toMatch(/#[0-9A-Fa-f]{3,6}\b/);
+    expect(fuente).not.toMatch(/rounded-(?:xl|2xl|3xl|full)|shadow-/);
+  });
+
+  it('Clientes ya usa FilterBar para buscar y filtrar', () => {
+    const fuente = readFileSync(path.join(RAIZ, 'app', 'clientas', 'page.tsx'), 'utf8');
+    expect(fuente).toContain('<FilterBar');
   });
 });

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   Users,
   Plus,
-  Search,
   Filter,
   SlidersHorizontal,
   ChevronRight,
@@ -19,6 +18,8 @@ import {
   Btn,
   AvatarV2,
   toneFromTipoRizo,
+  FilterBar,
+  type OpcionFiltro,
 } from '@/components/v2';
 import {
   armarEnlaceReactivacionWhatsApp,
@@ -37,6 +38,12 @@ import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@
 type SortKey = 'nombre' | 'ultima' | 'visitas';
 type FilterRizo = 'todas' | '1' | '2' | '3' | '4';
 type TabCRM = 'directorio' | 'reactivar';
+
+const TRAMOS_REACTIVACION = [
+  { id: '30', dias: 30, etiqueta: '30+ días sin visita' },
+  { id: '45', dias: 45, etiqueta: '45+ días' },
+  { id: '60', dias: 60, etiqueta: '60+ días (prioridad)' },
+] as const;
 
 export default function ClientasPage() {
   const [clientas, setClientas] = useState<Clienta[]>([]);
@@ -176,13 +183,20 @@ export default function ClientasPage() {
     '4': clientas.filter((c) => c.tipoRizoPrincipal?.startsWith('4')).length,
   };
 
-  const filterPills: { key: FilterRizo; label: string; count: number }[] = [
-    { key: 'todas', label: 'Todos', count: counts.todas },
-    { key: '1', label: 'Liso', count: counts['1'] },
-    { key: '2', label: 'Ondulado', count: counts['2'] },
-    { key: '3', label: 'Rizado', count: counts['3'] },
-    { key: '4', label: 'Afro / Crespo', count: counts['4'] },
+  const opcionesRizo: OpcionFiltro<FilterRizo>[] = [
+    { id: 'todas', etiqueta: 'Todos', conteo: counts.todas },
+    { id: '1', etiqueta: 'Liso', conteo: counts['1'] },
+    { id: '2', etiqueta: 'Ondulado', conteo: counts['2'] },
+    { id: '3', etiqueta: 'Rizado', conteo: counts['3'] },
+    { id: '4', etiqueta: 'Afro / Crespo', conteo: counts['4'] },
   ];
+
+  const opcionesTramo = TRAMOS_REACTIVACION.map((tramo) => ({
+    id: tramo.id,
+    etiqueta: tramo.etiqueta,
+    conteo: conteosReactivacion[tramo.dias],
+  }));
+  const tramoActivo = TRAMOS_REACTIVACION.find((tramo) => tramo.dias === umbralDias)?.id;
 
   const filtroRizoActivo = hairClinical.packActivo && filterRizo !== 'todas';
 
@@ -254,85 +268,44 @@ export default function ClientasPage() {
             </button>
           </div>
 
-          <div className="min-h-[48px] flex items-center gap-2.5 px-4 bg-white border border-[#E4E4E7] rounded-xl">
-            <Search size={16} className="text-[#71717A] shrink-0" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar cliente por nombre o WhatsApp…"
-              className="flex-1 min-w-0 py-2 border-none bg-transparent outline-none text-sm font-sans text-[#111111] placeholder-[#71717A]"
-            />
-            {tabCrm === 'directorio' && (
-              <button
-                type="button"
-                onClick={() => setShowFilters((v) => !v)}
-                aria-label="Ordenar"
-                className={`min-h-[38px] px-3 rounded-lg border-none flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  showFilters || sort !== 'ultima'
-                    ? 'bg-[#F4F4F5] text-[#111111]'
-                    : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-                }`}
-              >
-                <Filter size={13} />
-                Ordenar
-              </button>
-            )}
-          </div>
-
           {tabCrm === 'directorio' ? (
-            hairClinical.packActivo ? (
-              <div className="v-noscroll flex gap-2 mt-3 overflow-x-auto pb-1">
-                {filterPills.map((p) => {
-                  const active = filterRizo === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => setFilterRizo(p.key)}
-                      className={`min-h-[44px] shrink-0 px-4 py-2 rounded-xl text-xs font-bold tabular-nums border transition-all whitespace-nowrap cursor-pointer ${
-                        active
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                      }`}
-                    >
-                      {p.label}{' '}
-                      <span className={active ? 'text-[#E4E4E7]' : 'text-[#71717A]'}>
-                        · {p.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null
+            <FilterBar
+              busqueda={search}
+              onBusquedaChange={setSearch}
+              placeholder="Buscar cliente por nombre o WhatsApp…"
+              acciones={
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((v) => !v)}
+                  aria-label="Ordenar"
+                  className={`min-h-[38px] px-3 rounded-lg border-none flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    showFilters || sort !== 'ultima'
+                      ? 'bg-[#F4F4F5] text-[#111111]'
+                      : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
+                  }`}
+                >
+                  <Filter size={13} />
+                  Ordenar
+                </button>
+              }
+              categorias={hairClinical.packActivo ? opcionesRizo : undefined}
+              categoriaActiva={filterRizo}
+              onCategoriaChange={setFilterRizo}
+              etiquetaCategorias="Tipo de cabello"
+            />
           ) : (
-            <div className="v-noscroll flex gap-2 mt-3 overflow-x-auto pb-1">
-              {(
-                [
-                  { dias: 30 as const, label: '30+ días sin visita', count: conteosReactivacion[30] },
-                  { dias: 45 as const, label: '45+ días', count: conteosReactivacion[45] },
-                  { dias: 60 as const, label: '60+ días (prioridad)', count: conteosReactivacion[60] },
-                ]
-              ).map((t) => {
-                const activo = umbralDias === t.dias;
-                return (
-                  <button
-                    key={t.dias}
-                    type="button"
-                    onClick={() => setUmbralDias(t.dias)}
-                    className={`min-h-[42px] shrink-0 px-4 py-2 rounded-xl text-xs font-bold tabular-nums border transition-all whitespace-nowrap cursor-pointer ${
-                      activo
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                    }`}
-                  >
-                    {t.label}{' '}
-                    <span className={activo ? 'text-[#E4E4E7]' : 'text-[#71717A]'}>
-                      · {t.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <FilterBar
+              busqueda={search}
+              onBusquedaChange={setSearch}
+              placeholder="Buscar cliente por nombre o WhatsApp…"
+              categorias={opcionesTramo}
+              categoriaActiva={tramoActivo}
+              onCategoriaChange={(id) => {
+                const tramo = TRAMOS_REACTIVACION.find((t) => t.id === id);
+                if (tramo) setUmbralDias(tramo.dias);
+              }}
+              etiquetaCategorias="Días sin visita"
+            />
           )}
         </div>
       </div>
