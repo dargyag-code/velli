@@ -782,3 +782,69 @@ describe('Paso 2 · /s/[slug]: categorías con mayúscula inicial y sin recorte'
     );
   });
 });
+
+describe('Paso 2 · /configuracion: privacidad, consentimientos, ayuda y Tu marca', () => {
+  it('el consentimiento químico coincide con el catálogo maestro de cada especialidad', async () => {
+    const { CATALOGO_MAESTRO_COLOMBIA } = await import('@/lib/catalogos/catalogoMaestroColombia');
+    for (const vertical of VERTICALES) {
+      const usaQuimicos = CATALOGO_MAESTRO_COLOMBIA.some(
+        (p) =>
+          p.vertical === vertical && p.veli_guardrail_action === 'allow_with_chemical_or_patch_consent'
+      );
+      expect(ESPECIALIDADES[vertical].consentimientoQuimico).toBe(usaQuimicos);
+    }
+  });
+
+  it('solo pide consentimiento químico a las especialidades que lo usan', async () => {
+    const { requiereConsentimientoQuimico } = await import('@/lib/especialidades');
+    expect(requiereConsentimientoQuimico({ vertical: 'nail_bar' })).toBe(false);
+    expect(requiereConsentimientoQuimico({ vertical: 'spa_estetica' })).toBe(false);
+    expect(requiereConsentimientoQuimico({ vertical: 'hair_studio' })).toBe(true);
+    expect(requiereConsentimientoQuimico({ vertical: 'barber_studio' })).toBe(true);
+    expect(requiereConsentimientoQuimico({ vertical: 'beauty_lounge' })).toBe(true);
+    expect(
+      requiereConsentimientoQuimico({ vertical: 'nail_bar', verticalesActivas: ['nail_bar', 'hair_studio'] })
+    ).toBe(true);
+    // Cuenta sin organización: vertical por defecto (peluquería).
+    expect(requiereConsentimientoQuimico({ vertical: null })).toBe(true);
+  });
+
+  it('la paleta nativa respeta el bloqueo de #3B0D1E aunque entregue minúsculas', async () => {
+    const { esColorMarcaProhibido, normalizarHexVelvet } = await import('@/lib/organizations/brand');
+    expect(esColorMarcaProhibido('#3b0d1e')).toBe(true);
+    expect(esColorMarcaProhibido('#3B0D1E')).toBe(true);
+    expect(normalizarHexVelvet('#3B0D1E', '#111111')).toBe('#111111');
+    expect(normalizarHexVelvet('#12', '#111111')).toBe('#111111');
+    expect(normalizarHexVelvet('#0f766e', '#111111')).toBe('#0F766E');
+  });
+
+  it('Configuración retira la ubicación, aclara consentimientos y soporte, y ordena Tu marca', () => {
+    const fuente = leer('app/configuracion/page.tsx');
+    // Sin interruptor de ubicación: ningún flujo activo lo consume.
+    expect(fuente).not.toContain('Permitir capturar ubicación aproximada en fotos');
+    expect(fuente).not.toContain('toggleGeo');
+    // "clientes e historial" en lugar de "clientes y consultas".
+    expect(fuente).not.toContain('clientes y consultas');
+    expect(fuente.match(/clientes e historial/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    // Consentimientos sin "·" y el químico según la especialidad.
+    expect(fuente).not.toContain('Consentimiento ·');
+    expect(fuente).toContain('{mostrarConsentimientoQuimico && (');
+    expect(fuente).toContain('title="Consentimiento de uso de imágenes"');
+    // Soporte con acción y destino claros.
+    expect(fuente).not.toContain('Centro de ayuda');
+    expect(fuente).toContain('title="Escribir a soporte"');
+    // Tu marca: título visible al expandir, paleta junto al hex y pie legal sin razón social precargada.
+    expect(fuente).toMatch(/<h3[^>]*>\s*Tu marca\s*<\/h3>/);
+    expect(fuente.match(/type="color"/g)).toHaveLength(2);
+    expect(fuente).toContain('onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}');
+    expect(fuente).toMatch(/const aplicarColorPrimario = \(raw: string\) => \{\s*if \(esColorMarcaProhibido\(raw\)\)/);
+    expect(fuente).toContain('placeholder="Razón social y NIT (opcional)"');
+    expect(fuente).not.toContain('SAS');
+    // Sin accesos duplicados de la barra lateral.
+    expect(fuente).not.toContain('Ir a {etiquetaWorkspace.shortLabel}');
+    expect(fuente).not.toContain('Vitrina pública y pedidos web');
+    expect(fuente).not.toContain('Menú de servicios, insumos y comisiones');
+    // Servicios y tarifas queda solo en móvil, donde la barra inferior no lo incluye.
+    expect(fuente).toMatch(/<div className="lg:hidden">\s*<RowVelvet\s*icon=\{<Calculator size=\{16\} \/>\}\s*title="Servicios y tarifas"/);
+  });
+});

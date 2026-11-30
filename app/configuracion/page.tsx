@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Edit3,
   Database,
   Download,
@@ -13,7 +11,7 @@ import {
   Heart,
   FileText,
   Shield,
-  Phone,
+  Mail,
   ChevronRight,
   Check,
   AlertCircle,
@@ -21,7 +19,6 @@ import {
   CreditCard,
   Palette,
   Calculator,
-  ShoppingBag,
   Store,
 } from 'lucide-react';
 import VelvetTopHeader, {
@@ -62,8 +59,9 @@ import { uploadFoto } from '@/lib/storage';
 import { showToast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { getInitials, todayISO } from '@/lib/utils';
-import { APP_HOST, enlaceSoporte } from '@/lib/sitio';
-import { flagsActivos, VERTICALES, type VerticalSalon } from '@/lib/flags';
+import { APP_HOST, SOPORTE_EMAIL, enlaceSoporte } from '@/lib/sitio';
+import { VERTICALES, type VerticalSalon } from '@/lib/flags';
+import { requiereConsentimientoQuimico } from '@/lib/especialidades';
 
 const MAILTO_SOPORTE = enlaceSoporte('Soporte Veli');
 
@@ -79,9 +77,6 @@ export default function ConfiguracionPage() {
   const [ciudad, setCiudad] = useState('');
   const [saveOk, setSaveOk] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const [permiteUbicacion, setPermiteUbicacion] = useState(false);
-  const [savingGeo, setSavingGeo] = useState(false);
 
   const [editingMarca, setEditingMarca] = useState(false);
   const [marcaLogoPreview, setMarcaLogoPreview] = useState<string | null>(null);
@@ -171,7 +166,6 @@ export default function ConfiguracionPage() {
           setNombreSalon(p.nombreSalon ?? '');
           setTelefono(p.telefono ?? '');
           setCiudad(p.ciudad ?? '');
-          setPermiteUbicacion(!!p.permiteUbicacion);
           setMarcaLogoActual(logoInicial);
         }
 
@@ -188,22 +182,28 @@ export default function ConfiguracionPage() {
       .finally(() => setProfileLoading(false));
   }, []);
 
-  const toggleGeo = async () => {
-    if (savingGeo) return;
-    const next = !permiteUbicacion;
-    setPermiteUbicacion(next);
-    setSavingGeo(true);
-    try {
-      const updated = await updateProfile({ permiteUbicacion: next });
-      setProfile(updated);
-      showToast(next ? 'Ubicación activada' : 'Ubicación desactivada', 'success');
-    } catch (e) {
-      console.error('[profile.geo]', e);
-      setPermiteUbicacion(!next);
-      showToast('No se pudo guardar la preferencia', 'error');
-    } finally {
-      setSavingGeo(false);
+  // Color de marca desde el texto o desde la paleta: el bloqueo de colores
+  // retirados (#3B0D1E y demás) aplica igual en ambos caminos.
+  const aplicarColorPrimario = (raw: string) => {
+    if (esColorMarcaProhibido(raw)) {
+      setMarcaPrimaryColor(VELI_DEFAULT_PRIMARY_COLOR);
+      setAvisoColorPrimario(
+        'Ese color no está disponible; se aplicó negro (#111111) como color principal.'
+      );
+      return;
     }
+    setAvisoColorPrimario(null);
+    setMarcaPrimaryColor(raw);
+  };
+
+  const aplicarColorAcento = (raw: string) => {
+    if (esColorMarcaProhibido(raw)) {
+      setMarcaAccentColor(VELI_DEFAULT_ACCENT_COLOR);
+      setAvisoColorAcento('Ese color no está disponible; se aplicó gris neutro (#F4F4F5).');
+      return;
+    }
+    setAvisoColorAcento(null);
+    setMarcaAccentColor(raw);
   };
 
   const validarSlugEnVivo = async (valorRaw: string) => {
@@ -464,7 +464,7 @@ export default function ConfiguracionPage() {
         if (!data.clientas || !data.consultas) {
           setImportMsg({
             type: 'error',
-            text: 'Archivo inválido: debe contener clientes y consultas.',
+            text: 'Archivo inválido: debe contener clientes e historial.',
           });
           return;
         }
@@ -564,6 +564,9 @@ export default function ConfiguracionPage() {
           ? 'Especialista'
           : 'Cuenta activa';
   const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(orgActiva?.vertical);
+  // Solo las especialidades con servicios químicos o de parche lo necesitan.
+  const mostrarConsentimientoQuimico =
+    !profileLoading && requiereConsentimientoQuimico({ vertical: orgActiva?.vertical ?? null });
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-16">
@@ -582,14 +585,6 @@ export default function ConfiguracionPage() {
               Tu cuenta
             </h1>
           </div>
-
-          <Link
-            href="/"
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] text-xs font-bold text-[#111111] no-underline transition-colors shrink-0"
-          >
-            <ArrowLeft size={14} />
-            <span>Ir a {etiquetaWorkspace.shortLabel}</span>
-          </Link>
         </div>
       </div>
 
@@ -706,9 +701,36 @@ export default function ConfiguracionPage() {
             />
           )}
 
+          {!esSpecialist && (
+            // En escritorio la barra lateral ya lleva a Servicios y tarifas; en
+            // móvil la barra inferior no lo incluye, así que aquí se conserva.
+            <div className="lg:hidden">
+              <RowVelvet
+                icon={<Calculator size={16} />}
+                title="Servicios y tarifas"
+                sub="Tarifas por servicio, costos de insumos y reglas de comisión"
+                onClick={() => router.push('/configuracion/precios')}
+              />
+            </div>
+          )}
+
           {!esSpecialist &&
             (editingMarca ? (
               <div className="p-5 space-y-4">
+                <div className="flex items-center gap-3.5">
+                  <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]">
+                    <Palette size={16} />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="m-0 font-sans text-sm font-semibold text-[#111111] leading-snug">
+                      Tu marca
+                    </h3>
+                    <p className="m-0 mt-0.5 text-xs text-[#52525B] leading-relaxed">
+                      Logotipo, colores, eslogan y pie legal de tu página pública y comprobantes
+                    </p>
+                  </div>
+                </div>
+
                 {orgActiva && (
                   <VelvetImageUploader
                     organizationId={orgActiva.id}
@@ -801,25 +823,27 @@ export default function ConfiguracionPage() {
                         );
                       })}
                     </div>
-                    <input
-                      type="text"
-                      maxLength={7}
-                      value={marcaPrimaryColor}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (esColorMarcaProhibido(raw)) {
-                          setMarcaPrimaryColor(VELI_DEFAULT_PRIMARY_COLOR);
-                          setAvisoColorPrimario(
-                            'Ese color no está disponible; se aplicó negro (#111111) como color principal.'
-                          );
-                          return;
-                        }
-                        setAvisoColorPrimario(null);
-                        setMarcaPrimaryColor(raw);
-                      }}
-                      placeholder="#111111"
-                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label="Elegir el color de marca en la paleta"
+                        value={normalizarHexVelvet(
+                          marcaPrimaryColor,
+                          VELI_DEFAULT_PRIMARY_COLOR
+                        ).toLowerCase()}
+                        onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}
+                        className="w-11 h-10 shrink-0 p-1 rounded-lg border border-[#E4E4E7] bg-white cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        maxLength={7}
+                        value={marcaPrimaryColor}
+                        onChange={(e) => aplicarColorPrimario(e.target.value)}
+                        placeholder="#111111"
+                        aria-label="Color de marca en hexadecimal"
+                        className="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
+                      />
+                    </div>
                     {avisoColorPrimario && (
                       <p className="m-0 text-[11px] text-[#B45309]">{avisoColorPrimario}</p>
                     )}
@@ -857,25 +881,27 @@ export default function ConfiguracionPage() {
                         );
                       })}
                     </div>
-                    <input
-                      type="text"
-                      maxLength={7}
-                      value={marcaAccentColor}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (esColorMarcaProhibido(raw)) {
-                          setMarcaAccentColor(VELI_DEFAULT_ACCENT_COLOR);
-                          setAvisoColorAcento(
-                            'Ese color no está disponible; se aplicó gris neutro (#F4F4F5).'
-                          );
-                          return;
-                        }
-                        setAvisoColorAcento(null);
-                        setMarcaAccentColor(raw);
-                      }}
-                      placeholder="#F4F4F5"
-                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label="Elegir el color de acento en la paleta"
+                        value={normalizarHexVelvet(
+                          marcaAccentColor,
+                          VELI_DEFAULT_ACCENT_COLOR
+                        ).toLowerCase()}
+                        onChange={(e) => aplicarColorAcento(e.target.value.toUpperCase())}
+                        className="w-11 h-10 shrink-0 p-1 rounded-lg border border-[#E4E4E7] bg-white cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        maxLength={7}
+                        value={marcaAccentColor}
+                        onChange={(e) => aplicarColorAcento(e.target.value)}
+                        placeholder="#F4F4F5"
+                        aria-label="Color de acento en hexadecimal"
+                        className="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
+                      />
+                    </div>
                     {avisoColorAcento && (
                       <p className="m-0 text-[11px] text-[#B45309]">{avisoColorAcento}</p>
                     )}
@@ -893,7 +919,7 @@ export default function ConfiguracionPage() {
                   label="Pie legal (página pública y comprobantes)"
                   value={marcaLegalFooter}
                   onChange={setMarcaLegalFooter}
-                  placeholder="Ej. Estudio Norte SAS · NIT 901.000.000-1"
+                  placeholder="Razón social y NIT (opcional)"
                 />
 
                 <div className="flex items-center gap-2.5 pt-1">
@@ -992,24 +1018,6 @@ export default function ConfiguracionPage() {
             </div>
           )}
 
-          {!esSpecialist && (flagsActivos(profile?.featureFlags).cotizador || true) && (
-            <RowVelvet
-              icon={<Calculator size={16} />}
-              title="Menú de servicios, insumos y comisiones"
-              sub="Tarifas por servicio, costos de insumos y reglas de liquidación"
-              onClick={() => router.push('/configuracion/precios')}
-            />
-          )}
-
-          {!esSpecialist && (
-            <RowVelvet
-              icon={<ShoppingBag size={16} />}
-              title="Vitrina pública y pedidos web"
-              sub="Catálogo de tienda, página pública y seguimiento de pedidos por WhatsApp"
-              onClick={() => router.push('/vitrina')}
-            />
-          )}
-
           {(esOwner || !orgActiva) && (
             <RowVelvet
               icon={<CreditCard size={16} />}
@@ -1049,7 +1057,7 @@ export default function ConfiguracionPage() {
               <RowVelvet
                 icon={<Trash2 size={16} />}
                 title="Borrar todos los datos"
-                sub="Elimina todos los clientes y consultas del estudio (solo titular)"
+                sub="Elimina todos los clientes e historial del estudio (solo titular)"
                 onClick={() => setShowClearConfirm(true)}
                 danger
               />
@@ -1076,14 +1084,6 @@ export default function ConfiguracionPage() {
 
         {/* Privacidad */}
         <SectionVelvet eyebrow="Privacidad">
-          <ToggleRowVelvet
-            icon={<Shield size={16} />}
-            title="Permitir capturar ubicación aproximada en fotos"
-            sub="Si lo activas, registramos la ubicación aproximada al tomar fotos. No se comparte con terceros, solo queda en tu base de datos."
-            value={permiteUbicacion}
-            onChange={toggleGeo}
-            saving={savingGeo}
-          />
           <RowVelvet
             icon={<Heart size={16} />}
             title="Política de privacidad"
@@ -1102,15 +1102,17 @@ export default function ConfiguracionPage() {
             sub="Uso de la plataforma Veli"
             onClick={() => router.push('/legal/terminos')}
           />
+          {mostrarConsentimientoQuimico && (
+            <RowVelvet
+              icon={<FileText size={16} />}
+              title="Consentimiento de servicios químicos"
+              sub="Lo firma cada cliente en su ficha antes de un procedimiento químico o con prueba de parche"
+              onClick={() => router.push('/legal/consentimiento-quimico')}
+            />
+          )}
           <RowVelvet
             icon={<FileText size={16} />}
-            title="Consentimiento · servicios químicos"
-            sub="Lo firma cada cliente en su ficha antes de un procedimiento químico"
-            onClick={() => router.push('/legal/consentimiento-quimico')}
-          />
-          <RowVelvet
-            icon={<FileText size={16} />}
-            title="Consentimiento · imágenes"
+            title="Consentimiento de uso de imágenes"
             sub="Autorización para registro fotográfico en la ficha del cliente"
             onClick={() => router.push('/legal/consentimiento-imagenes')}
           />
@@ -1120,9 +1122,9 @@ export default function ConfiguracionPage() {
         <SectionVelvet eyebrow="Soporte">
           {MAILTO_SOPORTE && (
             <RowVelvet
-              icon={<Phone size={16} />}
-              title="Centro de ayuda"
-              sub="Tutoriales y contacto"
+              icon={<Mail size={16} />}
+              title="Escribir a soporte"
+              sub={`Te respondemos por correo en ${SOPORTE_EMAIL}`}
               onClick={() => {
                 window.location.href = MAILTO_SOPORTE;
               }}
@@ -1180,7 +1182,7 @@ export default function ConfiguracionPage() {
         <ConfirmSheet
           icon={<Trash2 size={22} />}
           title="¿Borrar todos los datos?"
-          description="Se eliminarán todos tus clientes y consultas. No se puede deshacer. Descarga un respaldo de datos del estudio antes si deseas conservarlos."
+          description="Se eliminarán todos tus clientes e historial. No se puede deshacer. Descarga un respaldo de datos del estudio antes si deseas conservarlos."
           confirmLabel="Sí, borrar todo"
           loading={clearingData}
           onCancel={() => !clearingData && setShowClearConfirm(false)}
@@ -1283,59 +1285,6 @@ function RowVelvet({
       </span>
       {rightEl ??
         (interactive ? <ChevronRight size={15} className="text-[#71717A] shrink-0" /> : null)}
-    </button>
-  );
-}
-
-function ToggleRowVelvet({
-  icon,
-  title,
-  sub,
-  value,
-  onChange,
-  saving = false,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  sub?: string;
-  value: boolean;
-  onChange: () => void;
-  saving?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onChange}
-      disabled={saving}
-      role="switch"
-      aria-checked={value}
-      className={`w-full bg-transparent border-none flex items-start gap-3.5 min-h-[56px] px-5 py-4 text-left text-[#111111] font-sans hover:bg-[#FAFAFA] transition-colors ${
-        saving ? 'opacity-70 cursor-wait' : 'cursor-pointer'
-      }`}
-    >
-      <span className="w-9 h-9 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0">
-        {icon}
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-semibold leading-snug">{title}</span>
-        {sub && (
-          <span className="block text-xs text-[#52525B] mt-1 font-normal leading-relaxed">
-            {sub}
-          </span>
-        )}
-      </span>
-      <span
-        aria-hidden
-        className={`w-10 h-6 rounded-full relative shrink-0 mt-0.5 transition-colors ${
-          value ? 'bg-[#111111]' : 'bg-[#E4E4E7]'
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-            value ? 'translate-x-4' : 'translate-x-0'
-          }`}
-        />
-      </span>
     </button>
   );
 }

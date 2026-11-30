@@ -41,6 +41,12 @@ export interface Especialidad {
   readonly categoriasServicio: readonly CategoriaServicioEspecialidad[];
   /** Ejemplos propios de la especialidad: nunca mezclan las de otra (#17). */
   readonly ejemplos: EjemplosEspecialidad;
+  /**
+   * Ofrece servicios que piden consentimiento químico o prueba de parche
+   * (tintes, alisados, camuflaje de canas, lifting, laminado). Coincide con
+   * `allow_with_chemical_or_patch_consent` del catálogo maestro.
+   */
+  readonly consentimientoQuimico: boolean;
 }
 
 export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
@@ -62,6 +68,7 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       insumo: 'Ej. Tubo de tinte 60 g, Oxidante 20 vol',
       marca: 'Ej. Wella, Schwarzkopf, Alfaparf',
     },
+    consentimientoQuimico: true,
   },
   nail_bar: {
     id: 'nail_bar',
@@ -77,6 +84,7 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       insumo: 'Ej. Base rubber 15 ml, Gel constructor, Limas desechables…',
       marca: 'Ej. Masglo, OPI, Organic Nails',
     },
+    consentimientoQuimico: false,
   },
   barber_studio: {
     id: 'barber_studio',
@@ -93,6 +101,7 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       insumo: 'Ej. Cuchillas, Aceite para barba, Toallas desechables…',
       marca: 'Ej. Wahl, Andis, Reuzel',
     },
+    consentimientoQuimico: true,
   },
   spa_estetica: {
     id: 'spa_estetica',
@@ -108,6 +117,7 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       insumo: 'Ej. Mascarilla hidratante, Cera tibia, Kit desechable…',
       marca: 'Ej. Germaine de Capuccini, Dermalogica, Bioderma',
     },
+    consentimientoQuimico: false,
   },
   beauty_lounge: {
     id: 'beauty_lounge',
@@ -123,6 +133,7 @@ export const ESPECIALIDADES: Readonly<Record<VerticalSalon, Especialidad>> = {
       insumo: 'Ej. Kit de lifting, Pegamento para pestañas, Henna…',
       marca: 'Ej. Iconsign, Bronsun, Thuya',
     },
+    consentimientoQuimico: true,
   },
 };
 
@@ -266,4 +277,16 @@ export function categoriasServicioPresentes(
     .sort(
       (a, b) => posicion(a.id) - posicion(b.id) || a.etiqueta.localeCompare(b.etiqueta, 'es')
     );
+}
+
+/**
+ * ¿El estudio ofrece servicios que piden consentimiento químico o prueba de
+ * parche? Configuración solo muestra ese consentimiento cuando aplica.
+ */
+export function requiereConsentimientoQuimico(
+  contexto?: ContextoEspecialidades | null
+): boolean {
+  return especialidadesActivas(contexto).some(
+    (vertical) => ESPECIALIDADES[vertical].consentimientoQuimico
+  );
 }
