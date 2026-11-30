@@ -25,7 +25,8 @@ import SelectorTramoCanas from '@/components/color/SelectorTramoCanas';
 import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import { showToast } from '@/lib/toast';
-import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
+import { type VerticalSalon } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import {
   normalizarTextoBusqueda,
   obtenerPackPopularPorVertical,
@@ -251,20 +252,26 @@ function VelliWorkspaceInner() {
   );
 
   const [cargando, setCargando] = useState(true);
+  // Primera sincronización del estudio: hasta entonces solo se pinta un
+  // esqueleto neutro, sin servicios ni ticket de ninguna especialidad (#01).
+  const [datosListos, setDatosListos] = useState(false);
   const [guardandoModo, setGuardandoModo] = useState<'whatsapp' | 'cierre' | null>(null);
   const [refreshCierre, setRefreshCierre] = useState(0);
   const [porCobrarCount, setPorCobrarCount] = useState(0);
 
   const [nombreSalon, setNombreSalon] = useState('Mi estudio');
   const [ciudadSalon, setCiudadSalon] = useState('Colombia');
-  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
+  // `undefined` hasta leer la organización: así la especialidad sale de la
+  // caché de sesión o queda pendiente, nunca de un `hair_studio` por defecto.
+  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null | undefined>(
+    undefined
+  );
   const [conMarcaVelli, setConMarcaVelli] = useState(true);
 
-  const { verticalEfectiva, hairClinical, etiquetaWorkspace } = useVerticalPacks(orgActiva);
+  const { verticalEfectiva, hairClinical, etiquetaWorkspace, cargandoVertical } =
+    useVerticalPacks(orgActiva);
 
-  const [servicios, setServicios] = useState<ServicioSalon[]>(() =>
-    construirServiciosRespaldoLocal('hair_studio')
-  );
+  const [servicios, setServicios] = useState<ServicioSalon[]>([]);
   const [plantillasPorServicio, setPlantillasPorServicio] = useState<
     Record<string, PlantillaPrecio>
   >({});
@@ -331,6 +338,7 @@ function VelliWorkspaceInner() {
 
   const cargarDatosSalon = useCallback(async () => {
     setCargando(true);
+    let redirigiendo = false;
     try {
       const org = await obtenerOrganizacionActivaPanel().catch(() => null);
       setOrgActiva(org);
@@ -367,6 +375,7 @@ function VelliWorkspaceInner() {
 
       const puedeEjecutarOnboarding = !org || org.role === 'owner';
       if (puedeEjecutarOnboarding && prof && prof.onboardingCompleted === false) {
+        redirigiendo = true;
         router.replace('/onboarding');
         return;
       }
@@ -500,6 +509,7 @@ function VelliWorkspaceInner() {
       }
     } finally {
       setCargando(false);
+      if (!redirigiendo) setDatosListos(true);
     }
   }, [router, clientaIdUrl, estilistaIdUrl, servicioIdUrl, customerNameUrl, customerPhoneUrl]);
 
@@ -1281,14 +1291,31 @@ function VelliWorkspaceInner() {
 
   const esSpecialist = orgActiva?.role === 'specialist';
 
+  const cabecera = (
+    <VelvetTopHeader
+      nombreSalon={nombreSalon}
+      ciudadSalon={ciudadSalon}
+      rolOrganizacion={orgActiva?.role}
+      verticalOrganizacion={cargandoVertical ? undefined : verticalEfectiva}
+    />
+  );
+
+  if (!datosListos) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-12">
+        {cabecera}
+        <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
+          <EsqueletoAtencion
+            titulo={cargandoVertical ? null : `Atención en ${etiquetaWorkspace.enMinuscula}`}
+          />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-12">
-      <VelvetTopHeader
-        nombreSalon={nombreSalon}
-        ciudadSalon={ciudadSalon}
-        rolOrganizacion={orgActiva?.role ?? null}
-        verticalOrganizacion={verticalEfectiva}
-      />
+      {cabecera}
 
       <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -2449,6 +2476,59 @@ function VelliWorkspaceInner() {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+/**
+ * Esqueleto neutro de Atención mientras se sincroniza el estudio: sin
+ * servicios semilla, sin ticket y sin textos de ninguna especialidad (#01).
+ * El título solo aparece si la especialidad ya se conoce (caché de sesión).
+ */
+function EsqueletoAtencion({ titulo }: { titulo: string | null }) {
+  return (
+    <div aria-busy="true" data-testid="esqueleto-atencion">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div>
+          {titulo ? (
+            <h1 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight font-display">
+              {titulo}
+            </h1>
+          ) : (
+            <div className="skeleton-shimmer h-7 w-52 rounded-lg" />
+          )}
+          <p className="text-xs text-[#52525B] mt-1" role="status">
+            Sincronizando estudio…
+          </p>
+        </div>
+        <div className="skeleton-shimmer h-11 w-64 rounded-xl self-start" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          <section className="bg-white rounded-xl p-5 border border-[#E4E4E7] space-y-4">
+            <div className="skeleton-shimmer h-5 w-56 rounded-md" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="skeleton-shimmer h-24 rounded-lg" />
+              <div className="skeleton-shimmer h-24 rounded-lg" />
+            </div>
+            <div className="skeleton-shimmer h-10 rounded-lg" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="skeleton-shimmer h-[72px] rounded-xl" />
+              ))}
+            </div>
+          </section>
+        </div>
+        <div className="lg:col-span-5">
+          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+            <div className="skeleton-shimmer h-4 w-28 rounded-md" />
+            <div className="skeleton-shimmer h-9 w-40 rounded-lg" />
+            <div className="skeleton-shimmer h-24 rounded-xl" />
+            <div className="skeleton-shimmer h-11 rounded-lg" />
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

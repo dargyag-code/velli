@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Flower2,
   Gem,
+  LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
   Scissors,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
 import {
+  ETIQUETA_WORKSPACE_EN_CARGA,
   mostrarAccesoPlanesPorRol,
   obtenerEtiquetaWorkspacePorVertical,
   obtenerTabsNavegacionPorRol,
@@ -118,6 +120,11 @@ const TAB_ICONS: Record<
 export interface VelvetTopHeaderProps {
   nombreSalon?: string;
   ciudadSalon?: string;
+  /**
+   * Rol y vertical que ya leyó la página. `null` o `undefined` significan "aún
+   * no lo sé": la cabecera usa la caché de sesión o los lee por su cuenta, y
+   * mientras tanto no pinta etiquetas de ninguna especialidad (#01).
+   */
   rolOrganizacion?: OrgRole | null;
   verticalOrganizacion?: VerticalSalon | null;
 }
@@ -139,10 +146,10 @@ export default function VelvetTopHeader({
     cacheInicial.slug ?? null
   );
   const [rolLocal, setRolLocal] = useState<OrgRole | null | undefined>(
-    rolProp !== undefined ? rolProp : cacheInicial.rol
+    rolProp ?? cacheInicial.rol
   );
   const [verticalLocal, setVerticalLocal] = useState<VerticalSalon | null | undefined>(
-    verticalProp !== undefined ? verticalProp : cacheInicial.vertical
+    verticalProp ?? cacheInicial.vertical
   );
 
   useEffect(() => {
@@ -153,8 +160,8 @@ export default function VelvetTopHeader({
       setEsProPlus(false);
       setSubLocal(null);
       setSlugLocal(null);
-      setRolLocal(rolProp !== undefined ? rolProp : undefined);
-      setVerticalLocal(verticalProp !== undefined ? verticalProp : undefined);
+      setRolLocal(rolProp ?? undefined);
+      setVerticalLocal(verticalProp ?? undefined);
     };
     window.addEventListener(HEADER_CACHE_CLEARED_EVENT, handleCleared);
     return () => window.removeEventListener(HEADER_CACHE_CLEARED_EVENT, handleCleared);
@@ -181,15 +188,17 @@ export default function VelvetTopHeader({
     };
   }, [collapsed]);
 
+  // Solo un valor real de la página entra a la caché: un `null` mientras la
+  // página carga no debe pisar la especialidad ya conocida (#01).
   useEffect(() => {
-    if (rolProp !== undefined) {
+    if (rolProp) {
       actualizarCacheOrganizacionHeader({ rol: rolProp });
       setRolLocal(rolProp);
     }
   }, [rolProp]);
 
   useEffect(() => {
-    if (verticalProp !== undefined) {
+    if (verticalProp) {
       actualizarCacheOrganizacionHeader({ vertical: verticalProp });
       setVerticalLocal(verticalProp);
     }
@@ -200,8 +209,8 @@ export default function VelvetTopHeader({
     const necesitaPerfil = nombreProp === undefined || ciudadProp === undefined;
     const necesitaSub = true;
     const necesitaOrg =
-      (rolProp === undefined && cacheActual.rol === undefined) ||
-      (verticalProp === undefined && cacheActual.vertical === undefined) ||
+      (!rolProp && cacheActual.rol === undefined) ||
+      (!verticalProp && cacheActual.vertical === undefined) ||
       cacheActual.slug === undefined;
     if (!necesitaPerfil && !necesitaSub && !necesitaOrg) return;
 
@@ -263,10 +272,16 @@ export default function VelvetTopHeader({
 
   const nombreEfectivo = nombreProp ?? nombreLocal;
   const ciudadEfectiva = ciudadProp ?? ciudadLocal;
-  const rolEfectivo = rolProp !== undefined ? rolProp : rolLocal;
-  const verticalEfectiva = verticalProp !== undefined ? verticalProp : verticalLocal;
-  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
-  const WorkspaceVerticalIcon = obtenerIconoWorkspacePorVertical(verticalEfectiva);
+  const rolEfectivo = rolProp ?? rolLocal;
+  const verticalEfectiva = verticalProp ?? verticalLocal;
+  // Sin especialidad conocida todavía: etiqueta e ícono neutros, nunca "silla".
+  const verticalPendiente = verticalEfectiva === undefined;
+  const etiquetaWorkspace = verticalPendiente
+    ? ETIQUETA_WORKSPACE_EN_CARGA
+    : obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
+  const WorkspaceVerticalIcon = verticalPendiente
+    ? LayoutGrid
+    : obtenerIconoWorkspacePorVertical(verticalEfectiva);
   const tabsVisibles = obtenerTabsNavegacionPorRol(rolEfectivo, verticalEfectiva);
   const mostrarPlanes = mostrarAccesoPlanesPorRol(rolEfectivo);
   const nombrePlanCorto =

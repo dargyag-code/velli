@@ -1,52 +1,53 @@
-import { useMemo } from 'react';
+// ══════════════════════════════════════════════════════════════════════════
+// useVerticalPacks · solo para componentes cliente.
+//
+// Lee la caché de sesión del navegador con `useSyncExternalStore`, así que no
+// se re-exporta desde `@/lib/flags` (ese barril lo importan rutas de
+// servidor). Las páginas lo importan desde `@/lib/flags/useVerticalPacks`.
+// ══════════════════════════════════════════════════════════════════════════
+
+import { useMemo, useSyncExternalStore } from 'react';
 import {
-  evaluarVerticalPacks,
-  parsearPacksEntorno,
-  type EvaluacionVerticalPacks,
-  type OverridesVerticalPacks,
-  type VerticalSalon,
-} from './verticales';
+  leerVerticalCacheOrganizacionHeader,
+  suscribirCacheOrganizacionHeader,
+} from '@/lib/organizations/headerCache';
 import {
-  obtenerEtiquetaWorkspacePorVertical,
-  type EtiquetaWorkspaceVertical,
-} from '@/lib/organizations/navegacion';
+  resolverPacksVerticalConocida,
+  resolverVerticalConocida,
+  type OrigenOrganizacionPacks,
+  type VerticalPacksResueltos,
+} from './packsOrganizacion';
 
-export interface OrigenOrganizacionPacks {
-  vertical?: VerticalSalon | string | null;
-  featureFlags?: OverridesVerticalPacks | Record<string, unknown> | null;
-}
+export {
+  resolverPacksEnCarga,
+  resolverPacksOrganizacion,
+  resolverPacksVerticalConocida,
+  resolverVerticalConocida,
+} from './packsOrganizacion';
+export type { OrigenOrganizacionPacks, VerticalPacksResueltos } from './packsOrganizacion';
 
-export interface VerticalPacksResueltos extends EvaluacionVerticalPacks {
-  etiquetaWorkspace: EtiquetaWorkspaceVertical;
-}
+// En el servidor la caché nunca cuenta: es memoria compartida entre peticiones
+// y el HTML inicial debe coincidir con la primera pintura del navegador.
+const sinCacheEnServidor = () => undefined;
 
-export function resolverPacksOrganizacion(
-  org?: OrigenOrganizacionPacks | null
-): VerticalPacksResueltos {
-  const evaluacion = evaluarVerticalPacks({
-    vertical: org?.vertical,
-    entornoPackOverrides: parsearPacksEntorno(process.env.NEXT_PUBLIC_VELLI_FLAGS),
-    salonPackOverrides: org?.featureFlags ?? null,
-  });
-
-  return {
-    ...evaluacion,
-    etiquetaWorkspace: obtenerEtiquetaWorkspacePorVertical(evaluacion.verticalEfectiva),
-  };
-}
-
+/**
+ * Packs de la especialidad del estudio. Pasa `undefined` mientras la página
+ * aún carga la organización: entonces usa la caché de sesión (navegación entre
+ * pestañas) y, si tampoco hay caché, devuelve `cargandoVertical: true`.
+ */
 export function useVerticalPacks(
   org?: OrigenOrganizacionPacks | null
 ): VerticalPacksResueltos {
-  const verticalKey = org?.vertical ?? null;
+  const verticalEnCache = useSyncExternalStore(
+    suscribirCacheOrganizacionHeader,
+    leerVerticalCacheOrganizacionHeader,
+    sinCacheEnServidor
+  );
+  const verticalKey = resolverVerticalConocida(org, verticalEnCache);
   const flagsRef = org?.featureFlags ?? null;
 
   return useMemo(
-    () =>
-      resolverPacksOrganizacion({
-        vertical: verticalKey,
-        featureFlags: flagsRef,
-      }),
+    () => resolverPacksVerticalConocida(verticalKey, flagsRef),
     [verticalKey, flagsRef]
   );
 }

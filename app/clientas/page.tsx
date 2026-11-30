@@ -28,7 +28,7 @@ import {
   type TramoInactividadDias,
 } from '@/lib/clientas/reactivacion';
 import { getAllClientas, registrarContactoReactivacion } from '@/lib/db';
-import { useVerticalPacks } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { getProfile } from '@/lib/profile';
 import { showToast } from '@/lib/toast';
 import { Clienta } from '@/lib/types';
@@ -48,7 +48,10 @@ const TRAMOS_REACTIVACION = [
 export default function ClientasPage() {
   const [clientas, setClientas] = useState<Clienta[]>([]);
   const [loading, setLoading] = useState(true);
-  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
+  // `undefined` hasta leer la organización: sin filtros capilares mientras carga (#01).
+  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null | undefined>(
+    undefined
+  );
   const [tabCrm, setTabCrm] = useState<TabCRM>('directorio');
   const [umbralDias, setUmbralDias] = useState<TramoInactividadDias>(30);
   const [salonNombre, setSalonNombre] = useState<string>('Mi estudio');
@@ -69,8 +72,8 @@ export default function ClientasPage() {
         obtenerOrganizacionActivaPanel().catch(() => null),
       ]);
       setClientas(all);
+      setOrgActiva(org);
       if (org) {
-        setOrgActiva(org);
         if (org.name) setSalonNombre(org.name);
         setVitrinaSlug(org.slug || null);
       }
@@ -203,8 +206,8 @@ export default function ClientasPage() {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans relative pb-24 lg:pb-12">
       <VelvetTopHeader
-        rolOrganizacion={orgActiva?.role ?? null}
-        verticalOrganizacion={orgActiva?.vertical ?? null}
+        rolOrganizacion={orgActiva?.role}
+        verticalOrganizacion={orgActiva?.vertical}
       />
 
       <div className="border-b border-[#E4E4E7] pt-6 pb-4 px-4 sm:px-6">

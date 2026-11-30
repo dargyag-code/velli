@@ -82,7 +82,8 @@ import {
 } from '@/lib/semilla-financiera';
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
-import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
+import { type VerticalSalon } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { ESPECIALIDADES } from '@/lib/especialidades';
 import {
   listarMiembrosOrganizacionCliente,
@@ -159,7 +160,8 @@ export default function ConfiguracionPreciosPage() {
   const [creandoServicio, setCreandoServicio] = useState(false);
   const [importandoCatalogo, setImportandoCatalogo] = useState(false);
   const [guardandoImportacion, setGuardandoImportacion] = useState(false);
-  const [verticalOrg, setVerticalOrg] = useState<VerticalSalon>('hair_studio');
+  // `undefined` hasta leer la organización: nada de peluquería mientras carga (#01).
+  const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);
   const [verticalExplorador, setVerticalExplorador] = useState<VerticalSalon>('hair_studio');
   const [cityCodeCatalogo, setCityCodeCatalogo] = useState<CodigoCiudadColombia>('BOG');
   const [segmentoCatalogo, setSegmentoCatalogo] = useState<SegmentoMercadoColombia>('estandar');
@@ -236,7 +238,10 @@ export default function ConfiguracionPreciosPage() {
   const [simOxidanteId, setSimOxidanteId] = useState<string>('');
 
   const tienePlanPro = true;
-  const { hairClinical } = useVerticalPacks({ vertical: verticalOrg });
+  const { hairClinical, verticalEfectiva, cargandoVertical } = useVerticalPacks({
+    vertical: verticalCargada,
+  });
+  const verticalOrg = verticalEfectiva;
 
   const categoriasDisponibles = ESPECIALIDADES[verticalOrg].categoriasServicio;
   const tiposProductoDisponibles = useMemo(
@@ -260,7 +265,7 @@ export default function ConfiguracionPreciosPage() {
       ]);
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
-      setVerticalOrg(verticalActiva);
+      setVerticalCargada(verticalActiva);
       setVerticalExplorador(verticalActiva);
       if (orgCtx?.id) {
         listarMiembrosOrganizacionCliente(supabase, orgCtx.id)
@@ -1161,7 +1166,7 @@ export default function ConfiguracionPreciosPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-36 lg:pb-12">
-      <VelvetTopHeader verticalOrganizacion={verticalOrg} />
+      <VelvetTopHeader verticalOrganizacion={cargandoVertical ? undefined : verticalOrg} />
 
       <div className="border-b border-[#E4E4E7] px-4 sm:px-6 pt-6 pb-4">
         <div className="max-w-5xl mx-auto flex items-center gap-3.5">
@@ -1174,11 +1179,15 @@ export default function ConfiguracionPreciosPage() {
             <ArrowLeft size={18} />
           </button>
           <div className="min-w-0">
-            <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
-              {hairClinical.packActivo
-                ? 'Servicios, catálogo químico y comisiones'
-                : 'Servicios, insumos y comisiones'}
-            </h1>
+            {cargandoVertical ? (
+              <div className="skeleton-shimmer h-8 w-72 max-w-full rounded-lg" aria-hidden />
+            ) : (
+              <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
+                {hairClinical.packActivo
+                  ? 'Servicios, catálogo químico y comisiones'
+                  : 'Servicios, insumos y comisiones'}
+              </h1>
+            )}
           </div>
         </div>
       </div>
@@ -1228,7 +1237,7 @@ export default function ConfiguracionPreciosPage() {
           </button>
         </div>
 
-        <TarjetaGuiaMedicionVertical vertical={verticalOrg} />
+        {!cargandoVertical && <TarjetaGuiaMedicionVertical vertical={verticalOrg} />}
 
         {(pestana === 'servicios' || pestana === 'quimica') && (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">

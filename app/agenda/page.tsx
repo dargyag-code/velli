@@ -53,8 +53,7 @@ import {
   listarPruebasSensibilidad,
   type ConsentimientoClienta,
 } from '@/lib/consentimientos';
-import { useVerticalPacks } from '@/lib/flags';
-import { obtenerEtiquetaWorkspacePorVertical } from '@/lib/organizations';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { createClient } from '@/lib/supabase/client';
 import {
   listarEstilistas,
@@ -126,7 +125,8 @@ export default function AgendaPage() {
 
   const [cargando, setCargando] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [org, setOrg] = useState<OrganizacionPanelResumen | null>(null);
+  // `undefined` hasta leer la organización: la especialidad sale de la caché de sesión (#01).
+  const [org, setOrg] = useState<OrganizacionPanelResumen | null | undefined>(undefined);
   const [vista, setVista] = useState<'dia' | 'semana'>('dia');
   const [fechaBaseYmd, setFechaBaseYmd] = useState<string>(() =>
     formatearFechaBogotaYmd(new Date())
@@ -177,8 +177,7 @@ export default function AgendaPage() {
 
   const esAdmin = org?.role === 'owner' || org?.role === 'manager';
   const esSpecialist = org?.role === 'specialist';
-  const { hairClinical } = useVerticalPacks(org);
-  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(org?.vertical ?? 'hair_studio');
+  const { hairClinical, etiquetaWorkspace } = useVerticalPacks(org);
 
   const miEspecialistaVinculada = useMemo(() => {
     if (!esSpecialist || !currentUserId) return null;
@@ -734,8 +733,8 @@ export default function AgendaPage() {
       <VelvetTopHeader
         nombreSalon={org?.name}
         ciudadSalon={org?.city ?? undefined}
-        rolOrganizacion={org?.role ?? null}
-        verticalOrganizacion={org?.vertical ?? null}
+        rolOrganizacion={org?.role}
+        verticalOrganizacion={org?.vertical}
       />
 
       {/* Sub-header Agenda */}

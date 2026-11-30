@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Check, ArrowLeft, Sparkles, ShieldAlert, FileText, UserPlus } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import { createClienta } from '@/lib/db';
-import { useVerticalPacks } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { Clienta } from '@/lib/types';
 import { generateId, todayISO } from '@/lib/utils';
 import { showToast } from '@/lib/toast';
@@ -15,7 +15,9 @@ import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@
 
 export default function NuevaClientaPage() {
   const router = useRouter();
-  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
+  const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null | undefined>(
+    undefined
+  );
   const { hairClinical, etiquetaWorkspace } = useVerticalPacks(orgActiva);
 
   const [nombre, setNombre] = useState('');
@@ -35,10 +37,8 @@ export default function NuevaClientaPage() {
 
   useEffect(() => {
     obtenerOrganizacionActivaPanel()
-      .then((org) => {
-        if (org) setOrgActiva(org);
-      })
-      .catch(() => {});
+      .then((org) => setOrgActiva(org))
+      .catch(() => setOrgActiva(null));
   }, []);
 
   const guardarClienta = async (irDirectoACotizar: boolean) => {

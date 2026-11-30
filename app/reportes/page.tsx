@@ -43,7 +43,8 @@ import {
   type ComisionSalon,
 } from '@/lib/cotizador';
 import { createClient } from '@/lib/supabase/client';
-import { useVerticalPacks, type VerticalSalon } from '@/lib/flags';
+import { type VerticalSalon } from '@/lib/flags';
+import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import {
   obtenerBrandSettingsOrganizacion,
   obtenerContextoOrganizacionActivaCliente,
@@ -99,7 +100,11 @@ export default function ReportesBIPage() {
   const [rolOrg, setRolOrg] = useState<OrgRole | null>(null);
   const [nombreSalon, setNombreSalon] = useState('Tu Estudio');
   const [ciudadSalon, setCiudadSalon] = useState('Colombia');
-  const [verticalOrg, setVerticalOrg] = useState<VerticalSalon>('hair_studio');
+  // `undefined` hasta leer la organización: nada de peluquería mientras carga (#01).
+  const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);
+  const { hairClinical, etiquetaWorkspace, verticalEfectiva, cargandoVertical } =
+    useVerticalPacks({ vertical: verticalCargada });
+  const verticalOrg = verticalEfectiva;
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
   const [ajustesCotizaciones, setAjustesCotizaciones] = useState<CotizacionAjuste[]>([]);
   const [liquidacionesNomina, setLiquidacionesNomina] = useState<LiquidacionNomina[]>([]);
@@ -158,7 +163,7 @@ export default function ReportesBIPage() {
       ]);
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
-      setVerticalOrg(verticalActiva);
+      setVerticalCargada(verticalActiva);
       setOrgId(orgCtx?.id ?? null);
       setRolOrg(orgCtx?.role ?? null);
 
@@ -456,8 +461,6 @@ export default function ReportesBIPage() {
     [rankingServicios]
   );
 
-  const { hairClinical, etiquetaWorkspace } = useVerticalPacks({ vertical: verticalOrg });
-
   const tieneServiciosSinBascula = useMemo(() => {
     if (serviciosConGramos.length > 0) return true;
     const plantMap = new Map<string, PlantillaPrecio>();
@@ -531,7 +534,7 @@ export default function ReportesBIPage() {
       <VelvetTopHeader
         nombreSalon={nombreSalon}
         ciudadSalon={ciudadSalon}
-        verticalOrganizacion={verticalOrg}
+        verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
       />
       {/* ── Sub-header Reportes y liquidación ─────────────────────────── */}
       <div className="border-b border-[#E4E4E7]">
@@ -689,7 +692,13 @@ export default function ReportesBIPage() {
           <TarjetaMadurezDatos resultado={madurezDatos} vertical={verticalOrg} />
         )}
 
-        {!cargando && cobradasPeriodo.length === 0 ? (
+        {cargando ? (
+          <div className="space-y-5" aria-busy="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="skeleton-shimmer h-40 rounded-xl" />
+            ))}
+          </div>
+        ) : cobradasPeriodo.length === 0 ? (
           <section className="bg-white rounded-xl p-10 border border-[#E4E4E7] text-center ">
             <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
               <Sparkles size={22} />

@@ -1,0 +1,223 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  resolverPacksEnCarga,
+  resolverPacksVerticalConocida,
+  resolverVerticalConocida,
+  useVerticalPacks,
+  type OrigenOrganizacionPacks,
+} from '@/lib/flags/useVerticalPacks';
+import { VERTICALES } from '@/lib/flags/verticales';
+import {
+  actualizarCacheOrganizacionHeader,
+  leerVerticalCacheOrganizacionHeader,
+  limpiarCacheOrganizacionHeader,
+  suscribirCacheOrganizacionHeader,
+} from '@/lib/organizations/headerCache';
+import {
+  ETIQUETA_WORKSPACE_EN_CARGA,
+  obtenerTabsNavegacionPorRol,
+} from '@/lib/organizations/navegacion';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/agenda',
+  useRouter: () => ({ push: () => {}, replace: () => {} }),
+}));
+
+const RAIZ = process.cwd();
+
+function leer(rutaRelativa: string): string {
+  return readFileSync(path.join(RAIZ, rutaRelativa), 'utf8');
+}
+
+/** Texto visible de un HTML, sin etiquetas ni atributos. */
+function textoVisible(html: string): string {
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+}
+
+const TEXTOS_PELUQUERIA = /silla|capilar|balayage|colorimetr/i;
+
+afterEach(() => {
+  limpiarCacheOrganizacionHeader();
+});
+
+describe('Paso 2 · #01: sin destello de peluquería mientras se resuelve la especialidad', () => {
+  it('en carga los packs quedan apagados y la etiqueta del Workspace es neutra', () => {
+    const enCarga = resolverPacksEnCarga();
+    expect(enCarga.cargandoVertical).toBe(true);
+    expect(enCarga.hairClinical.packActivo).toBe(false);
+    expect(enCarga.hairClinical.colorimetria).toBe(false);
+    expect(enCarga.hairClinical.diagnosticoCapilar).toBe(false);
+    expect(enCarga.hairClinical.reglasColorimetria).toEqual([]);
+    expect(enCarga.packs.hair_clinical_pack).toBe(false);
+    expect(enCarga.etiquetaWorkspace).toEqual(ETIQUETA_WORKSPACE_EN_CARGA);
+    expect(Object.values(enCarga.etiquetaWorkspace).join(' ')).not.toMatch(TEXTOS_PELUQUERIA);
+  });
+
+  it('el barril @/lib/flags no arrastra el hook cliente a las rutas de servidor', () => {
+    // `lib/subscription/plans.ts` (importado por /api/pagos/checkout) usa el barril:
+    // si reexportara el hook, `useSyncExternalStore` rompería el build de servidor.
+    const barril = leer('lib/flags/index.ts');
+    expect(barril).toContain("export * from './packsOrganizacion';");
+    expect(barril).not.toContain('useVerticalPacks');
+    expect(leer('lib/flags/packsOrganizacion.ts')).not.toMatch(/from 'react'/);
+    for (const archivo of [
+      'app/page.tsx',
+      'app/clientas/page.tsx',
+      'app/clientas/[id]/page.tsx',
+      'app/clientas/nueva/page.tsx',
+      'app/agenda/page.tsx',
+      'app/reportes/page.tsx',
+      'app/configuracion/precios/page.tsx',
+    ]) {
+      expect(leer(archivo)).toContain("import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';");
+    }
+  });
+
+  it('la especialidad sale de la página y, mientras carga, de la caché de sesión', () => {
+    expect(resolverVerticalConocida(undefined, undefined)).toBeUndefined();
+    expect(resolverVerticalConocida({ vertical: undefined }, undefined)).toBeUndefined();
+    expect(resolverVerticalConocida(undefined, 'nail_bar')).toBe('nail_bar');
+    expect(resolverVerticalConocida({ vertical: undefined }, 'beauty_lounge')).toBe(
+      'beauty_lounge'
+    );
+    expect(resolverVerticalConocida({ vertical: 'spa_estetica' }, 'nail_bar')).toBe(
+      'spa_estetica'
+    );
+    // Una cuenta sin organización conserva la vertical por defecto (compatibilidad).
+    expect(resolverVerticalConocida(null, undefined)).toBeNull();
+    // Si la lectura de la página falló pero la caché ya la conoce, manda la caché.
+    expect(resolverVerticalConocida(null, 'nail_bar')).toBe('nail_bar');
+  });
+
+  it.each(VERTICALES)('con la especialidad en caché (%s) no hay estado de carga', (vertical) => {
+    vi.stubEnv('NEXT_PUBLIC_VELLI_FLAGS', '');
+    const packs = resolverPacksVerticalConocida(resolverVerticalConocida(undefined, vertical));
+    expect(packs.cargandoVertical).toBe(false);
+    expect(packs.verticalEfectiva).toBe(vertical);
+    expect(packs.hairClinical.packActivo).toBe(vertical === 'hair_studio');
+    vi.unstubAllEnvs();
+  });
+
+  it('una cuenta sin organización sigue en hair_studio por compatibilidad', () => {
+    vi.stubEnv('NEXT_PUBLIC_VELLI_FLAGS', '');
+    const packs = resolverPacksVerticalConocida(null);
+    expect(packs.cargandoVertical).toBe(false);
+    expect(packs.verticalEfectiva).toBe('hair_studio');
+    expect(packs.hairClinical.packActivo).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
+  it('el render del servidor ignora la caché de sesión y no pinta peluquería', () => {
+    // Aunque la memoria del módulo tenga una especialidad, el HTML inicial no
+    // la usa: es memoria compartida en el servidor y debe coincidir con la
+    // primera pintura del navegador.
+    actualizarCacheOrganizacionHeader({ vertical: 'hair_studio' });
+
+    function Sonda({ org }: { org?: OrigenOrganizacionPacks | null }) {
+      const packs = useVerticalPacks(org);
+      return createElement(
+        'p',
+        null,
+        `${packs.cargandoVertical}|${packs.hairClinical.packActivo}|${packs.etiquetaWorkspace.label}`
+      );
+    }
+
+    expect(renderToStaticMarkup(createElement(Sonda, { org: undefined }))).toBe(
+      '<p>true|false|Atención</p>'
+    );
+    expect(
+      renderToStaticMarkup(createElement(Sonda, { org: { vertical: 'nail_bar' } }))
+    ).toBe('<p>false|false|Atención en mesa</p>');
+  });
+
+  it('la caché avisa a quien la escucha solo cuando cambia, y al limpiarse', () => {
+    const oyente = vi.fn();
+    const desuscribir = suscribirCacheOrganizacionHeader(oyente);
+
+    actualizarCacheOrganizacionHeader({ vertical: 'nail_bar' });
+    expect(oyente).toHaveBeenCalledTimes(1);
+    expect(leerVerticalCacheOrganizacionHeader()).toBe('nail_bar');
+
+    actualizarCacheOrganizacionHeader({ vertical: 'nail_bar' });
+    expect(oyente).toHaveBeenCalledTimes(1);
+
+    limpiarCacheOrganizacionHeader();
+    expect(oyente).toHaveBeenCalledTimes(2);
+    expect(leerVerticalCacheOrganizacionHeader()).toBeUndefined();
+
+    desuscribir();
+    actualizarCacheOrganizacionHeader({ vertical: 'spa_estetica' });
+    expect(oyente).toHaveBeenCalledTimes(2);
+  });
+
+  it('las pestañas usan una etiqueta neutra mientras no hay especialidad', () => {
+    expect(obtenerTabsNavegacionPorRol('owner')[0].label).toBe('Atención');
+    expect(obtenerTabsNavegacionPorRol('specialist')[0].shortLabel).toBe('Atención');
+    expect(obtenerTabsNavegacionPorRol('owner', null)[0].label).toBe('Atención en silla');
+    expect(obtenerTabsNavegacionPorRol('owner', 'nail_bar')[0].label).toBe('Atención en mesa');
+  });
+
+  it('la cabecera no pinta "silla" con la vertical en null mientras la página carga', async () => {
+    const { default: VelvetTopHeader } = await import('@/components/v2/VelvetTopHeader');
+
+    const cargando = textoVisible(
+      renderToStaticMarkup(
+        createElement(VelvetTopHeader, { rolOrganizacion: null, verticalOrganizacion: null })
+      )
+    );
+    expect(cargando).toContain('Atención');
+    expect(cargando).not.toMatch(TEXTOS_PELUQUERIA);
+
+    actualizarCacheOrganizacionHeader({ vertical: 'nail_bar' });
+    const conCache = textoVisible(
+      renderToStaticMarkup(createElement(VelvetTopHeader, { verticalOrganizacion: null }))
+    );
+    expect(conCache).toContain('Atención en mesa');
+    expect(conCache).not.toMatch(TEXTOS_PELUQUERIA);
+
+    const resuelta = textoVisible(
+      renderToStaticMarkup(createElement(VelvetTopHeader, { verticalOrganizacion: 'hair_studio' }))
+    );
+    expect(resuelta).toContain('Atención en silla');
+  });
+
+  it('Atención arranca con esqueleto neutro, sin servicios semilla capilares ni ticket', () => {
+    const fuente = leer('app/page.tsx');
+    expect(fuente).not.toContain("construirServiciosRespaldoLocal('hair_studio')");
+    expect(fuente).toContain('useState<ServicioSalon[]>([])');
+    expect(fuente).toContain('<EsqueletoAtencion');
+    expect(fuente).toMatch(/if \(!datosListos\) \{/);
+    expect(fuente).toContain('verticalOrganizacion={cargandoVertical ? undefined : verticalEfectiva}');
+  });
+
+  it.each([
+    'app/page.tsx',
+    'app/clientas/page.tsx',
+    'app/clientas/[id]/page.tsx',
+    'app/clientas/nueva/page.tsx',
+    'app/agenda/page.tsx',
+  ])('%s no inicializa la organización como resuelta antes de leerla', (archivo) => {
+    const fuente = leer(archivo);
+    expect(fuente).not.toMatch(/useState<OrganizacionPanelResumen \| null>\(null\)/);
+    expect(fuente).toMatch(/useState<OrganizacionPanelResumen \| null \| undefined>\(\s*undefined\s*\)/);
+  });
+
+  it.each(['app/reportes/page.tsx', 'app/configuracion/precios/page.tsx'])(
+    '%s no arranca con hair_studio por defecto',
+    (archivo) => {
+      const fuente = leer(archivo);
+      expect(fuente).not.toMatch(
+        /\[verticalOrg, setVerticalOrg\] = useState<VerticalSalon>\('hair_studio'\)/
+      );
+      expect(fuente).toContain(
+        'const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);'
+      );
+      expect(fuente).toContain('useVerticalPacks({');
+      expect(fuente).toContain('cargandoVertical ? undefined : verticalOrg');
+    }
+  );
+});

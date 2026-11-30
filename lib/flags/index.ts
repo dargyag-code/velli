@@ -21,7 +21,7 @@ import {
 export * from './registro';
 export * from './evaluar';
 export * from './verticales';
-export * from './useVerticalPacks';
+export * from './packsOrganizacion';
 
 export function entornoActual(): Entorno {
   const vercel = process.env.NEXT_PUBLIC_VERCEL_ENV;
