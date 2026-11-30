@@ -154,6 +154,14 @@ const OPCIONES_REDONDEO: Array<{ valor: number; etiqueta: string }> = [
 
 export default function ConfiguracionPreciosPage() {
   const [pestana, setPestana] = useState<PestanaPrecios>('servicios');
+
+  // Abre la pestaña pedida por enlace, p. ej. desde Reportes para registrar un WhatsApp.
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get('pestana');
+    if (pedida === 'servicios' || pedida === 'quimica' || pedida === 'comisiones') {
+      setPestana(pedida);
+    }
+  }, []);
   const [cargando, setCargando] = useState(true);
   const [, setSub] = useState<SuscripcionEfectiva | null>(null);
 

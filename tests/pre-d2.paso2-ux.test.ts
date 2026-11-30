@@ -519,3 +519,101 @@ describe('Paso 2 · #17: micro-UI de Servicios y tarifas y botón "Hoy" en Agend
     expect(fuente).toContain('disabled={periodoIncluyeHoyBogota(rangoConsulta.diasYmd)}');
   });
 });
+
+describe('Paso 2 · #12 (parcial) y #15: Reportes con conteos reales y textos claros', () => {
+  const ahora = new Date('2026-11-30T15:00:00Z');
+  const hace10Dias = '2026-11-20T15:00:00Z';
+
+  it('identifica los insumos semilla y su especialidad por el código', async () => {
+    const { especialidadInsumoSemilla, esInsumoSemillaDeOtraEspecialidad } = await import(
+      '@/lib/semilla-financiera'
+    );
+    expect(especialidadInsumoSemilla({ codigo: 'TIN-PRO-60' })).toBe('hair_studio');
+    expect(especialidadInsumoSemilla({ codigo: 'OTRO-1' })).toBeNull();
+    expect(especialidadInsumoSemilla(null)).toBeNull();
+
+    const tinteSemilla = { perfilExtendido: { codigo: 'TIN-PRO-60' } };
+    expect(esInsumoSemillaDeOtraEspecialidad(tinteSemilla, { vertical: 'nail_bar' })).toBe(true);
+    expect(esInsumoSemillaDeOtraEspecialidad(tinteSemilla, { vertical: 'hair_studio' })).toBe(false);
+    // Un salón híbrido que también hace peluquería sí usa el tinte.
+    expect(
+      esInsumoSemillaDeOtraEspecialidad(tinteSemilla, {
+        vertical: 'nail_bar',
+        verticalesActivas: ['nail_bar', 'hair_studio'],
+      })
+    ).toBe(false);
+    expect(esInsumoSemillaDeOtraEspecialidad({ perfilExtendido: {} }, { vertical: 'nail_bar' })).toBe(
+      false
+    );
+  });
+
+  it('"Costos de insumos verificados" no cuenta archivados ni semillas de otra especialidad', async () => {
+    const { calcularMadurezDatosNegocio, insumosQueCuentanEnCostos } = await import(
+      '@/lib/datos/madurezDatos'
+    );
+    const productos = [
+      { id: 'propio', activo: true, precioCompraCop: 35_000, presentacionCantidad: 15, precioActualizadoAt: hace10Dias },
+      { id: 'archivado', activo: false, precioCompraCop: 20_000, presentacionCantidad: 10, precioActualizadoAt: hace10Dias },
+      { id: 'tinte', activo: true, precioCompraCop: 27_900, presentacionCantidad: 60, precioActualizadoAt: hace10Dias, esSemillaDeOtraEspecialidad: true },
+      { id: 'oxidante', activo: true, precioCompraCop: 32_000, presentacionCantidad: 1000, precioActualizadoAt: hace10Dias, esSemillaDeOtraEspecialidad: true },
+    ];
+    expect(insumosQueCuentanEnCostos(productos).map((p) => p.id)).toEqual(['propio']);
+
+    const resultado = calcularMadurezDatosNegocio({
+      vertical: 'nail_bar',
+      servicios: [],
+      productos,
+      cotizacionesCobradas: [],
+      citasCompletadasRecientes: 0,
+      clientes: [],
+      tieneReglaComisionActiva: false,
+      ahora,
+    });
+    const costos = resultado.dimensiones.find((d) => d.clave === 'costos_productos');
+    expect(costos?.etiqueta).toBe('Costos de insumos verificados');
+    expect(costos?.resumenEstado).toBe('1/1 insumos verificados (≤45 días)');
+  });
+
+  it.each([
+    [1, '1 cierre reciente registrado'],
+    [2, '2 cierres recientes registrados'],
+  ])('pluraliza %i cierre(s) reciente(s)', async (cantidad, esperado) => {
+    const { calcularMadurezDatosNegocio } = await import('@/lib/datos/madurezDatos');
+    const resultado = calcularMadurezDatosNegocio({
+      vertical: 'nail_bar',
+      servicios: [],
+      productos: [],
+      cotizacionesCobradas: Array.from({ length: cantidad }, (_, i) => ({
+        id: `c${i}`,
+        cobradoAt: hace10Dias,
+        precioCobradoCop: 50_000,
+        costoProductoCop: 5_000,
+        comisionCop: 20_000,
+        registroConsumoEnSilla: false,
+      })),
+      citasCompletadasRecientes: 0,
+      clientes: [],
+      tieneReglaComisionActiva: true,
+      ahora,
+    });
+    expect(resultado.dimensiones.find((d) => d.clave === 'consumo_real')?.resumenEstado).toBe(
+      esperado
+    );
+  });
+
+  it('Reportes: plurales sin "(s)", margen explícito, WhatsApp ausente en estilo neutro y sin matraz fuera de peluquería', () => {
+    const fuente = leer('app/reportes/page.tsx');
+    expect(fuente).not.toContain('pendiente(s)');
+    expect(fuente).not.toContain('{kpis.cantidadPorCobrar} pendientes en caja');
+    expect(fuente).toContain("contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')");
+    expect(fuente).toContain('Margen estudio: {item.margenPct}%');
+    expect(fuente).not.toContain('{item.margenPct}% estudio');
+    expect(fuente).not.toContain("'Sin WhatsApp registrado'");
+    expect(fuente).toMatch(
+      /href="\/configuracion\/precios\?pestana=comisiones"[\s\S]{0,400}bg-white hover:bg-\[#F4F4F5\] border border-\[#E4E4E7\] text-\[#52525B\]/
+    );
+    expect(fuente).toContain("tieneEspecialidad({ vertical: verticalOrg }, 'hair_studio')");
+    expect(fuente).toContain('<IconoInsumos size={18} />');
+    expect(fuente).toContain('esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {');
+  });
+});

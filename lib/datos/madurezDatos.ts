@@ -10,6 +10,7 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import { contarConPlural } from '@/lib/utils';
 
 export type NivelMadurezDatos = 'inicial' | 'en_progreso' | 'calibrado' | 'avanzado';
 
@@ -36,6 +37,8 @@ export interface ProductoMadurezSnapshot {
   readonly presentacionCantidad: number;
   readonly precioActualizadoAt?: string | null;
   readonly esSemillaSinRevisar?: boolean;
+  /** Insumo semilla de una especialidad que el estudio no trabaja: no cuenta (#12). */
+  readonly esSemillaDeOtraEspecialidad?: boolean;
 }
 
 export interface CotizacionCerradaMadurezSnapshot {
@@ -97,6 +100,23 @@ export interface ResultadoMadurezDatosNegocio {
 
 const VENTANA_ACTUALIDAD_MS = 45 * 86_400_000; // 45 días
 
+/**
+ * Insumos que cuentan en «Costos de insumos verificados»: activos (no
+ * archivados), con costo y presentación reales y de la especialidad del
+ * estudio (no semillas de otra, #12).
+ */
+export function insumosQueCuentanEnCostos<T extends ProductoMadurezSnapshot>(
+  productos: readonly T[]
+): T[] {
+  return productos.filter(
+    (p) =>
+      p.activo &&
+      !p.esSemillaDeOtraEspecialidad &&
+      p.presentacionCantidad > 0 &&
+      p.precioCompraCop > 0
+  );
+}
+
 function clamp100(valor: number): number {
   if (!Number.isFinite(valor)) return 0;
   return Math.max(0, Math.min(100, Math.round(valor)));
@@ -127,9 +147,7 @@ export function calcularMadurezDatosNegocio(
   const esModoQuimicoSinBascula =
     usaSinBasculaEnMenu || (serviciosActivos.length === 0 && verticalEfectiva === 'hair_studio');
 
-  const productosActivos = input.productos.filter(
-    (p) => p.activo && p.presentacionCantidad > 0 && p.precioCompraCop > 0
-  );
+  const productosActivos = insumosQueCuentanEnCostos(input.productos);
   const cobradasRecientes = input.cotizacionesCobradas.filter((c) =>
     esFechaReciente(c.cobradoAt, ahora)
   );
@@ -277,7 +295,11 @@ export function calcularMadurezDatosNegocio(
       resumenEstado:
         cobradasRecientes.length === 0
           ? 'Pendiente de primeros cierres en los últimos 45 días'
-          : `${cobradasRecientes.length} cierre(s) recientes registrados`,
+          : contarConPlural(
+              cobradasRecientes.length,
+              'cierre reciente registrado',
+              'cierres recientes registrados'
+            ),
       accionSugerida: accionConsumo,
     },
     {
