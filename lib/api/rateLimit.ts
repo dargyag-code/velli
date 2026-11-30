@@ -137,6 +137,25 @@ export function publicOrderLimiter(): Ratelimit | null {
   return _publicOrderLimiter;
 }
 
+let _importarClientesLimiter: Ratelimit | null | undefined;
+
+/** Límite por usuario para `POST /api/clientas/importar` (importación masiva por CSV). */
+export function importarClientesLimiter(): Ratelimit | null {
+  if (_importarClientesLimiter !== undefined) return _importarClientesLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _importarClientesLimiter = null;
+    return null;
+  }
+  _importarClientesLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, '1 h'),
+    prefix: 'velli:rl:importar_clientes',
+    analytics: false,
+  });
+  return _importarClientesLimiter;
+}
+
 // ── checkRateLimit ─────────────────────────────────────────────────────────
 export interface RateLimitResult {
   ok: boolean;

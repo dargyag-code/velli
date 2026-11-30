@@ -20,7 +20,9 @@ import {
   Palette,
   Calculator,
   Store,
+  FileUp,
 } from 'lucide-react';
+import ImportadorClientesCsv from '@/components/clienta/ImportadorClientesCsv';
 import VelvetTopHeader, {
   VeliLogoMark,
   actualizarCacheOrganizacionHeader,
@@ -43,6 +45,7 @@ import {
   VELI_DEFAULT_ACCENT_COLOR,
   VELI_DEFAULT_PRIMARY_COLOR,
   actualizarContextoOrganizacionCliente,
+  canPerformOrgAction,
   esColorMarcaProhibido,
   esSlugOrganizacionValido,
   guardarBrandSettingsOrganizacion,
@@ -107,6 +110,7 @@ export default function ConfiguracionPage() {
 
   const [exportLoading, setExportLoading] = useState(false);
   const [importMsg, setImportMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [importadorCsvAbierto, setImportadorCsvAbierto] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingData, setClearingData] = useState(false);
 
@@ -555,6 +559,14 @@ export default function ConfiguracionPage() {
 
   const esSpecialist = orgActiva?.role === 'specialist';
   const esOwner = orgActiva?.role === 'owner';
+  // Importar clientes por CSV: solo owner / manager (#02).
+  const puedeImportarClientes = Boolean(
+    orgActiva &&
+      canPerformOrgAction(
+        { role: orgActiva.role, active: true, organizationId: orgActiva.id },
+        'clients:import'
+      )
+  );
   const etiquetaRol =
     orgActiva?.role === 'owner'
       ? 'Titular'
@@ -1053,6 +1065,14 @@ export default function ConfiguracionPage() {
               sub="Recupera una copia previa sin borrar los registros actuales"
               onClick={handleImport}
             />
+            {puedeImportarClientes && (
+              <RowVelvet
+                icon={<FileUp size={16} />}
+                title="Importar clientes desde CSV"
+                sub="Desde Excel o Google Sheets, con plantilla y vista previa; los clientes actuales no se modifican"
+                onClick={() => setImportadorCsvAbierto(true)}
+              />
+            )}
             {(esOwner || !orgActiva) && (
               <RowVelvet
                 icon={<Trash2 size={16} />}
@@ -1187,6 +1207,14 @@ export default function ConfiguracionPage() {
           loading={clearingData}
           onCancel={() => !clearingData && setShowClearConfirm(false)}
           onConfirm={handleClearAll}
+        />
+      )}
+
+      {puedeImportarClientes && orgActiva && (
+        <ImportadorClientesCsv
+          abierto={importadorCsvAbierto}
+          onCerrar={() => setImportadorCsvAbierto(false)}
+          organizationId={orgActiva.id}
         />
       )}
     </div>
