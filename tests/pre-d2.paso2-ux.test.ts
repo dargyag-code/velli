@@ -306,3 +306,67 @@ describe('Paso 2 · #10: FilterBar en Atención con las categorías reales del e
     expect(fuente).toMatch(/contarConPlural\(\s*todasClientas\.length,\s*'cliente',\s*'clientes'\s*\)/);
   });
 });
+
+describe('Paso 2 · #13 y #18: selector buscable en lugar de muros de botones', () => {
+  const opciones = [
+    { id: 's1', etiqueta: 'Manicura rusa', categoria: 'otro', textoBusqueda: 'Manicura / semipermanente', detalle: '$45.000 · 60 min' },
+    { id: 's2', etiqueta: 'Pedicura spa', categoria: 'peinado', textoBusqueda: 'Pedicura / spa de pies' },
+    { id: 's3', etiqueta: 'Uñas esculpidas', categoria: 'tratamiento', textoBusqueda: 'Sistemas (acrílico / gel)' },
+    { id: 's4', etiqueta: 'Retiro de gel', categoria: 'corte', insignia: 'Inactivo', atenuada: true },
+  ];
+
+  it('filtra sin importar tildes ni mayúsculas, también por el nombre de la categoría', async () => {
+    const { filtrarOpcionesSelector } = await import('@/components/v2/SelectorBuscable');
+    expect(filtrarOpcionesSelector(opciones, { busqueda: 'UNAS' }).map((o) => o.id)).toEqual(['s3']);
+    expect(filtrarOpcionesSelector(opciones, { busqueda: 'acrilico' }).map((o) => o.id)).toEqual(['s3']);
+    expect(filtrarOpcionesSelector(opciones, { categoria: 'peinado' }).map((o) => o.id)).toEqual(['s2']);
+    expect(filtrarOpcionesSelector(opciones, { categoria: 'todas' })).toHaveLength(4);
+    expect(filtrarOpcionesSelector(opciones, { busqueda: 'cejas' })).toEqual([]);
+  });
+
+  it('pinta buscador, píldoras, la opción general y marca la elegida', async () => {
+    const { default: SelectorBuscable } = await import('@/components/v2/SelectorBuscable');
+    const html = renderToStaticMarkup(
+      createElement(SelectorBuscable, {
+        etiqueta: 'Servicio aplicable',
+        opciones,
+        valor: 's2',
+        onChange: () => {},
+        placeholder: 'Buscar servicio…',
+        opcionGeneral: { id: '', etiqueta: 'Todos los servicios' },
+        categorias: [
+          { id: 'todas', etiqueta: 'Todos', conteo: 4 },
+          { id: 'otro', etiqueta: 'Manicura / semipermanente', conteo: 1 },
+          { id: 'peinado', etiqueta: 'Pedicura / spa de pies', conteo: 1 },
+        ],
+      })
+    );
+    expect(html).toContain('role="search"');
+    expect(html).toContain('aria-label="Servicio aplicable"');
+    expect(html).toContain('Todos los servicios');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Pedicura spa/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>(?:(?!<\/button>).)*Manicura rusa/);
+    expect(html).toContain('Inactivo');
+    expect(html).toContain('Pedicura / spa de pies');
+  });
+
+  it('usa solo tokens de la Base Neutra, sin hex sueltos, sombras ni radios grandes', () => {
+    const fuente = leer('components/v2/SelectorBuscable.tsx');
+    expect(fuente).not.toMatch(/#[0-9A-Fa-f]{3,6}\b/);
+    expect(fuente).not.toMatch(/rounded-(?:xl|2xl|3xl|full)|shadow-/);
+  });
+
+  it('Servicios y tarifas, Reglas de comisión y el simulador usan el selector; Insumos tiene selector rápido', () => {
+    const fuente = leer('app/configuracion/precios/page.tsx');
+    expect(fuente.match(/<SelectorBuscable/g)).toHaveLength(3);
+    expect(fuente).toContain('etiqueta="Servicio aplicable"');
+    expect(fuente).toContain('etiqueta="Servicio a simular"');
+    expect(fuente).toContain("opcionGeneral={{ id: '', etiqueta: 'Todos los servicios'");
+    // Ningún muro de botones recorre todos los servicios.
+    expect(fuente).not.toMatch(/\{servicios\.map\(\(s\) => \{\s*const active/);
+    expect(fuente).not.toMatch(/\{servicios\.map\(\(srv\) => \{\s*const seleccionado/);
+    // Selector rápido dentro de Insumos y costos, agrupado por categoría.
+    expect(fuente).toContain('aria-label="Elegir el servicio cuyos insumos quieres editar"');
+    expect(fuente).toContain('<optgroup key={grupo.id} label={grupo.etiqueta}>');
+  });
+});

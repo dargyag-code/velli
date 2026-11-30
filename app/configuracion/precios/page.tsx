@@ -20,7 +20,13 @@ import {
   RotateCcw,
   Clock,
 } from 'lucide-react';
-import { Btn, VelvetTopHeader } from '@/components/v2';
+import {
+  Btn,
+  SelectorBuscable,
+  VelvetTopHeader,
+  type OpcionFiltro,
+  type OpcionSelectorBuscable,
+} from '@/components/v2';
 import { getProfile } from '@/lib/profile';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
 import { showToast } from '@/lib/toast';
@@ -84,7 +90,11 @@ import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
 import { createClient } from '@/lib/supabase/client';
 import { type VerticalSalon } from '@/lib/flags';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
-import { ESPECIALIDADES } from '@/lib/especialidades';
+import {
+  ESPECIALIDADES,
+  categoriasServicioPresentes,
+  nombreCategoriaServicio,
+} from '@/lib/especialidades';
 import {
   listarMiembrosOrganizacionCliente,
   obtenerContextoOrganizacionActivaCliente,
@@ -1153,6 +1163,56 @@ export default function ConfiguracionPreciosPage() {
     [estilistas]
   );
 
+  // Servicios para los selectores buscables (#13, #18): activos primero, con
+  // tarifa vigente, duración y la categoría con el nombre de la especialidad.
+  const opcionesServicios = useMemo(
+    (): OpcionSelectorBuscable[] =>
+      [...servicios]
+        .sort((a, b) => Number(b.activo) - Number(a.activo))
+        .map((srv) => {
+          const plant = plantillasMap[srv.id];
+          const tarifa = plant ? plant.precioBase : obtenerSemillaServicio(srv).tarifaBaseCop;
+          return {
+            id: srv.id,
+            etiqueta: srv.nombre,
+            detalle: [
+              formatearPrecioCop(tarifa),
+              srv.duracionMinutos ? `${srv.duracionMinutos} min` : null,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            categoria: srv.categoria,
+            textoBusqueda: nombreCategoriaServicio(verticalOrg, srv.categoria),
+            insignia: srv.activo ? undefined : 'Inactivo',
+            atenuada: !srv.activo,
+          };
+        }),
+    [servicios, plantillasMap, verticalOrg]
+  );
+
+  const categoriasServicios = useMemo(
+    () => categoriasServicioPresentes(verticalOrg, servicios),
+    [verticalOrg, servicios]
+  );
+
+  const opcionesCategoriasServicios = useMemo(
+    (): OpcionFiltro[] => [
+      { id: 'todas', etiqueta: 'Todos', conteo: servicios.length },
+      ...categoriasServicios,
+    ],
+    [categoriasServicios, servicios.length]
+  );
+
+  // Selector rápido de Insumos y costos: servicios agrupados por categoría.
+  const gruposServiciosPorCategoria = useMemo(
+    () =>
+      categoriasServicios.map((cat) => ({
+        ...cat,
+        servicios: servicios.filter((srv) => (srv.categoria || 'otro') === cat.id),
+      })),
+    [categoriasServicios, servicios]
+  );
+
   const costoUnitarioPreview = useMemo(() => {
     const cant = Number(prodCantidad);
     const costo = Number(prodCosto.replace(/\D/g, ''));
@@ -1239,7 +1299,7 @@ export default function ConfiguracionPreciosPage() {
 
         {!cargandoVertical && <TarjetaGuiaMedicionVertical vertical={verticalOrg} />}
 
-        {(pestana === 'servicios' || pestana === 'quimica') && (
+        {pestana === 'servicios' && (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">
             <div className="flex flex-wrap justify-between items-center gap-2">
               <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
@@ -1370,51 +1430,15 @@ export default function ConfiguracionPreciosPage() {
             {cargando ? (
               <div className="skeleton-shimmer h-12 rounded-xl" />
             ) : (
-              <div className="flex gap-2 flex-wrap">
-                {servicios.map((srv) => {
-                  const seleccionado = srv.id === servicioId;
-                  const plant = plantillasMap[srv.id];
-                  const semillaSrv = obtenerSemillaServicio(srv);
-                  const tarifaChip = plant ? plant.precioBase : semillaSrv.tarifaBaseCop;
-                  return (
-                    <button
-                      key={srv.id}
-                      type="button"
-                      onClick={() => setServicioId(srv.id)}
-                      className={`min-h-[46px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                        seleccionado
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : !srv.activo
-                            ? 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7] opacity-75'
-                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:border-[#E4E4E7]'
-                      }`}
-                    >
-                      <span>{srv.nombre}</span>
-                      <span
-                        className={`tabular-nums text-[11px] font-semibold ${
-                          seleccionado ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                        }`}
-                      >
-                        · {formatearPrecioCop(tarifaChip)}
-                      </span>
-                      {srv.duracionMinutos ? (
-                        <span
-                          className={`font-mono tabular-nums text-[10px] ${
-                            seleccionado ? 'text-[#E4E4E7]' : 'text-[#71717A]'
-                          }`}
-                        >
-                          ({srv.duracionMinutos}m)
-                        </span>
-                      ) : null}
-                      {!srv.activo && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-[#F4F4F5] text-[#52525B] text-[10px] font-bold">
-                          Inactivo
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <SelectorBuscable
+                etiqueta="Servicio a editar"
+                ocultarEtiqueta
+                opciones={opcionesServicios}
+                valor={servicioId}
+                onChange={setServicioId}
+                placeholder="Buscar servicio por nombre o categoría…"
+                categorias={opcionesCategoriasServicios}
+              />
             )}
           </section>
         )}
@@ -1721,6 +1745,29 @@ export default function ConfiguracionPreciosPage() {
                     </h2>
                   </div>
                 </div>
+
+                <label className="block">
+                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    Servicio
+                  </span>
+                  <select
+                    value={servicioId}
+                    onChange={(e) => setServicioId(e.target.value)}
+                    aria-label="Elegir el servicio cuyos insumos quieres editar"
+                    className="w-full sm:max-w-md min-h-[44px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                  >
+                    {gruposServiciosPorCategoria.map((grupo) => (
+                      <optgroup key={grupo.id} label={grupo.etiqueta}>
+                        {grupo.servicios.map((srv) => (
+                          <option key={srv.id} value={srv.id}>
+                            {srv.nombre}
+                            {srv.activo ? '' : ' (inactivo)'}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
 
                 {hairClinical.packActivo ? (
                   <>
@@ -2424,41 +2471,15 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Servicio aplicable
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setComServicioId('')}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      comServicioId === ''
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                    }`}
-                  >
-                    Todos los servicios
-                  </button>
-                  {servicios.map((s) => {
-                    const active = comServicioId === s.id;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setComServicioId(s.id)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
-                      >
-                        {s.nombre}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SelectorBuscable
+                etiqueta="Servicio aplicable"
+                opciones={opcionesServicios}
+                valor={comServicioId}
+                onChange={setComServicioId}
+                placeholder="Buscar servicio…"
+                opcionGeneral={{ id: '', etiqueta: 'Todos los servicios', detalle: 'Regla general' }}
+                categorias={opcionesCategoriasServicios}
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 <div>
@@ -2634,30 +2655,14 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               </div>
 
-              <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Servicio a simular
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {servicios.map((s) => {
-                    const active = servicioId === s.id;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setServicioId(s.id)}
-                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
-                      >
-                        {s.nombre}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SelectorBuscable
+                etiqueta="Servicio a simular"
+                opciones={opcionesServicios}
+                valor={servicioId}
+                onChange={setServicioId}
+                placeholder="Buscar servicio…"
+                categorias={opcionesCategoriasServicios}
+              />
 
               <div>
                 <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
