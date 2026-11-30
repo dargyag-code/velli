@@ -679,3 +679,57 @@ describe('Paso 2 · Insumos y costos: historial de compras y versionado de comis
     expect(fuente).not.toContain('aria-label="Eliminar regla"');
   });
 });
+
+describe('Paso 2 · #09, #22 y #23: insignia de prueba en la barra lateral y Vitrina unificada', () => {
+  it('distingue la prueba gratuita del plan pagado', async () => {
+    const { insigniaPlanSidebar } = await import('@/lib/subscription/plans');
+    expect(insigniaPlanSidebar(null)).toBeNull();
+    expect(insigniaPlanSidebar({ estado: 'trialing', plan: null, diasRestantes: 12 })).toEqual({
+      texto: 'Prueba · 12 d',
+      tono: 'prueba',
+    });
+    expect(insigniaPlanSidebar({ estado: 'trialing', plan: 'pro_ia', diasRestantes: 3 })).toEqual({
+      texto: 'Prueba · 3 d',
+      tono: 'alerta',
+    });
+    expect(insigniaPlanSidebar({ estado: 'trialing', plan: null, diasRestantes: null })).toEqual({
+      texto: 'Prueba',
+      tono: 'prueba',
+    });
+    expect(insigniaPlanSidebar({ estado: 'active', plan: 'pro', diasRestantes: 20 })).toEqual({
+      texto: 'Salón',
+      tono: 'plan',
+    });
+    expect(insigniaPlanSidebar({ estado: 'active', plan: 'pro_ia', diasRestantes: null })?.texto).toBe(
+      'Corporativo'
+    );
+    expect(insigniaPlanSidebar({ estado: 'past_due', plan: 'basico', diasRestantes: 2 })).toEqual({
+      texto: 'Estudio',
+      tono: 'alerta',
+    });
+    expect(insigniaPlanSidebar({ estado: 'expired', plan: 'pro', diasRestantes: 0 })).toEqual({
+      texto: 'Vencido',
+      tono: 'alerta',
+    });
+    expect(insigniaPlanSidebar({ estado: 'active', plan: null, diasRestantes: null })).toBeNull();
+  });
+
+  it('la barra lateral usa la insignia y ya no inventa "Estudio" mientras carga', () => {
+    const fuente = leer('components/v2/VelvetTopHeader.tsx');
+    expect(fuente).toContain('const insigniaPlan = insigniaPlanSidebar(subLocal);');
+    expect(fuente).toContain('mostrarPlanes && insigniaPlan && (');
+    expect(fuente).not.toContain('nombrePlanCorto');
+  });
+
+  it('Vitrina se titula como el menú y no repite el enlace público de la cabecera', async () => {
+    const { MAIN_NAV_TABS } = await import('@/lib/organizations/navegacion');
+    const etiquetaMenu = MAIN_NAV_TABS.find((tab) => tab.key === 'vitrina')?.label;
+    expect(etiquetaMenu).toBe('Vitrina y pedidos');
+
+    const fuente = leer('app/vitrina/page.tsx');
+    expect(fuente).toMatch(/<h1[^>]*>\s*Vitrina y pedidos\s*<\/h1>/);
+    expect(fuente).not.toContain('Página pública y pedidos');
+    expect(fuente).not.toContain('Ver página pública');
+    expect(fuente).toContain('Copiar enlace público');
+  });
+});

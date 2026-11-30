@@ -1,13 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   Check,
   CheckCircle2,
   Copy,
   Edit3,
-  ExternalLink,
   MessageCircle,
   Package,
   Plus,
@@ -300,7 +298,7 @@ export default function VitrinaPanelPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111]">
-              Página pública y pedidos
+              Vitrina y pedidos
             </h1>
           </div>
 
@@ -314,15 +312,6 @@ export default function VitrinaPanelPage() {
                 <Copy size={14} />
                 <span>Copiar enlace público</span>
               </button>
-
-              <Link
-                href={`/s/${org.slug}`}
-                target="_blank"
-                className="min-h-[42px] px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 no-underline transition-colors"
-              >
-                <span>Ver página pública</span>
-                <ExternalLink size={13} />
-              </Link>
             </div>
           )}
         </div>

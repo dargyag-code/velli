@@ -31,6 +31,7 @@ import {
 } from '@/lib/organizations';
 import { getProfile } from '@/lib/profile';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
+import { insigniaPlanSidebar } from '@/lib/subscription/plans';
 import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
 import SubscriptionBanner from '@/components/subscription/SubscriptionBanner';
 
@@ -284,12 +285,7 @@ export default function VelvetTopHeader({
     : obtenerIconoWorkspacePorVertical(verticalEfectiva);
   const tabsVisibles = obtenerTabsNavegacionPorRol(rolEfectivo, verticalEfectiva);
   const mostrarPlanes = mostrarAccesoPlanesPorRol(rolEfectivo);
-  const nombrePlanCorto =
-    subLocal?.plan === 'pro_ia'
-      ? 'Corporativo'
-      : subLocal?.plan === 'pro'
-        ? 'Salón'
-        : 'Estudio';
+  const insigniaPlan = insigniaPlanSidebar(subLocal);
 
   const isTabActive = (href: string) => {
     if (href === '/') return pathname === '/';
@@ -322,9 +318,24 @@ export default function VelvetTopHeader({
             <Link href="/" className="no-underline">
               <VeliLogoMark collapsed={collapsed} size={28} />
             </Link>
-            {!collapsed && mostrarPlanes && (
-              <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
-                {nombrePlanCorto}
+            {!collapsed && mostrarPlanes && insigniaPlan && (
+              <span
+                title={
+                  insigniaPlan.tono === 'plan'
+                    ? `Plan ${insigniaPlan.texto}`
+                    : insigniaPlan.texto.startsWith('Prueba')
+                      ? 'Prueba gratuita: días restantes'
+                      : undefined
+                }
+                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                  insigniaPlan.tono === 'plan'
+                    ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#52525B]'
+                    : insigniaPlan.tono === 'prueba'
+                      ? 'bg-white border-dashed border-[#E4E4E7] text-[#111111]'
+                      : 'bg-[#FFFBEB] border-[#B45309]/30 text-[#B45309]'
+                }`}
+              >
+                {insigniaPlan.texto}
               </span>
             )}
           </div>
