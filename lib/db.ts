@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client';
 import { registrarEvento } from '@/lib/funnel';
+import { diasEntreFechasISO, fechaISODesdeValor, sumarDiasISO, todayISO } from '@/lib/utils';
 import type {
   Clienta,
   Consulta,
@@ -105,8 +106,9 @@ function rowToClienta(r: ClientaRow): Clienta {
     edad: r.edad ?? 0,
     telefono: r.telefono ?? '',
     email: r.email ?? undefined,
-    // fechaRegistro se deriva de created_at (la tabla no tiene fecha_registro).
-    fechaRegistro: r.created_at ? r.created_at.substring(0, 10) : '',
+    // fechaRegistro se deriva de created_at (la tabla no tiene fecha_registro),
+    // como fecha calendario de Bogotá y no como fecha UTC.
+    fechaRegistro: fechaISODesdeValor(r.created_at),
     nivelEstres: r.nivel_estres ?? undefined,
     embarazo: r.embarazo_lactancia ?? undefined,
     alergias: r.alergias ?? undefined,
@@ -569,10 +571,7 @@ export async function createConsulta(consulta: Consulta): Promise<void> {
 
 export async function getStatsThisMonth(): Promise<number> {
   const supabase = createClient();
-  const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
-    .toISOString()
-    .split('T')[0];
+  const startOfMonth = `${todayISO().slice(0, 7)}-01`;
   const { count, error } = await supabase
     .from('consultas')
     .select('*', { count: 'exact', head: true })
@@ -628,7 +627,7 @@ async function pairsWithClienta(
 export async function getUpcomingCitas(): Promise<
   Array<{ consulta: Consulta; clienta: Clienta }>
 > {
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
   const supabase = createClient();
   const { data, error } = await supabase
     .from('consultas')
@@ -642,7 +641,7 @@ export async function getUpcomingCitas(): Promise<
 export async function getPastCitas(
   limit = 20
 ): Promise<Array<{ consulta: Consulta; clienta: Clienta }>> {
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
   const supabase = createClient();
   const { data, error } = await supabase
     .from('consultas')
@@ -656,7 +655,7 @@ export async function getPastCitas(
 }
 
 export async function getNextCita(): Promise<{ nombre: string; fecha: string } | null> {
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
   const supabase = createClient();
   const { data, error } = await supabase
     .from('consultas')
@@ -727,10 +726,8 @@ export async function getTratamientosDistribution(): Promise<Record<string, numb
 export async function getClientasInactivas(
   days = 45
 ): Promise<Array<Clienta & { diasInactiva: number }>> {
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - days);
-  const cutoffStr = cutoff.toISOString().split('T')[0];
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
+  const cutoffStr = sumarDiasISO(today, -days);
   const supabase = createClient();
   const { data, error } = await supabase
     .from('clientas')
@@ -741,11 +738,8 @@ export async function getClientasInactivas(
   return (data ?? [])
     .map((r) => {
       const clienta = rowToClienta(r);
-      const diff = Math.floor(
-        (new Date(today).getTime() -
-          new Date(clienta.ultimaVisita!).getTime()) /
-          86400000
-      );
+      const ultimaVisitaYmd = fechaISODesdeValor(clienta.ultimaVisita);
+      const diff = ultimaVisitaYmd ? diasEntreFechasISO(ultimaVisitaYmd, today) : 0;
       return { ...clienta, diasInactiva: diff };
     })
     .sort((a, b) => b.diasInactiva - a.diasInactiva);

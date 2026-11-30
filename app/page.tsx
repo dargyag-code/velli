@@ -96,6 +96,7 @@ import {
   PORCENTAJE_COMISION_SALUDABLE_DEFECTO,
   REGLA_COMISION_SALUDABLE_DEFECTO,
 } from '@/lib/comision';
+import { sumarDiasISO, todayISO } from '@/lib/utils';
 
 const STORAGE_ULTIMA_ESTILISTA = 'velli_ultima_estilista_id';
 
@@ -1106,7 +1107,7 @@ function VelliWorkspaceInner() {
             nombre: nombreLimpio,
             edad: 0,
             telefono: telLimpio,
-            fechaRegistro: new Date().toISOString().slice(0, 10),
+            fechaRegistro: todayISO(),
             totalVisitas: 0,
           };
           try {
@@ -1149,9 +1150,7 @@ function VelliWorkspaceInner() {
       }
 
       const vigenciaDias = plantilla?.vigenciaDias || 15;
-      const vigenciaHasta = new Date(Date.now() + vigenciaDias * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
+      const vigenciaHasta = sumarDiasISO(todayISO(), vigenciaDias);
 
       const estObj = estilistas.find((e) => e.id === estilistaId);
 

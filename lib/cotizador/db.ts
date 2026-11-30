@@ -27,6 +27,7 @@ import {
 } from './costo';
 import { calcularComisionYMargen } from './comision';
 import type { VerticalSalon } from '@/lib/flags/verticales';
+import { fechaISODesdeValor } from '@/lib/utils';
 
 // ── Tipos de dominio (camelCase) ───────────────────────────────────────────
 
@@ -2476,7 +2477,7 @@ export function calcularResumenLiquidacionEspecialistas(params: {
       actual.totalFacturadoPendiente += netos.precioCobradoNeto;
       actual.comisionPendientePagar += netos.comisionNeta;
       actual.cotizacionesPendientesIds.push(c.id);
-      const fechaBase = (c.cobradoAt || c.createdAt || '').slice(0, 10);
+      const fechaBase = fechaISODesdeValor(c.cobradoAt || c.createdAt);
       if (/^\d{4}-\d{2}-\d{2}$/.test(fechaBase)) {
         actual.fechasPendientesYmd.push(fechaBase);
       }

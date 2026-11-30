@@ -56,6 +56,7 @@ import {
   type ClienteMadurezSnapshot,
 } from '@/lib/datos/madurezDatos';
 import TarjetaMadurezDatos from '@/components/datos/TarjetaMadurezDatos';
+import { todayISO } from '@/lib/utils';
 
 type PeriodoFiltro = 'semana' | 'mes_actual' | 'treinta_dias' | 'todo';
 
@@ -422,7 +423,7 @@ export default function ReportesBIPage() {
 
     setLiquidandoEstilistaId(item.estilistaId);
     try {
-      const hoyYmd = new Date().toISOString().slice(0, 10);
+      const hoyYmd = todayISO();
       const creada = await registrarPagoLiquidacionNomina({
         organizationId: orgId,
         estilistaId: item.estilistaId,

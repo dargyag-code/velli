@@ -61,7 +61,7 @@ import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@
 import { uploadFoto } from '@/lib/storage';
 import { showToast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
-import { getInitials } from '@/lib/utils';
+import { getInitials, todayISO } from '@/lib/utils';
 import { APP_HOST, enlaceSoporte } from '@/lib/sitio';
 import { flagsActivos, VERTICALES, type VerticalSalon } from '@/lib/flags';
 
@@ -438,7 +438,7 @@ export default function ConfiguracionPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `veli-respaldo-estudio-${new Date().toISOString().split('T')[0]}.json`;
+      a.download = `veli-respaldo-estudio-${todayISO()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('Respaldo de datos del estudio descargado', 'success');
