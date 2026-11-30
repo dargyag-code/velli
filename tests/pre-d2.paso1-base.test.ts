@@ -117,6 +117,18 @@ describe('Paso 1 · #14: "hoy" y fechas calendario en America/Bogota', () => {
   });
 });
 
+describe('Paso 1 · #14: micro-UI de /clientas', () => {
+  const fuente = readFileSync(path.join(RAIZ, 'app', 'clientas', 'page.tsx'), 'utf8');
+
+  it('no deja un punto suelto antes de la edad', () => {
+    expect(fuente).not.toMatch(/·\s*\{c\.edad\}/);
+  });
+
+  it('no repite el acceso a configuración junto a "Nuevo"', () => {
+    expect(fuente).not.toContain('SettingsIconButton');
+  });
+});
+
 describe('Paso 1 · #14: guardarraíl contra fechas UTC', () => {
   it('ningún archivo de app, lib o components saca la fecha con toISOString()', () => {
     expect(

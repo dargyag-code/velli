@@ -19,7 +19,6 @@ import {
   Btn,
   AvatarV2,
   toneFromTipoRizo,
-  SettingsIconButton,
 } from '@/components/v2';
 import {
   armarEnlaceReactivacionWhatsApp,
@@ -213,7 +212,6 @@ export default function ClientasPage() {
                   Nuevo
                 </Btn>
               </Link>
-              <SettingsIconButton />
             </div>
           </div>
 
@@ -539,7 +537,7 @@ export default function ClientasPage() {
                             )}
                             {c.edad > 0 && (
                               <span className="text-xs text-[#52525B] tabular-nums">
-                                · {c.edad} años
+                                {c.edad} años
                               </span>
                             )}
                             {c.totalVisitas > 0 && (
