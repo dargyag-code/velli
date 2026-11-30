@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   MessageCircle,
   Copy,
+  ShoppingBag,
 } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import { getProfile } from '@/lib/profile';
@@ -63,27 +64,15 @@ import {
 } from '@/lib/datos/madurezDatos';
 import TarjetaMadurezDatos from '@/components/datos/TarjetaMadurezDatos';
 import { contarConPlural, todayISO } from '@/lib/utils';
-
-type PeriodoFiltro = 'semana' | 'mes_actual' | 'treinta_dias' | 'todo';
-
-const OPCIONES_PERIODO: Array<{ key: PeriodoFiltro; label: string }> = [
-  { key: 'semana', label: 'Esta semana' },
-  { key: 'mes_actual', label: 'Este mes' },
-  { key: 'treinta_dias', label: '30 días' },
-  { key: 'todo', label: 'Todo' },
-];
-
-function fechaLimitePeriodo(periodo: PeriodoFiltro): Date | null {
-  const ahora = new Date();
-  if (periodo === 'todo') return null;
-  if (periodo === 'semana') {
-    return new Date(ahora.getTime() - 7 * 86_400_000);
-  }
-  if (periodo === 'treinta_dias') {
-    return new Date(ahora.getTime() - 30 * 86_400_000);
-  }
-  return new Date(ahora.getFullYear(), ahora.getMonth(), 1, 0, 0, 0, 0);
-}
+import {
+  OPCIONES_PERIODO_REPORTES as OPCIONES_PERIODO,
+  describirInicioPeriodoReportes,
+  estaEnPeriodoReportes,
+  inicioPeriodoReportes,
+  type PeriodoReportes as PeriodoFiltro,
+} from '@/lib/reportes/periodos';
+import { listarPedidosTiendaCompletados } from '@/lib/reportes/cliente';
+import { resumirVentasTienda, type PedidoTiendaReporte } from '@/lib/reportes/tienda';
 
 interface ResumenServicio {
   servicioNombre: string;
@@ -121,6 +110,7 @@ export default function ReportesBIPage() {
   const [comisionesSalon, setComisionesSalon] = useState<ComisionSalon[]>([]);
   const [clientesMadurez, setClientesMadurez] = useState<ClienteMadurezSnapshot[]>([]);
   const [citasCompletadasRecientes, setCitasCompletadasRecientes] = useState<number>(0);
+  const [pedidosTienda, setPedidosTienda] = useState<PedidoTiendaReporte[]>([]);
 
   const cargarDashboard = useCallback(async () => {
     setCargando(true);
@@ -174,12 +164,19 @@ export default function ReportesBIPage() {
 
       let brandDisplayName: string | null = null;
       if (orgCtx?.id) {
-        const brand = await obtenerBrandSettingsOrganizacion(supabase, orgCtx.id).catch(
-          () => null
-        );
+        const [brand, ventasTienda] = await Promise.all([
+          obtenerBrandSettingsOrganizacion(supabase, orgCtx.id).catch(() => null),
+          listarPedidosTiendaCompletados(orgCtx.id, supabase).catch((err) => {
+            console.warn('[reportes.tienda]', err);
+            return [] as PedidoTiendaReporte[];
+          }),
+        ]);
         if (brand?.displayName?.trim() && brand.displayName.trim() !== 'Tu Salón') {
           brandDisplayName = brand.displayName.trim();
         }
+        setPedidosTienda(ventasTienda);
+      } else {
+        setPedidosTienda([]);
       }
 
       // Siempre mostrar el nombre comercial de la organización activa, nunca el nombre personal del manager (M6)
@@ -228,9 +225,10 @@ export default function ReportesBIPage() {
     cargarDashboard();
   }, [cargarDashboard]);
 
-  // ── Filtrado por periodo ─────────────────────────────────────────────
+  // ── Filtrado por periodo (00:00 de Bogotá; el mismo corte para servicios y tienda) ──
+  const inicioPeriodo = useMemo(() => inicioPeriodoReportes(periodo), [periodo]);
+
   const { cobradasPeriodo, enviadasPendientes } = useMemo(() => {
-    const desde = fechaLimitePeriodo(periodo);
     const cobradas: Cotizacion[] = [];
     const enviadas: Cotizacion[] = [];
 
@@ -239,21 +237,20 @@ export default function ReportesBIPage() {
         enviadas.push(c);
         continue;
       }
-      if (c.estado === 'cobrada') {
-        if (!desde) {
-          cobradas.push(c);
-        } else {
-          const refIso = c.cobradoAt || c.createdAt;
-          const f = new Date(refIso);
-          if (!Number.isNaN(f.getTime()) && f >= desde) {
-            cobradas.push(c);
-          }
-        }
+      if (c.estado === 'cobrada' && estaEnPeriodoReportes(c.cobradoAt || c.createdAt, inicioPeriodo)) {
+        cobradas.push(c);
       }
     }
 
     return { cobradasPeriodo: cobradas, enviadasPendientes: enviadas };
-  }, [cotizaciones, periodo]);
+  }, [cotizaciones, inicioPeriodo]);
+
+  // ── Ventas de tienda (`product_cart` completados; nunca `service_inquiry`) ──
+  // Solo informan ingresos: no entran a la liquidación de comisiones.
+  const ventasTienda = useMemo(
+    () => resumirVentasTienda(pedidosTienda, inicioPeriodo),
+    [pedidosTienda, inicioPeriodo]
+  );
 
   // ── Agregados Ejecutivos y KPIs (incluyendo eventos compensatorios C6) ──
   const kpis = useMemo(() => {
@@ -331,6 +328,10 @@ export default function ReportesBIPage() {
       montoPorCobrar,
     };
   }, [cobradasPeriodo, enviadasPendientes, ajustesCotizaciones]);
+
+  // Total cobrado del periodo. Costos, comisiones y utilidad siguen saliendo
+  // solo de los servicios: la tienda aún no registra costo de compra.
+  const ingresosTotales = kpis.ingresosCobrados + ventasTienda.totalCop;
 
   // ── Tarjetas de Liquidación por Especialista (sin doble conteo · A12) ──
   const liquidacionEspecialistas = useMemo(
@@ -573,24 +574,30 @@ export default function ReportesBIPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
         {/* ── Barra de Periodo (Segmented Control) + Acceso a Por Cobrar ── */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
-            {OPCIONES_PERIODO.map((op) => {
-              const activo = periodo === op.key;
-              return (
-                <button
-                  key={op.key}
-                  type="button"
-                  onClick={() => setPeriodo(op.key)}
-                  className={`min-h-[44px] px-4 py-2 rounded-lg font-sans text-xs font-bold transition-all cursor-pointer ${
-                    activo
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#52525B] hover:text-[#111111]'
-                  }`}
-                >
-                  {op.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
+              {OPCIONES_PERIODO.map((op) => {
+                const activo = periodo === op.key;
+                return (
+                  <button
+                    key={op.key}
+                    type="button"
+                    onClick={() => setPeriodo(op.key)}
+                    aria-pressed={activo}
+                    className={`min-h-[44px] px-4 py-2 rounded-lg font-sans text-xs font-bold transition-all cursor-pointer ${
+                      activo
+                        ? 'bg-[#111111] text-white'
+                        : 'text-[#52525B] hover:text-[#111111]'
+                    }`}
+                  >
+                    {op.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="font-sans text-xs text-[#71717A] tabular-nums">
+              {describirInicioPeriodoReportes(periodo)} · hora Bogotá
+            </span>
           </div>
 
           {kpis.cantidadPorCobrar > 0 && (
@@ -607,7 +614,7 @@ export default function ReportesBIPage() {
 
         {/* ── 1. Resumen Financiero Superior (3 Tarjetas Base Neutra blanca) ── */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Tarjeta 1: Ingresos cobrados */}
+          {/* Tarjeta 1: Ingresos cobrados (servicios + tienda) */}
           <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between">
               <span className="font-sans text-xs font-semibold text-[#52525B]">
@@ -620,14 +627,30 @@ export default function ReportesBIPage() {
 
             <div>
               <div className="font-sans text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
-                {cargando ? '…' : formatearPrecioCop(kpis.ingresosCobrados)}
+                {cargando ? '…' : formatearPrecioCop(ingresosTotales)}
               </div>
-              <p className="font-sans text-xs text-[#52525B] mt-2 tabular-nums">
-                <strong className="text-[#111111]">{kpis.cantidadCerrados}</strong>{' '}
-                {kpis.cantidadCerrados === 1 ? 'servicio cobrado' : 'servicios cobrados'} ·{' '}
-                <span className="text-[#71717A]">
-                  {contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')} en caja
-                </span>
+
+              <div className="mt-3 pt-3 border-t border-[#E4E4E7] grid grid-cols-2 gap-2 text-xs tabular-nums">
+                <div>
+                  <span className="text-[11px] text-[#52525B] block">
+                    Servicios · {contarConPlural(kpis.cantidadCerrados, 'cobrado', 'cobrados')}
+                  </span>
+                  <span className="font-bold text-[#111111]">
+                    {formatearPrecioCop(kpis.ingresosCobrados)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-[#52525B] block">
+                    Tienda · {contarConPlural(ventasTienda.cantidadPedidos, 'pedido', 'pedidos')}
+                  </span>
+                  <span className="font-bold text-[#111111]">
+                    {formatearPrecioCop(ventasTienda.totalCop)}
+                  </span>
+                </div>
+              </div>
+
+              <p className="font-sans text-xs text-[#71717A] mt-2 tabular-nums">
+                {contarConPlural(kpis.cantidadPorCobrar, 'servicio pendiente', 'servicios pendientes')} en caja
               </p>
             </div>
           </article>
@@ -696,10 +719,81 @@ export default function ReportesBIPage() {
               </div>
               <p className="font-sans text-xs text-[#52525B] mt-2 leading-relaxed">
                 Dinero que queda para el estudio después de descontar insumos y comisiones (meta sugerida: 30 % o más).
+                {ventasTienda.totalCop > 0 &&
+                  ' Calculada sobre los servicios: los productos de tienda aún no tienen costo de compra registrado.'}
               </p>
             </div>
           </article>
         </section>
+
+        {/* ── Ventas de tienda: pedidos `product_cart` completados en el periodo ── */}
+        {!cargando && ventasTienda.cantidadPedidos > 0 && (
+          <section className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-lg bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0">
+                  <ShoppingBag size={18} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    Ventas de tienda
+                  </h2>
+                  <p className="font-sans text-xs text-[#52525B] tabular-nums">
+                    {contarConPlural(
+                      ventasTienda.cantidadPedidos,
+                      'pedido completado',
+                      'pedidos completados'
+                    )}{' '}
+                    · {contarConPlural(ventasTienda.unidades, 'unidad', 'unidades')} · ticket
+                    promedio {formatearPrecioCop(ventasTienda.ticketPromedioCop)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="font-sans text-xl font-bold tabular-nums tracking-tight text-[#111111]">
+                  {formatearPrecioCop(ventasTienda.totalCop)}
+                </span>
+                <Link
+                  href="/vitrina"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] font-sans text-xs font-bold text-[#111111] no-underline transition-colors"
+                >
+                  Ver pedidos
+                  <ArrowUpRight size={13} />
+                </Link>
+              </div>
+            </div>
+
+            <ul className="m-0 p-0 list-none rounded-xl border border-[#E4E4E7] overflow-hidden divide-y divide-[#E4E4E7]">
+              {ventasTienda.productos.slice(0, 5).map((producto) => (
+                <li
+                  key={producto.nombre}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#FAFAFA]"
+                >
+                  <span className="min-w-0 truncate font-sans text-sm font-semibold text-[#111111]">
+                    {producto.nombre}
+                  </span>
+                  <span className="shrink-0 font-sans text-xs text-[#52525B] tabular-nums">
+                    {contarConPlural(producto.unidades, 'unidad', 'unidades')} ·{' '}
+                    <strong className="text-[#111111]">
+                      {formatearPrecioCop(producto.totalCop)}
+                    </strong>
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="m-0 font-sans text-xs text-[#71717A] leading-relaxed tabular-nums">
+              {ventasTienda.productos.length > 5 &&
+                `Y ${contarConPlural(ventasTienda.productos.length - 5, 'producto más', 'productos más')}. `}
+              Las ventas de tienda no generan comisiones de nómina.
+              {ventasTienda.serviciosExcluidosCop > 0 &&
+                ` Los servicios pedidos junto con productos (${formatearPrecioCop(
+                  ventasTienda.serviciosExcluidosCop
+                )}) no se suman aquí: se cobran al atenderlos.`}
+            </p>
+          </section>
+        )}
 
         {/* ── Madurez de Datos del Negocio (exclusivo owner/manager) ─── */}
         {!cargando && (
