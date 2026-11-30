@@ -516,7 +516,9 @@ describe('Paso 2 · #17: micro-UI de Servicios y tarifas y botón "Hoy" en Agend
     const fuente = leer('app/agenda/page.tsx');
     expect(fuente).toContain('aria-label="Ir a hoy"');
     expect(fuente).toContain('onClick={() => setFechaBaseYmd(hoyBogotaYmd())}');
-    expect(fuente).toContain('disabled={periodoIncluyeHoyBogota(rangoConsulta.diasYmd)}');
+    // Paso 3 (#07): compara con los días del periodo visible; en la vista
+    // mensual eso excluye los días vecinos que completan la grilla.
+    expect(fuente).toContain('disabled={periodoIncluyeHoyBogota(rangoConsulta.diasPeriodo)}');
   });
 });
 

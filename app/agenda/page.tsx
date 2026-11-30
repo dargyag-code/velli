@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
+import VistaMensualAgenda from '@/components/agenda/VistaMensualAgenda';
 import {
   actualizarEstadoAppointment,
   crearAppointmentPanel,
@@ -50,6 +51,12 @@ import {
   evaluarGuardarrailesCitaAppointments,
   type PruebaSensibilidad,
 } from '@/lib/agenda/guardarrailesCapilares';
+import {
+  construirGrillaMensual,
+  rangoGrillaMensual,
+  sumarMesesYmd,
+  tituloMes,
+} from '@/lib/agenda/vistaMensual';
 import {
   listarConsentimientos,
   listarPruebasSensibilidad,
@@ -110,6 +117,14 @@ const STATUS_BADGE: Record<
   },
 };
 
+type VistaAgenda = 'dia' | 'semana' | 'mes';
+
+const PESTANAS_VISTA: ReadonlyArray<{ key: VistaAgenda; label: string }> = [
+  { key: 'dia', label: 'Vista diaria' },
+  { key: 'semana', label: 'Vista semanal' },
+  { key: 'mes', label: 'Vista mensual' },
+];
+
 function inicioSemanaLunesYmd(fechaYmd: string): string {
   const dow = diaSemanaBogota(fechaYmd);
   const retroceso = dow === 0 ? -6 : 1 - dow;
@@ -129,7 +144,7 @@ export default function AgendaPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   // `undefined` hasta leer la organización: la especialidad sale de la caché de sesión (#01).
   const [org, setOrg] = useState<OrganizacionPanelResumen | null | undefined>(undefined);
-  const [vista, setVista] = useState<'dia' | 'semana'>('dia');
+  const [vista, setVista] = useState<VistaAgenda>('dia');
   const [fechaBaseYmd, setFechaBaseYmd] = useState<string>(() =>
     formatearFechaBogotaYmd(new Date())
   );
@@ -197,17 +212,26 @@ export default function AgendaPage() {
     [esSpecialist, miEspecialistaVinculada, estilistas]
   );
 
+  // `diasYmd`: días con citas cargadas. `diasPeriodo`: días del periodo visible
+  // (en la vista mensual, solo los del mes; la grilla trae además los días
+  // vecinos que completan la primera y la última semana).
   const rangoConsulta = useMemo(() => {
     if (vista === 'dia') {
       const desde = bogotaLocalToUtcDate(fechaBaseYmd, '00:00').toISOString();
       const hasta = bogotaLocalToUtcDate(sumarDiasYmd(fechaBaseYmd, 1), '00:00').toISOString();
-      return { desde, hasta, diasYmd: [fechaBaseYmd] };
+      return { desde, hasta, diasYmd: [fechaBaseYmd], diasPeriodo: [fechaBaseYmd] };
+    }
+    if (vista === 'mes') {
+      const grilla = rangoGrillaMensual(fechaBaseYmd);
+      const desde = bogotaLocalToUtcDate(grilla.inicioYmd, '00:00').toISOString();
+      const hasta = bogotaLocalToUtcDate(grilla.finExclusivoYmd, '00:00').toISOString();
+      return { desde, hasta, diasYmd: grilla.diasYmd, diasPeriodo: grilla.diasMesYmd };
     }
     const lunes = inicioSemanaLunesYmd(fechaBaseYmd);
     const diasYmd = Array.from({ length: 7 }, (_, idx) => sumarDiasYmd(lunes, idx));
     const desde = bogotaLocalToUtcDate(lunes, '00:00').toISOString();
     const hasta = bogotaLocalToUtcDate(sumarDiasYmd(lunes, 7), '00:00').toISOString();
-    return { desde, hasta, diasYmd };
+    return { desde, hasta, diasYmd, diasPeriodo: diasYmd };
   }, [vista, fechaBaseYmd]);
 
   const cargarAgenda = useCallback(async () => {
@@ -298,7 +322,21 @@ export default function AgendaPage() {
       : appointments.filter((c) => c.specialistId === filtroEspecialistaId);
   }, [appointments, esSpecialist, miEspecialistaVinculada, filtroEspecialistaId]);
 
+  // La grilla usa las citas ya filtradas: respeta el filtro de especialista y
+  // el aislamiento del rol `specialist` (solo sus propias citas).
+  const grillaMensual = useMemo(
+    () =>
+      vista === 'mes'
+        ? construirGrillaMensual({ fechaYmd: fechaBaseYmd, citas: citasFiltradas })
+        : null,
+    [vista, fechaBaseYmd, citasFiltradas]
+  );
+
   const moverPeriodo = (direccion: -1 | 1) => {
+    if (vista === 'mes') {
+      setFechaBaseYmd((prev) => sumarMesesYmd(prev, direccion));
+      return;
+    }
     const salto = vista === 'dia' ? direccion : direccion * 7;
     setFechaBaseYmd((prev) => sumarDiasYmd(prev, salto));
   };
@@ -781,38 +819,31 @@ export default function AgendaPage() {
       </div>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* Controles de vista (Diaria / Semanal), Navegación de fecha y Filtro por especialista */}
+        {/* Controles de vista (Diaria / Semanal / Mensual), Navegación de fecha y Filtro por especialista */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
-            <button
-              type="button"
-              onClick={() => setVista('dia')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl font-sans text-xs font-bold cursor-pointer border-none ${
-                vista === 'dia'
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-transparent text-[#52525B] hover:text-[#111111]'
-              }`}
-            >
-              Vista diaria
-            </button>
-            <button
-              type="button"
-              onClick={() => setVista('semana')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl font-sans text-xs font-bold cursor-pointer border-none ${
-                vista === 'semana'
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-transparent text-[#52525B] hover:text-[#111111]'
-              }`}
-            >
-              Vista semanal
-            </button>
+            {PESTANAS_VISTA.map((pestana) => (
+              <button
+                key={pestana.key}
+                type="button"
+                onClick={() => setVista(pestana.key)}
+                aria-pressed={vista === pestana.key}
+                className={`min-h-[40px] px-3 sm:px-4 py-1.5 rounded-xl font-sans text-xs font-bold cursor-pointer border-none ${
+                  vista === pestana.key
+                    ? 'bg-[#111111] text-white'
+                    : 'bg-transparent text-[#52525B] hover:text-[#111111]'
+                }`}
+              >
+                {pestana.label}
+              </button>
+            ))}
           </div>
 
           <div className="inline-flex items-center gap-1.5 bg-white border border-[#E4E4E7] rounded-xl p-1">
             <button
               type="button"
               onClick={() => setFechaBaseYmd(hoyBogotaYmd())}
-              disabled={periodoIncluyeHoyBogota(rangoConsulta.diasYmd)}
+              disabled={periodoIncluyeHoyBogota(rangoConsulta.diasPeriodo)}
               aria-label="Ir a hoy"
               className="min-h-[36px] px-3 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] border-none font-sans text-xs font-bold text-[#111111] cursor-pointer disabled:opacity-50 disabled:cursor-default transition-colors"
             >
@@ -829,7 +860,9 @@ export default function AgendaPage() {
             <span className="px-3 py-1.5 font-sans text-xs font-bold text-[#111111] tabular-nums">
               {vista === 'dia'
                 ? formatearTituloDia(fechaBaseYmd)
-                : `Semana ${rangoConsulta.diasYmd[0]} → ${rangoConsulta.diasYmd[6]}`}
+                : vista === 'mes'
+                  ? tituloMes(fechaBaseYmd)
+                  : `Semana ${rangoConsulta.diasYmd[0]} → ${rangoConsulta.diasYmd[6]}`}
             </span>
             <button
               type="button"
@@ -892,13 +925,21 @@ export default function AgendaPage() {
           </div>
         )}
 
-        {/* Cuerpo de citas (Diaria o Semanal) */}
+        {/* Cuerpo de citas (Diaria, Semanal o Mensual) */}
         {cargando ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
               <div key={i} className="skeleton-shimmer h-28 rounded-xl" />
             ))}
           </div>
+        ) : vista === 'mes' && grillaMensual ? (
+          <VistaMensualAgenda
+            grilla={grillaMensual}
+            onSeleccionarDia={(diaYmd) => {
+              setFechaBaseYmd(diaYmd);
+              setVista('dia');
+            }}
+          />
         ) : vista === 'dia' ? (
           citasFiltradas.length === 0 ? (
             <section className="bg-white rounded-xl border border-[#E4E4E7] p-10 text-center">
