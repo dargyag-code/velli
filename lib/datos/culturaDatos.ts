@@ -2,6 +2,7 @@
 // Cultura de Datos Veli · De «Sin Báscula» a «Precisión con Datos»
 // ══════════════════════════════════════════════════════════════════════════
 
+import { ESPECIALIDADES } from '@/lib/especialidades';
 import type { VerticalSalon } from '@/lib/flags/verticales';
 
 export const LEMA_CULTURA_DATOS_VELI =
@@ -51,7 +52,7 @@ export interface GuiaMedicionVertical {
 export const GUIA_MEDICION_POR_VERTICAL: Record<VerticalSalon, GuiaMedicionVertical> = {
   hair_studio: {
     vertical: 'hair_studio',
-    nombreVertical: 'Estudio Capilar y Colorimetría',
+    nombreVertical: ESPECIALIDADES.hair_studio.nombre,
     titulo: 'Pequeñas mediciones que blindan tu barra de color',
     queMedir: [
       'Gramos reales servidos de decolorante, tinte y matizante (incluyendo reaplicaciones).',
@@ -70,7 +71,7 @@ export const GUIA_MEDICION_POR_VERTICAL: Record<VerticalSalon, GuiaMedicionVerti
   },
   barber_studio: {
     vertical: 'barber_studio',
-    nombreVertical: 'Barbería y Grooming',
+    nombreVertical: ESPECIALIDADES.barber_studio.nombre,
     titulo: 'Precisión en tiempos de silla y rotación de clientes',
     queMedir: [
       'Minutos reales por corte fade vs. combo completo con ritual de barba.',
@@ -89,7 +90,7 @@ export const GUIA_MEDICION_POR_VERTICAL: Record<VerticalSalon, GuiaMedicionVerti
   },
   nail_bar: {
     vertical: 'nail_bar',
-    nombreVertical: 'Uñas, Cejas y Pestañas',
+    nombreVertical: ESPECIALIDADES.nail_bar.nombre,
     titulo: 'Control de estructuras por largo, kits monodosis y tiempos de mesa',
     queMedir: [
       'Rendimiento real de cada frasco de monómero, polímero, polygel, base rubber y blíster de pestañas.',
@@ -108,7 +109,7 @@ export const GUIA_MEDICION_POR_VERTICAL: Record<VerticalSalon, GuiaMedicionVerti
   },
   spa_estetica: {
     vertical: 'spa_estetica',
-    nombreVertical: 'Spa y Centro de Estética',
+    nombreVertical: ESPECIALIDADES.spa_estetica.nombre,
     titulo: 'Rentabilidad por hora de cabina y adherencia a paquetes',
     queMedir: [
       'Gramos reales de cera por zona corporal y mililitros de ácidos/sueros por protocolo facial.',
@@ -127,7 +128,7 @@ export const GUIA_MEDICION_POR_VERTICAL: Record<VerticalSalon, GuiaMedicionVerti
   },
   beauty_lounge: {
     vertical: 'beauty_lounge',
-    nombreVertical: 'Maquillaje, Peinados y Eventos',
+    nombreVertical: ESPECIALIDADES.beauty_lounge.nombre,
     titulo: 'Trazabilidad de kits de alto valor, pruebas y desplazamientos',
     queMedir: [
       'Rendimiento real en aplicaciones de bases HD, fijadores blindados y pares de pestañas.',

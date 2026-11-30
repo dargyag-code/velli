@@ -5,9 +5,7 @@ export function generateId(): string {
 }
 
 export function formatDate(dateStr: string): string {
-  if (!dateStr) return '';
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('es-ES', {
+  return formatearFechaNegocio(dateStr, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -15,9 +13,7 @@ export function formatDate(dateStr: string): string {
 }
 
 export function formatDateShort(dateStr: string): string {
-  if (!dateStr) return '';
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('es-ES', {
+  return formatearFechaNegocio(dateStr, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -109,12 +105,143 @@ export function nowISO(): string {
   return new Date().toISOString();
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+// Fechas del negocio · America/Bogota
+//
+// `toISOString().slice(0, 10)` devuelve la fecha UTC: en Bogotá (UTC−5) ya es
+// "mañana" desde las 7 p. m. Toda fecha calendario de la app ("hoy",
+// vigencias, periodos, registros) sale de estas funciones.
+// ══════════════════════════════════════════════════════════════════════════
+
+export const ZONA_HORARIA_NEGOCIO = 'America/Bogota';
+
+/** Colombia no usa horario de verano: UTC−5 fijo todo el año. */
+const DESFASE_BOGOTA = '-05:00';
+const DESFASE_BOGOTA_MS = -5 * 60 * 60 * 1000;
+const MS_POR_DIA = 86_400_000;
+
+const PATRON_FECHA_CALENDARIO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+type PartesFecha = Partial<Record<Intl.DateTimeFormatPartTypes, string>>;
+
+function dosDigitos(valor: number): string {
+  return String(valor).padStart(2, '0');
+}
+
+function fechaDesdePartesUtc(fecha: Date): string {
+  return `${fecha.getUTCFullYear()}-${dosDigitos(fecha.getUTCMonth() + 1)}-${dosDigitos(fecha.getUTCDate())}`;
+}
+
+function partesEnZonaNegocio(instante: Date, opciones: Intl.DateTimeFormatOptions): PartesFecha {
+  const resultado: PartesFecha = {};
+  try {
+    const partes = new Intl.DateTimeFormat('en-CA', {
+      ...opciones,
+      timeZone: ZONA_HORARIA_NEGOCIO,
+    }).formatToParts(instante);
+    for (const parte of partes) resultado[parte.type] = parte.value;
+  } catch {
+    // Motor sin datos de zonas horarias: se usa el desfase fijo de Bogotá.
+  }
+  return resultado;
+}
+
+function exigirInstanteValido(instante: Date): void {
+  if (Number.isNaN(instante.getTime())) {
+    throw new RangeError('Fecha inválida');
+  }
+}
+
+/** Fecha calendario `YYYY-MM-DD` de un instante, en la zona del negocio. */
+export function fechaISOEnZonaNegocio(instante: Date = new Date()): string {
+  exigirInstanteValido(instante);
+  const { year, month, day } = partesEnZonaNegocio(instante, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  if (year && month && day) return `${year}-${month}-${day}`;
+  return fechaDesdePartesUtc(new Date(instante.getTime() + DESFASE_BOGOTA_MS));
+}
+
+/** Hora `HH:mm` de un instante, en la zona del negocio. */
+export function horaEnZonaNegocio(instante: Date = new Date()): string {
+  exigirInstanteValido(instante);
+  const { hour, minute } = partesEnZonaNegocio(instante, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  if (hour && minute) return `${hour}:${minute}`;
+  const desplazado = new Date(instante.getTime() + DESFASE_BOGOTA_MS);
+  return `${dosDigitos(desplazado.getUTCHours())}:${dosDigitos(desplazado.getUTCMinutes())}`;
+}
+
+/** Instante que corresponde a una fecha y una hora escritas en la zona del negocio. */
+export function instanteDesdeFechaHoraNegocio(fecha: string, hora: string): Date {
+  const horaCompleta = /^\d{2}:\d{2}$/.test(hora) ? `${hora}:00` : hora;
+  return new Date(`${fecha}T${horaCompleta}${DESFASE_BOGOTA}`);
+}
+
+/**
+ * Fecha calendario de un valor que llega como `YYYY-MM-DD` o como instante ISO
+ * (por ejemplo `created_at`). Devuelve `''` si viene vacío o no es una fecha.
+ */
+export function fechaISODesdeValor(valor: string | null | undefined): string {
+  if (!valor) return '';
+  if (PATRON_FECHA_CALENDARIO.test(valor)) return valor;
+  const instante = new Date(valor);
+  return Number.isNaN(instante.getTime()) ? '' : fechaISOEnZonaNegocio(instante);
+}
+
+function partesFechaCalendario(valor: string): [number, number, number] {
+  const coincidencia = PATRON_FECHA_CALENDARIO.exec(fechaISODesdeValor(valor));
+  if (!coincidencia) {
+    throw new RangeError('Fecha inválida');
+  }
+  return [Number(coincidencia[1]), Number(coincidencia[2]), Number(coincidencia[3])];
+}
+
+/** "Hoy" en la zona del negocio, como `YYYY-MM-DD`. */
 export function todayISO(): string {
-  return new Date().toISOString().split('T')[0];
+  return fechaISOEnZonaNegocio(new Date());
+}
+
+/** Suma días calendario a una fecha (resta si `dias` es negativo). */
+export function sumarDiasISO(fecha: string, dias: number): string {
+  const [y, m, d] = partesFechaCalendario(fecha);
+  return fechaDesdePartesUtc(new Date(Date.UTC(y, m - 1, d + dias)));
+}
+
+/** Días calendario de `desde` a `hasta` (negativo si `hasta` es anterior). */
+export function diasEntreFechasISO(desde: string, hasta: string): number {
+  const [y1, m1, d1] = partesFechaCalendario(desde);
+  const [y2, m2, d2] = partesFechaCalendario(hasta);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / MS_POR_DIA);
 }
 
 export function addWeeks(dateStr: string, weeks: number): string {
-  const date = new Date(dateStr);
-  date.setDate(date.getDate() + weeks * 7);
-  return date.toISOString().split('T')[0];
+  return sumarDiasISO(dateStr, weeks * 7);
+}
+
+/**
+ * Pinta una fecha calendario tal cual, sin moverla por la zona del
+ * dispositivo, y un instante en la hora del negocio.
+ */
+function formatearFechaNegocio(valor: string, opciones: Intl.DateTimeFormatOptions): string {
+  if (!valor) return '';
+  const calendario = PATRON_FECHA_CALENDARIO.exec(valor);
+  if (calendario) {
+    const mediodiaUtc = Date.UTC(
+      Number(calendario[1]),
+      Number(calendario[2]) - 1,
+      Number(calendario[3]),
+      12
+    );
+    return new Date(mediodiaUtc).toLocaleDateString('es-ES', { ...opciones, timeZone: 'UTC' });
+  }
+  return new Date(valor).toLocaleDateString('es-ES', {
+    ...opciones,
+    timeZone: ZONA_HORARIA_NEGOCIO,
+  });
 }

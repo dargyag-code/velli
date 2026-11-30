@@ -84,6 +84,10 @@ La interfaz interna de **Veli** opera sobre una arquitectura **100% blanca, neut
 - **Plan previo y control de migraciones**:
   - Antes de editar código en **tareas grandes**, presentar un **plan corto de archivos a crear/modificar** indicando el objetivo de cada cambio.
   - **Esperar confirmación explícita** antes de escribir o ejecutar migraciones SQL destructivas (`DROP`, `TRUNCATE`, eliminación/renombrado de columnas o cambios incompatibles con datos existentes). Toda migración en `supabase/` debe escribirse de forma idempotente.
+- **Producción, migraciones y publicación**:
+  - **Producción se verifica solo leyendo**: ningún agente escribe ni ejecuta cambios sobre la base de datos, el despliegue ni la configuración de producción.
+  - **Las migraciones SQL se dejan como borrador**: cada cambio de esquema va en un archivo nuevo en `supabase/`, aditivo e idempotente, y lo aplica Vanessa a mano.
+  - **Cero `git push` sin aprobación expresa de Vanessa**: antes de publicar se presenta el resumen de commits y pruebas.
 - **Cambios acotados y atómicos**:
   - Mantener los cambios estrictamente **acotados y atómicos**: resolver una responsabilidad a la vez sin mezclar refactors no solicitados, sin alterar módulos congelados (`lib/flags/registro.ts`), configuración de pasarela (`lib/payments/bold.ts`) ni dominios fijos fuera de `lib/sitio.ts`.
   - Verificar siempre `npx tsc --noEmit` y `npm test` antes de dar cualquier tarea por completada.

@@ -25,6 +25,12 @@ import { Btn, Chip } from '@/components/v2';
 import { Clienta } from '@/lib/types';
 import { updateClienta } from '@/lib/db';
 import { showToast } from '@/lib/toast';
+import {
+  ZONA_HORARIA_NEGOCIO,
+  horaEnZonaNegocio,
+  instanteDesdeFechaHoraNegocio,
+  todayISO,
+} from '@/lib/utils';
 import { TipoConsentimiento } from '@/lib/legal';
 import {
   ConsentimientoClienta,
@@ -55,13 +61,14 @@ const DOCS: Record<TipoConsentimiento, { titulo: string; href: string }> = {
 
 function fechaCorta(iso: string): string {
   return new Date(iso).toLocaleDateString('es-ES', {
-    day: 'numeric', month: 'short', year: 'numeric',
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONA_HORARIA_NEGOCIO,
   });
 }
 
 function fechaHora(iso: string): string {
   return new Date(iso).toLocaleString('es-ES', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    timeZone: ZONA_HORARIA_NEGOCIO,
   });
 }
 
@@ -74,9 +81,11 @@ function ModalParche({
   onClose: () => void;
   onRegistrado: () => void;
 }) {
-  const ahora = new Date();
-  const [fecha, setFecha] = useState(ahora.toISOString().slice(0, 10));
-  const [hora, setHora] = useState(ahora.toTimeString().slice(0, 5));
+  // Fecha, hora e interpretación en la misma zona (Bogotá): antes la fecha
+  // salía en UTC y la hora del dispositivo, y desde las 7 p. m. el parche
+  // quedaba registrado un día en el futuro.
+  const [fecha, setFecha] = useState(() => todayISO());
+  const [hora, setHora] = useState(() => horaEnZonaNegocio());
   const [resultado, setResultado] = useState<'negativo' | 'positivo' | ''>('');
   const [notas, setNotas] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -85,7 +94,7 @@ function ModalParche({
     if (!fecha || !hora || !resultado) return;
     setGuardando(true);
     try {
-      const aplicadoAt = new Date(`${fecha}T${hora}`);
+      const aplicadoAt = instanteDesdeFechaHoraNegocio(fecha, hora);
       await registrarPruebaSensibilidad({
         clientaId: clienta.id,
         aplicadoAt,

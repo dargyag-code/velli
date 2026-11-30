@@ -11,3 +11,5 @@ export { default as VelvetTopHeader } from './VelvetTopHeader';
 export { default as VelvetImageUploader } from './VelvetImageUploader';
 export type { VelvetImageUploaderProps } from './VelvetImageUploader';
 export { default as SettingsIconButton } from './SettingsIconButton';
+export { default as FilterBar } from './FilterBar';
+export type { FilterBarProps, OpcionFiltro } from './FilterBar';

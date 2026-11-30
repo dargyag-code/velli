@@ -134,8 +134,8 @@ function SeccionCotizacionesClienta({
 
       <div className="space-y-3">
         {visibles.map((cot) => {
-          const fechaIso = (cot.cobradoAt || cot.createdAt || '').slice(0, 10);
-          const fechaLegible = fechaIso ? formatDate(fechaIso) : 'Reciente';
+          const instanteCobro = cot.cobradoAt || cot.createdAt || '';
+          const fechaLegible = instanteCobro ? formatDate(instanteCobro) : 'Reciente';
           const ajustesCot = ajustesPorCotizacion[cot.id] ?? [];
           const montoMostrado =
             cot.estado === 'cobrada'
@@ -668,7 +668,7 @@ export default function ClientaPage() {
           </div>
 
           <div className="font-sans text-xs font-medium text-[#71717A] tabular-nums">
-            Cliente desde {new Date(clienta.fechaRegistro).getFullYear()}
+            Cliente desde {clienta.fechaRegistro.slice(0, 4)}
           </div>
           <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold text-[#111111] tracking-tight mt-1 mb-3 truncate">
             {clienta.nombre}

@@ -7,25 +7,13 @@ import {
   extraerIpDesdeHeaders,
   requiereConsentimientoQuimicoCotizacion,
 } from '@/lib/cotizador';
+import { todayISO } from '@/lib/utils';
 
 // ── POST /api/cotizaciones/[token]/aceptar ─────────────────────────────────
 // Registra la aceptación digital de condiciones desde `/c/[token]` dentro de
 // `cotizaciones.perfil_extendido` (ignorando cualquier payload del cliente) y,
 // únicamente cuando el servicio cotizado requiere química capilar real,
 // sincroniza `consentimiento_quimico` en `public.consentimientos_clienta`.
-
-function fechaBogotaIso(): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Bogota',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
-}
 
 export async function POST(
   _req: Request,
@@ -81,7 +69,7 @@ export async function POST(
       );
     }
 
-    const hoy = fechaBogotaIso();
+    const hoy = todayISO();
     if (row.vigencia_hasta && row.vigencia_hasta < hoy) {
       return Response.json({ error: 'Cotización vencida' }, { status: 409 });
     }
