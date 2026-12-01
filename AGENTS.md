@@ -6,14 +6,16 @@ Este documento define las reglas innegociables de arquitectura, calidad, diseño
 
 ## Mapa rápido del repositorio actual
 
-- **`proxy.ts`**: Punto de intercepción de sesión en **Next.js 16** (`@supabase/ssr`). Refresca cookies de sesión, protege rutas privadas redirigiendo a `/auth/login` y declara explícitamente las rutas públicas (`/auth/*`, `/legal/*`, `/icon*`, `/c`, `/c/*`, `/s` y `/s/*`), respetando `/auth/reset-password` en recuperación.
+- **`proxy.ts`**: Punto de intercepción de sesión en **Next.js 16** (`@supabase/ssr`). Refresca cookies de sesión, protege rutas privadas redirigiendo a `/auth/login` y declara explícitamente las rutas públicas (`/auth/*`, `/legal/*`, `/icon*`, `/c`, `/c/*`, `/s`, `/s/*`, `/unirse` y `/unirse/*`), respetando `/auth/reset-password` en recuperación.
 - **`app/layout.tsx` y `app/globals.css`**: Configuración global de la **Base Neutra Veli** en Tailwind CSS v4 (`@import "tailwindcss"` + `@theme`), carga de fuentes variables (`Plus_Jakarta_Sans`, `JetBrains_Mono`) sin arreglo `weight` para compatibilidad con Turbopack en Next.js 16, metadatos centralizados con `APP_URL` y lienzo limpio `#FAFAFA` / `#FFFFFF`.
 - **`lib/`**:
-  - `lib/supabase/` (`server.ts`, `client.ts`, `admin.ts`): Clientes Supabase SSR, navegador y `service_role` (exclusivo de servidor).
-  - `lib/api/` (`auth.ts`, `rateLimit.ts`): Guardarraíles `requireUser()` / `requireOrgAccess()` y limitadores deslizantes con `@upstash/ratelimit` + `@upstash/redis`.
+  - `lib/supabase/` (`server.ts`, `client.ts`, `admin.ts`): Clientes Supabase SSR, navegador y `service_role` (exclusivo de servidor: `admin.ts` declara `import 'server-only'`).
+  - `lib/api/` (`auth.ts`, `rateLimit.ts`, `entorno.ts`): Guardarraíles `requireUser()` / `requireOrgAccess()`, limitadores deslizantes con `@upstash/ratelimit` + `@upstash/redis` y detección del entorno de Vercel (`VERCEL_ENV`).
   - Motores de dominio puros y datos: `lib/cotizador/` (variables, precio, costo químico, comisión, WhatsApp, DB), `lib/color/`, `lib/kb/`, `lib/agenda/`, `lib/flags/`, `lib/organizations/`, `lib/vitrina/`, `lib/storage/`, `lib/payments/` (Bold), `lib/subscription/` y `lib/sitio.ts` (fuente única de `APP_URL` y `SOPORTE_EMAIL`).
-- **`supabase/`**: Esquema y migraciones SQL idempotentes con RLS, funciones RPC acotadas y tablas de eventos append-only.
-- **`tests/`**: Suite automatizada en **Vitest** (`vitest.config.mts`, `tests/**/*.test.ts`, **>= 390 tests en verde**).
+  - Especialidades y operación: `lib/especialidades.ts` (especialidades canónicas y `tieneEspecialidad()`), `lib/hibridos/` (salones con varias especialidades), `lib/equipo/` (invitaciones, cupos por plan y equipo con acceso), `lib/medicion/` (insumos medidos y tiempo real de la atención), `lib/reportes/` (periodos y ventas de tienda) y `lib/datos/` (cultura y madurez de datos).
+  - Catálogos e importación: `lib/csv/` (motor CSV compartido), `lib/clientas/` (importador de clientes y reactivación), `lib/catalogo/` (importador de servicios e insumos y tipos de insumo) y `lib/catalogos/` (catálogo maestro y referencias de mercado de Colombia).
+- **`supabase/`**: Esquema y migraciones SQL idempotentes con RLS, funciones RPC acotadas y tablas de eventos append-only. Estado de cada migración en `supabase/README.md`.
+- **`tests/`**: Suite automatizada en **Vitest** (`vitest.config.mts`, `tests/**/*.test.ts`, **>= 729 tests en verde**).
 
 ---
 
@@ -25,8 +27,8 @@ Este documento define las reglas innegociables de arquitectura, calidad, diseño
   - **Supabase SSR / Postgres con RLS** (`@supabase/ssr`, `@supabase/supabase-js`).
   - **Upstash Ratelimit + Redis** (`@upstash/ratelimit`, `@upstash/redis` vía `lib/api/rateLimit.ts`).
 - **Puerta de calidad (Definition of Done)**:
-  - **Ninguna tarea se da por terminada** si `npx tsc --noEmit` (`npm run typecheck`) falla o si algún test existente se rompe al ejecutar `npm test` (`vitest run`).
-  - **Base mínima obligatoria**: **390 tests pasando** (piso histórico >= 340). Toda nueva regla de negocio, cálculo financiero/inventario o validación de seguridad debe sumar pruebas automatizadas en `tests/`, nunca reducir la cobertura ni rebajar ese piso.
+  - **Ninguna tarea se da por terminada** si `npx tsc --noEmit` (`npm run typecheck`) falla, si algún test existente se rompe al ejecutar `npm test` (`vitest run`) o si falla el build de producción con `npx next build --webpack`. En Windows el build local va con `--webpack`: Turbopack falla por un bloqueo de puertos de WinNAT.
+  - **Base mínima obligatoria**: **729 tests pasando** (piso histórico >= 390). Toda nueva regla de negocio, cálculo financiero/inventario o validación de seguridad debe sumar pruebas automatizadas en `tests/`, nunca reducir la cobertura ni rebajar ese piso.
   - Prohibido introducir `any` injustificados, `@ts-ignore` o desactivar validaciones estrictas de TypeScript para forzar compilaciones.
 
 ---
@@ -65,8 +67,10 @@ La interfaz interna de **Veli** opera sobre una arquitectura **100% blanca, neut
 - **Multi-tenant con `organization_id` y RLS real**:
   - **Toda nueva tabla** debe incluir **`organization_id`** (`uuid NOT NULL` indexado) y **políticas reales de Row Level Security (`ENABLE ROW LEVEL SECURITY` + `CREATE POLICY`) en Supabase/Postgres** cubriendo lectura y escritura.
   - **Nunca confiar en filtros del frontend** como barrera de seguridad o aislamiento entre organizaciones/salones.
-  - `createAdminClient()` (`service_role`, `lib/supabase/admin.ts`) jamás puede importarse en componentes cliente (`'use client'`) ni retornar registros completos sin seleccionar explícitamente las columnas permitidas.
-  - Proteger Route Handlers autenticados con `requireUser()` / `requireOrgAccess()` (`lib/api/auth.ts`) y rutas expuestas o costosas con `checkRateLimit()` (`lib/api/rateLimit.ts`).
+  - `createAdminClient()` (`service_role`, `lib/supabase/admin.ts`) jamás puede importarse en componentes cliente (`'use client'`) ni retornar registros completos sin seleccionar explícitamente las columnas permitidas. `admin.ts` declara `import 'server-only'`: importarlo desde código de cliente rompe el build.
+  - Proteger Route Handlers autenticados con `requireUser()` / `requireOrgAccess()` (`lib/api/auth.ts`) y rutas expuestas o costosas con `checkRateLimit()` (`lib/api/rateLimit.ts`). Toda ruta **pública de escritura** usa `checkRateLimit(limiter, clave, { failClosedEnProduccion: true })`: en producción, si Upstash no está configurado o no responde, responde `503` en lugar de dejar pasar tráfico sin límite.
+  - **Pagos**: el webhook rechaza cualquier evento si `BOLD_SANDBOX=true` en producción, y `procesar_evento_pago` solo aprueba cuando el monto del evento coincide con `payments.amount`.
+  - **Funciones SQL nuevas**: en Supabase los privilegios por defecto dan EXECUTE directo a `anon` y `authenticated`, así que `REVOKE ... FROM PUBLIC` no basta. Revocar `anon` explícitamente, y también `authenticated` si la app no la llama con sesión. La única RPC pública con `anon` es `cotizacion_publica` (ver `supabase/migration-pre-d2-hardening-seguridad.sql`).
 - **Enfoque operativo y política de IA**:
   - El antiguo módulo de análisis fotográfico capilar con IA (`CameraCapture`, `/api/analyze-hair`, `/api/validate-hair-photo`, `lib/ia/`) fue retirado por decisión de producto para enfocar **Veli** 100% en operación multi-vertical y rentabilidad financiera.
   - Si en el futuro se incorpora alguna capacidad asistida por IA, el proveedor exclusivo permitido es **Anthropic** sin adaptadores de respaldo ni fallback a terceros.
@@ -90,7 +94,7 @@ La interfaz interna de **Veli** opera sobre una arquitectura **100% blanca, neut
   - **Cero `git push` sin aprobación expresa de Vanessa**: antes de publicar se presenta el resumen de commits y pruebas.
 - **Cambios acotados y atómicos**:
   - Mantener los cambios estrictamente **acotados y atómicos**: resolver una responsabilidad a la vez sin mezclar refactors no solicitados, sin alterar módulos congelados (`lib/flags/registro.ts`), configuración de pasarela (`lib/payments/bold.ts`) ni dominios fijos fuera de `lib/sitio.ts`.
-  - Verificar siempre `npx tsc --noEmit` y `npm test` antes de dar cualquier tarea por completada.
+  - Verificar siempre `npx tsc --noEmit`, `npm test` y `npx next build --webpack` antes de dar cualquier tarea por completada.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

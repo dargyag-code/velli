@@ -1,8 +1,15 @@
 # Supabase schema y migraciones
 
-## Source of truth: `schema.sql`
+## `schema.sql` y su desfase
 
-Este archivo refleja el estado real de la DB de producción al **2026-05-10**.
+`schema.sql` es la foto del schema `public` de producción regenerada el
+**2026-08-04** (ver «Estado del archivo»). **Ya no es la fuente de verdad
+completa**: las migraciones aplicadas desde entonces (tabla «Migraciones
+aplicadas hasta el Paso 5») no están en el dump. Una base nueva se monta con
+`schema.sql` y después, en orden, cada migración de esa tabla. Pendiente antes
+de Ola D2: regenerar el dump (solo lectura) y archivar las migraciones que ya
+incluya.
+
 Se regeneró con:
 
 ```bash
@@ -51,24 +58,52 @@ necesario.
    `storage.objects` tiene las 4 policies `fotos_*`.
 5. Probar un signup: confirmar que se crea automáticamente la fila en
    `profiles` (lo dispara el trigger `on_auth_user_created`).
+6. Aplicar en orden las migraciones 1 a 13 de la tabla «Migraciones
+   aplicadas hasta el Paso 5»: `schema.sql` no las trae.
 
 **No ejecutes los archivos en `_archive/`** — sus efectos ya están en
 `schema.sql` (incluido el apéndice manual).
+
+## Migraciones aplicadas hasta el Paso 5
+
+Vanessa confirmó el 2026-12-01 que las migraciones 1 a 13 están aplicadas en
+producción. El orden es el de creación en git y respeta las dependencias: la
+7 crea `organizations` y `has_org_role`, que usan todas las siguientes. Cada
+archivo trae al final sus consultas de verificación de solo lectura.
+
+| # | Archivo | Contenido | Estado |
+|---|---|---|---|
+| 1 | `migration-colorimetria.sql` | Registro de servicios de color (`servicios_color`) | Aplicada (verificada el 2026-10-19) |
+| 2 | `migration-cortes.sql` | Módulo de cortes y segmentos de referencia de la KB (`kb_cortes`, `cortes_ejecutados`) | Aplicada (verificada el 2026-10-19) |
+| 3 | `migration-proteger-perfil.sql` | Guardia de los campos de privilegio de `profiles` | Aplicada el 2026-10-22 |
+| 4 | `migration-feature-flags.sql` | `profiles.feature_flags` (flags por salón) | Aplicada el 2026-10-22 |
+| 5 | `velli-bi-cotizador.sql` | Cotizador: especialistas, servicios, plantillas de precio, insumos, comisiones y cotizaciones | Aplicada el 2026-10-23 |
+| 6 | `velli-bi-uso-ia.sql` | Registro de uso de la IA (`uso_ia`; el módulo de IA se retiró) | Aplicada el 2026-10-23 |
+| 7 | `migration-multitenant-rbac.sql` | Organizaciones, membresías, RBAC (`has_org_role`, `current_user_org_ids`) y marca | Aplicada |
+| 8 | `migration-vitrina-editorial.sql` | Vitrina, catálogo retail y pedidos web (`catalog_products`, `public_orders`) | Aplicada |
+| 9 | `migration-agenda-puente.sql` | Agenda multi-tenant (`appointments`, `specialist_schedules`) y puente a Atención | Aplicada |
+| 10 | `migration-storage-vitrina.sql` | Bucket público `vitrina-media` (3 MB) y sus políticas | Aplicada |
+| 11 | `migration-ola-c2-blindaje.sql` | Blindaje financiero append-only, liquidación de nómina e historial de insumos | Aplicada |
+| 12 | `migration-pre-d2-equipo-hibridos.sql` | Paso 4: invitaciones de equipo, topes por plan y salones híbridos | Aplicada |
+| 13 | `migration-pre-d2-operacion-medicion.sql` | Paso 5: puente de la vitrina y medición de insumos y tiempo real | Aplicada |
+| — | `migration-pre-d2-hardening-seguridad.sql` | Blindaje pre-D2: monto en pagos, privilegios de funciones, listado de `vitrina-media` y tope de `fotos` | **Borrador pendiente** |
+
+El borrador de blindaje trae una consulta 7.0 para correr **antes** de
+aplicarlo: confirma en la base que ninguna política, vista o función vigente
+depende de los privilegios que revoca.
 
 ## Knowledge base: migración APLICADA y archivada (2026-08-04)
 
 `migration-knowledge-base.sql` (tablas `kb_*` + `consultas.perfil_extendido`
 + seed Sprint A/B) y `patch-flujo-liso.sql` (UPSERT del flujo de liso
 completado) se aplicaron en prod, se verificó la exposición Data API y RLS,
-y ambos se movieron a `_archive/`. Ver `CONOCIMIENTO.md` en la raíz.
+y ambos se movieron a `_archive/`.
 
-- La migración se **GENERA** desde el seed canónico TS: `npm run kb:sql`
-  tras cambiar `lib/kb/seed/*.ts` la recrea en `supabase/` (idempotente:
-  `ON CONFLICT DO NOTHING` — no pisa ediciones del panel `/conocimiento`).
-  Cambios sobre filas ya existentes en prod requieren patch aparte (ver
-  `_archive/patch-flujo-liso.sql` como plantilla de UPSERT seguro).
-- El contenido de Fase 2 (Sprint B) quedó cargado en estado **borrador**:
-  se revisa y publica desde el panel `/conocimiento`.
+- El panel `/conocimiento` se retiró (la ruta redirige a `/`). El seed de
+  `lib/kb/seed/` solo lo usan las pruebas.
+- Si se retoma la KB, los cambios sobre filas ya existentes en prod requieren
+  un patch aparte (ver `_archive/patch-flujo-liso.sql` como plantilla de
+  UPSERT seguro).
 
 ## Velli BI: migraciones de octubre 2026 y desfases
 
@@ -134,7 +169,12 @@ consentimientos versionados por clienta, pruebas de sensibilidad y el trigger
 ## Aplicar cambios futuros
 
 1. Crear `migration-<nombre>.sql` en este directorio (idempotente con
-   `IF NOT EXISTS` y `DROP ... IF EXISTS` donde aplique).
+   `IF NOT EXISTS` y `DROP ... IF EXISTS` donde aplique), con consultas de
+   verificación de solo lectura al final.
+   - Funciones nuevas: en Supabase los privilegios por defecto dan EXECUTE
+     directo a `anon` y `authenticated`, así que `REVOKE ... FROM PUBLIC` no
+     basta. Revoca `anon` explícitamente, y también `authenticated` si la app
+     no la llama con sesión.
 2. Aplicar manualmente en SQL Editor en cada entorno (dev, staging, prod).
 3. Después del rollout, regenerar `schema.sql` con el comando `--db-url` de
    arriba.
@@ -161,3 +201,5 @@ consentimientos versionados por clienta, pruebas de sensibilidad y el trigger
 - **No incluido todavía**: event trigger que dispara `rls_auto_enable` (vive
   en schema `pg_catalog`/sistema). No bloquea hoy porque las tablas existentes
   ya tienen RLS; solo afectaría a tablas futuras creadas sin RLS explícito.
+- **Desfase**: no incluye las migraciones 1 a 13 de «Migraciones aplicadas
+  hasta el Paso 5».

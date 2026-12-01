@@ -1,12 +1,14 @@
 # Velli Pro
 
-SaaS multi-tenant para estilistas capilares: diagnóstico capilar con IA,
-fichero de clientas (CRM), agenda, reportes y PDF de resultados con la marca
-del salón. PWA mobile-first.
+SaaS multi-tenant para estudios de belleza de una o varias especialidades
+(peluquería, barbería, uñas, cejas y pestañas): atención con cotizador de
+costos y comisiones, fichero de clientes (CRM), agenda, vitrina pública,
+reportes y PDF con la marca del estudio. PWA mobile-first.
 
-**Stack:** Next.js 16 (Turbopack) · React 19 · TypeScript · Tailwind 4 ·
-Supabase (Auth, Postgres con RLS, Storage) · Bold (suscripciones prepago) ·
-Claude Sonnet (análisis capilar; si falla, diagnóstico manual).
+**Stack:** Next.js 16 · React 19 · TypeScript · Tailwind 4 · Supabase (Auth,
+Postgres con RLS, Storage) · Upstash Redis (rate limit) · Bold (suscripciones
+prepago) · Sentry. El análisis capilar con IA se retiró: la app no usa
+proveedores de IA.
 
 ## Desarrollo
 
@@ -16,14 +18,20 @@ npm run dev
 ```
 
 Abre [http://localhost:3000](http://localhost:3000). Variables de entorno en
-`.env.local` (Supabase URL/keys, Bold, claves de IA — ver route handlers en
-`app/api/`).
+`.env.local`: copia `.env.local.example` (Supabase, Upstash y Bold).
+
+Antes de dar una tarea por terminada: `npm run typecheck`, `npm test` y
+`npx next build --webpack`. En Windows el build local va con `--webpack`
+porque Turbopack falla por un bloqueo de puertos de WinNAT (ver `AGENTS.md`).
 
 ## Documentación interna
 
 - `AGENTS.md` / `CLAUDE.md` — convenciones para agentes de código.
-- `supabase/README.md` — schema, migraciones y cómo regenerar `schema.sql`.
+- `supabase/README.md` — schema, migraciones aplicadas y cómo regenerar
+  `schema.sql`.
 - `PAGOS.md` — modelo de suscripciones prepago con Bold.
+- `docs/AUDITORIA_INTEGRAL_POST_PASO5.md` — auditoría posterior al Paso 5 y
+  blindaje previo a la Ola D2.
 
 ## Deploy
 
