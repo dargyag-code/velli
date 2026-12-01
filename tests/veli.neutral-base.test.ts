@@ -6,26 +6,29 @@ import { NOMBRE_MARCA } from '@/lib/sitio';
 
 const ROOT = path.resolve(__dirname, '..');
 
-describe('Base Neutra Veli · Tokens semánticos, limpieza y marca Veli', () => {
+describe('Veli · Estudio Pop · Tokens semánticos, limpieza y marca Veli', () => {
   it('elimina por completo /design-lab y cualquier excepción en proxy.ts', () => {
     expect(existsSync(path.join(ROOT, 'app/design-lab'))).toBe(false);
     const proxy = readFileSync(path.join(ROOT, 'proxy.ts'), 'utf8');
     expect(proxy).not.toContain('design-lab');
   });
 
-  it('define los tokens blancos/neutros en globals.css sin violeta IA ni tipografías retiradas', () => {
+  it('define los tokens de Estudio Pop en globals.css sin violeta IA ni tipografías retiradas', () => {
     const css = readFileSync(path.join(ROOT, 'app/globals.css'), 'utf8');
-    expect(css).toContain('--color-canvas: #FAFAFA');
+    expect(css).toContain('--color-canvas: #F7F6F2');
     expect(css).toContain('--color-surface: #FFFFFF');
-    expect(css).toContain('--color-surface-subtle: #F4F4F5');
-    expect(css).toContain('--color-border: #E4E4E7');
-    expect(css).toContain('--color-ink: #111111');
-    expect(css).toContain('--color-ink-muted: #52525B');
-    expect(css).toContain('--color-ink-subtle: #71717A');
-    expect(css).toContain('--color-primary: #111111');
-    expect(css).toContain('--color-ok: #15803D');
-    expect(css).toContain('--color-alert: #B45309');
-    expect(css).toContain('--color-error: #DC2626');
+    expect(css).toContain('--color-surface-subtle: #F0EFEA');
+    expect(css).toContain('--color-border: #E5E2DC');
+    expect(css).toContain('--color-ink: #151828');
+    expect(css).toContain('--color-ink-muted: #5C6075');
+    expect(css).toContain('--color-ink-subtle: #5C6075');
+    expect(css).toContain('--color-primary: #2457FF');
+    expect(css).toContain('--color-ok: #12A16B');
+    expect(css).toContain('--color-alert: #FFE57F');
+    expect(css).toContain('--color-error: #D92D4B');
+    // Sin restos de la Base Neutra monocromática.
+    expect(css).not.toContain('--color-canvas: #FAFAFA');
+    expect(css).not.toContain('--color-primary: #111111');
 
     expect(css).not.toContain('--bi-smart');
     expect(css).not.toMatch(/#7C3AED/i);
