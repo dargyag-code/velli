@@ -17,7 +17,15 @@ const NO_STORE_HEADERS = {
 export async function POST(req: Request) {
   const hdrs = await headers();
   const ip = extraerIpDesdeHeaders(hdrs);
-  const rl = await checkRateLimit(publicOrderLimiter(), `public_order:${ip}`);
+  const rl = await checkRateLimit(publicOrderLimiter(), `public_order:${ip}`, {
+    failClosedEnProduccion: true,
+  });
+  if (rl.unavailable) {
+    return Response.json(
+      { error: 'No pudimos recibir el pedido en este momento. Intenta de nuevo en unos minutos.' },
+      { status: 503, headers: { ...NO_STORE_HEADERS, 'Retry-After': '60' } }
+    );
+  }
   if (!rl.ok) {
     return Response.json(
       { error: 'Demasiados pedidos desde tu red. Espera unos minutos e intenta de nuevo.' },

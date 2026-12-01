@@ -114,6 +114,7 @@ vi.mock('@/lib/api/rateLimit', () => ({
   checkRateLimit: simulados.checkRateLimit,
   invitacionesEquipoLimiter: () => null,
   invitacionPublicaLimiter: () => null,
+  equipoMiembrosLimiter: () => null,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => simulados.admin.actual,

@@ -1,19 +1,31 @@
 import { requireUser } from '@/lib/api/auth';
+import { checkRateLimit, estadoPagoLimiter } from '@/lib/api/rateLimit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPaymentProvider } from '@/lib/payments';
 
 // ── GET /api/pagos/estado?ref=… ────────────────────────────────────────────
 // Estado de un pago propio + reconciliación activa: si sigue pending,
 // consulta al proveedor directamente — cubre el caso "pagué pero el webhook
-// no ha llegado" cuando la estilista vuelve del checkout. La aplicación del
-// pago pasa por la MISMA RPC idempotente que el webhook: si ambos caminos
-// corren, el segundo es no-op.
+// no ha llegado" cuando la persona titular vuelve del checkout. La aplicación
+// del pago pasa por la MISMA RPC idempotente que el webhook: si ambos caminos
+// corren, el segundo es no-op. La reconciliación llega sin monto (`p_amount`
+// NULL): el estado sale de la API de Bold, consultada con la llave privada.
+// Rate limit por usuario: cada consulta con el pago pendiente llama a Bold.
+// Un 429 la pantalla de confirmación lo trata como "en proceso".
 // Respuesta: { pago, suscripcion: { estado, plan, vence, diasRestantes } }
 
 export async function GET(req: Request) {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   const { user, supabase } = auth;
+
+  const rl = await checkRateLimit(estadoPagoLimiter(), `pagos_estado:${user.id}`);
+  if (!rl.ok) {
+    return Response.json(
+      { error: 'Demasiadas consultas del pago. Espera un momento.' },
+      { status: 429 }
+    );
+  }
 
   const ref = new URL(req.url).searchParams.get('ref');
   if (!ref) {

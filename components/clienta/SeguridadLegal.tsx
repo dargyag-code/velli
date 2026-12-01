@@ -60,13 +60,13 @@ const DOCS: Record<TipoConsentimiento, { titulo: string; href: string }> = {
 };
 
 function fechaCorta(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-ES', {
+  return new Date(iso).toLocaleDateString('es-CO', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONA_HORARIA_NEGOCIO,
   });
 }
 
 function fechaHora(iso: string): string {
-  return new Date(iso).toLocaleString('es-ES', {
+  return new Date(iso).toLocaleString('es-CO', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
     timeZone: ZONA_HORARIA_NEGOCIO,
   });

@@ -235,7 +235,15 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const hdrs = await headers();
   const ip = extraerIpDesdeHeaders(hdrs);
-  const rl = await checkRateLimit(publicOrderLimiter(), `appt_create:${ip}`);
+  const rl = await checkRateLimit(publicOrderLimiter(), `appt_create:${ip}`, {
+    failClosedEnProduccion: true,
+  });
+  if (rl.unavailable) {
+    return Response.json(
+      { error: 'No pudimos agendar la cita en este momento. Intenta de nuevo en unos minutos.' },
+      { status: 503, headers: { ...NO_STORE_HEADERS, 'Retry-After': '60' } }
+    );
+  }
   if (!rl.ok) {
     return Response.json(
       { error: 'Demasiadas solicitudes de cita. Espera unos minutos.' },
