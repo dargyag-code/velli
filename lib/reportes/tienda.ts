@@ -11,8 +11,10 @@
 // De cada pedido suma solo las líneas de producto. La vitrina guarda como
 // `product_cart` cualquier carrito con al menos un producto, aunque traiga
 // servicios; esos servicios se cobran al atenderlos (cotización en Atención),
-// así que sumarlos aquí los contaría dos veces. El puente entre pedidos y
-// servicios va en el Paso 5 (#16).
+// así que sumarlos aquí los contaría dos veces. El puente de solicitudes
+// (#16, `lib/vitrina/puente.ts`) vincula cada pedido con su cita y su
+// atención: el servicio entra a Reportes una sola vez, como cotización
+// cobrada, aunque el pedido también quede `completed`.
 //
 // No toca la nómina: las comisiones salen solo de los servicios cobrados.
 // ══════════════════════════════════════════════════════════════════════════

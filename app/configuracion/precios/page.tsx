@@ -18,6 +18,7 @@ import {
   Clock,
   History,
   KeyRound,
+  FileUp,
 } from 'lucide-react';
 import {
   Btn,
@@ -102,7 +103,6 @@ import {
   especialidadDeServicio,
   nombreCategoriaServicio,
   tieneEspecialidad,
-  type ContextoEspecialidades,
 } from '@/lib/especialidades';
 import {
   crearServicioCatalogo,
@@ -127,13 +127,19 @@ import {
 import SelectorCatalogoColombia, {
   type ItemCatalogoSeleccionado,
 } from '@/components/catalogos/SelectorCatalogoColombia';
-import TarjetaGuiaMedicionVertical from '@/components/datos/TarjetaGuiaMedicionVertical';
 import PanelAccesoEquipo, { useResumenEquipo } from '@/components/equipo/PanelAccesoEquipo';
 import ModalInvitacionEquipo, {
   type SolicitudInvitacion,
 } from '@/components/equipo/ModalInvitacionEquipo';
 import { codigoErrorDesdeSql, mensajeErrorInvitacion } from '@/lib/equipo/invitaciones';
 import { describirCupoEspecialistas } from '@/lib/equipo/cupos';
+import { canCalibrateCosts } from '@/lib/organizations/rbac';
+import { tiposInsumoPorContexto } from '@/lib/catalogo/tiposInsumo';
+import {
+  ImportadorInsumosCsv,
+  ImportadorServiciosCsv,
+  type ResultadoImportacionCatalogo,
+} from '@/components/catalogo/ImportadorCatalogoCsv';
 
 type PestanaPrecios = 'servicios' | 'quimica' | 'comisiones';
 
@@ -156,28 +162,6 @@ const ETIQUETAS_VARIABLE: Record<ClaveVariable, string> = {
   estado: 'Estado de la fibra',
   canas: 'Porcentaje de canas',
 };
-
-function obtenerTiposProductoPorVertical(
-  contexto: ContextoEspecialidades
-): Array<{ valor: TipoProductoSalon; etiqueta: string }> {
-  // Un salón híbrido con peluquería conserva los tipos químicos (#24).
-  if (tieneEspecialidad(contexto, 'hair_studio')) {
-    return [
-      { valor: 'tinte', etiqueta: 'Tinte' },
-      { valor: 'oxidante', etiqueta: 'Oxidante / revelador' },
-      { valor: 'decolorante', etiqueta: 'Decolorante' },
-      { valor: 'matizador', etiqueta: 'Matizador / toner' },
-      { valor: 'tratamiento', etiqueta: 'Tratamiento / plex' },
-      { valor: 'otro', etiqueta: 'Otro insumo' },
-    ];
-  }
-  return [
-    { valor: 'tratamiento', etiqueta: 'Insumo principal' },
-    { valor: 'otro', etiqueta: 'Kit / desechables' },
-    { valor: 'oxidante', etiqueta: 'Preparador / solución' },
-    { valor: 'tinte', etiqueta: 'Gel / pigmento' },
-  ];
-}
 
 const OPCIONES_REDONDEO: Array<{ valor: number; etiqueta: string }> = [
   { valor: 1000, etiqueta: '$1.000' },
@@ -262,6 +246,9 @@ export default function ConfiguracionPreciosPage() {
   const [procesandoEstId, setProcesandoEstId] = useState<string | null>(null);
   const [miembrosOrg, setMiembrosOrg] = useState<MiembroOrganizacionConPerfil[]>([]);
   const [rolOrg, setRolOrg] = useState<MiembroOrganizacionConPerfil['role'] | null>(null);
+  const [organizacionId, setOrganizacionId] = useState<string | null>(null);
+  // Importador CSV abierto (#02 fase 2): servicios, insumos o ninguno.
+  const [importadorCsv, setImportadorCsv] = useState<'servicios' | 'insumos' | null>(null);
   const [solicitudInvitacion, setSolicitudInvitacion] = useState<SolicitudInvitacion | null>(null);
   // Equipo con acceso (#05, #06): se lee al abrir «Equipo y comisiones».
   const {
@@ -329,8 +316,9 @@ export default function ConfiguracionPreciosPage() {
   const categoriasNuevoServicio = ESPECIALIDADES[especialidadNuevoServicio].categoriasServicio;
   const categoriasDisponibles =
     ESPECIALIDADES[servicioEspecialidadEdit ?? verticalOrg].categoriasServicio;
+  // Misma lista que usa el importador CSV de insumos (#24, #02 fase 2).
   const tiposProductoDisponibles = useMemo(
-    () => obtenerTiposProductoPorVertical(contextoEspecialidadesOrg),
+    () => tiposInsumoPorContexto(contextoEspecialidadesOrg),
     [contextoEspecialidadesOrg]
   );
 
@@ -356,6 +344,7 @@ export default function ConfiguracionPreciosPage() {
       setVerticalesCargadas(verticalesActivasCarga);
       setVerticalExplorador(verticalActiva);
       setRolOrg(orgCtx?.role ?? null);
+      setOrganizacionId(orgCtx?.id ?? null);
       if (orgCtx?.id) {
         listarMiembrosOrganizacionCliente(supabase, orgCtx.id)
           .then(setMiembrosOrg)
@@ -448,6 +437,55 @@ export default function ConfiguracionPreciosPage() {
   const historialPorInsumo = useMemo(
     () => historialComprasPorInsumo(movimientosCompra ?? []),
     [movimientosCompra]
+  );
+
+  // Importar servicios e insumos por CSV (#02 fase 2): solo owner / manager.
+  // La página ya es solo de administración y el endpoint vuelve a exigirlo.
+  const puedeImportarCatalogo = Boolean(
+    organizacionId &&
+      rolOrg &&
+      canCalibrateCosts({ role: rolOrg, active: true, organizationId: organizacionId })
+  );
+
+  const serviciosExistentesImportacion = useMemo(
+    () =>
+      servicios.map((s) => ({
+        nombre: s.nombre,
+        especialidad: especialidadDeServicio(s, contextoEspecialidadesOrg),
+        activo: s.activo,
+      })),
+    [servicios, contextoEspecialidadesOrg]
+  );
+
+  const insumosExistentesImportacion = useMemo(
+    () => productos.map((p) => ({ nombre: p.nombre, marca: p.marca ?? null, activo: p.activo })),
+    [productos]
+  );
+
+  const recargarTrasImportar = useCallback(
+    async (tipo: 'servicios' | 'insumos', resultado: ResultadoImportacionCatalogo) => {
+      if (resultado.insertados === 0) return;
+      try {
+        if (tipo === 'servicios') {
+          const [svcs, plantillas] = await Promise.all([
+            listarServiciosSalon({ soloActivos: false }),
+            listarPlantillasVigentes(),
+          ]);
+          const pMap: Record<string, PlantillaPrecio> = {};
+          for (const p of plantillas) {
+            if (!p.vigenteHasta) pMap[p.servicioId] = p;
+          }
+          setServicios(svcs);
+          setPlantillasMap(pMap);
+        } else {
+          setProductos(await listarProductosSalon({ soloActivos: false }));
+        }
+      } catch (err) {
+        console.error('[precios.importarCsv.recargar]', err);
+        showToast('Importación lista. Recarga la página para ver los cambios.', 'info');
+      }
+    },
+    []
   );
 
   const servicioActual = useMemo(
@@ -1434,8 +1472,6 @@ export default function ConfiguracionPreciosPage() {
           </button>
         </div>
 
-        {!cargandoVertical && <TarjetaGuiaMedicionVertical vertical={verticalOrg} />}
-
         {pestana === 'servicios' && (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">
             <div className="flex flex-wrap justify-between items-center gap-2">
@@ -1457,6 +1493,20 @@ export default function ConfiguracionPreciosPage() {
                 >
                   <Sparkles size={13} /> Importar desde catálogo Colombia
                 </button>
+                {puedeImportarCatalogo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportadorCsv('servicios');
+                      setImportandoCatalogo(false);
+                      setCreandoServicio(false);
+                    }}
+                    disabled={cargando}
+                    className="min-h-[40px] px-3.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <FileUp size={13} /> Importar CSV
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2055,17 +2105,29 @@ export default function ConfiguracionPreciosPage() {
             )}
 
             <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                  <Package size={17} className="text-[#111111]" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
+                    <Package size={17} className="text-[#111111]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                      {hairClinical.packActivo
+                        ? 'Catálogo químico ($/g y $/ml)'
+                        : 'Catálogo de insumos del estudio'}
+                    </h2>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                    {hairClinical.packActivo
-                      ? 'Catálogo químico ($/g y $/ml)'
-                      : 'Catálogo de insumos del estudio'}
-                  </h2>
-                </div>
+                {puedeImportarCatalogo && (
+                  <button
+                    type="button"
+                    onClick={() => setImportadorCsv('insumos')}
+                    disabled={cargando}
+                    className="min-h-[40px] px-3.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <FileUp size={13} /> Importar CSV
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3236,6 +3298,27 @@ export default function ConfiguracionPreciosPage() {
         cupoLleno={resumenEquipo?.cupo.lleno ?? false}
         onInvitado={() => void recargarEquipo()}
       />
+
+      {puedeImportarCatalogo && organizacionId && (
+        <>
+          <ImportadorServiciosCsv
+            abierto={importadorCsv === 'servicios'}
+            onCerrar={() => setImportadorCsv(null)}
+            organizationId={organizacionId}
+            contexto={contextoEspecialidadesOrg}
+            serviciosExistentes={serviciosExistentesImportacion}
+            onImportado={(resultado) => void recargarTrasImportar('servicios', resultado)}
+          />
+          <ImportadorInsumosCsv
+            abierto={importadorCsv === 'insumos'}
+            onCerrar={() => setImportadorCsv(null)}
+            organizationId={organizacionId}
+            contexto={contextoEspecialidadesOrg}
+            insumosExistentes={insumosExistentesImportacion}
+            onImportado={(resultado) => void recargarTrasImportar('insumos', resultado)}
+          />
+        </>
+      )}
     </div>
   );
 }

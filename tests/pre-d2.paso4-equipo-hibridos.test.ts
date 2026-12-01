@@ -134,8 +134,9 @@ import { GET as listarEquipo } from '@/app/api/equipo/miembros/route';
 
 const RAIZ = process.cwd();
 
+/** Fuente con saltos de línea LF: en Windows, Git deja el checkout en CRLF. */
 function leer(rutaRelativa: string): string {
-  return readFileSync(path.join(RAIZ, rutaRelativa), 'utf8');
+  return readFileSync(path.join(RAIZ, rutaRelativa), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function sha256(texto: string): string {

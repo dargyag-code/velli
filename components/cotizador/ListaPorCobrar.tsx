@@ -44,6 +44,11 @@ import {
   type ProductoSalon,
   type ComisionSalon,
 } from '@/lib/cotizador';
+import {
+  aplicarConsumoMedidoACotizacion,
+  type ConsumoRegistrado,
+} from '@/lib/medicion/consumo';
+import { listarConsumosRegistrados } from '@/lib/medicion/cliente';
 
 export interface ListaPorCobrarProps {
   clientaId?: string;
@@ -78,6 +83,7 @@ export default function ListaPorCobrar({
   onCountChange,
 }: ListaPorCobrarProps) {
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
+  const [consumosMedidos, setConsumosMedidos] = useState<Record<string, ConsumoRegistrado>>({});
   const [rolEfectivo, setRolEfectivo] = useState<OrgRole | null>(rolProp ?? null);
   const [verticalEfectiva, setVerticalEfectiva] = useState<VerticalSalon>(
     verticalProp ?? 'hair_studio'
@@ -186,6 +192,13 @@ export default function ListaPorCobrar({
       setCotizaciones(cots);
       onCountChange?.(cots.length);
       setEstilistas(ests);
+      // Consumo medido en la atención (#26): si existe, el cobro lo usa como
+      // costo de las cotizaciones que no lo traen congelado.
+      setConsumosMedidos(
+        await listarConsumosRegistrados(cots.map((c) => c.id)).catch(
+          () => ({}) as Record<string, ConsumoRegistrado>
+        )
+      );
 
       setEstilistaPorCotizacion((prev) => {
         const next: Record<string, string> = { ...prev };
@@ -248,7 +261,7 @@ export default function ListaPorCobrar({
     const srv = cot.servicioId ? serviciosMap[cot.servicioId] : undefined;
     const plant = cot.servicioId ? plantillasMap[cot.servicioId] : undefined;
     return resolverInstantaneaCobroCotizacion({
-      cotizacion: cot,
+      cotizacion: aplicarConsumoMedidoACotizacion(cot, consumosMedidos[cot.id]),
       precioCobrado,
       estilistaFinalId,
       servicio: srv ?? null,

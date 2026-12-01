@@ -39,6 +39,12 @@ export const NIVELES_PRECISION_VELI: readonly NivelPrecisionOperativa[] = [
   },
 ] as const;
 
+/**
+ * La guía de medición vive en Atención (`/`) como barra plegable (#26); si
+ * se cierra, queda como un chip y se recuerda en este `localStorage`.
+ */
+export const CLAVE_GUIA_MEDICION_ATENCION_CERRADA = 'veli.atencion.guia_medicion.cerrada';
+
 export interface GuiaMedicionVertical {
   readonly vertical: VerticalSalon;
   readonly nombreVertical: string;
@@ -93,14 +99,14 @@ export const GUIA_MEDICION_POR_VERTICAL: Record<VerticalSalon, GuiaMedicionVerti
     nombreVertical: ESPECIALIDADES.nail_bar.nombre,
     titulo: 'Control de estructuras por largo, kits monodosis y tiempos de mesa',
     queMedir: [
-      'Rendimiento real de cada frasco de monómero, polímero, polygel, base rubber y blíster de pestañas.',
+      'Rendimiento real de cada frasco de monómero, polímero, polygel, base rubber y caja de tips.',
       'Minutos adicionales según largo de estructura (#1–#2 vs. #4+) y nivel de nail art.',
       'Cumplimiento del ciclo de mantenimiento a 18–21 días antes de cobrar set nuevo.',
     ],
     herramientasSimples: [
-      'Fecha de apertura escrita en cada envase de gel, adhesivo o polímero',
+      'Fecha de apertura escrita en cada envase de gel, pegamento para tips o polímero',
       'Tabla visual de largos (#1 a #5+) y niveles de decoración en mesa',
-      'Higrómetro básico para controlar humedad/temperatura del adhesivo de pestañas',
+      'Temporizador de curado UV/LED por capa (base, color y top)',
     ],
     beneficioNegocio:
       'Evita que sets largos o diseños a mano alzada tarden 3 horas cobrándose como set básico y controla el costo real de limas y bolsas de esterilización.',

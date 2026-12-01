@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
+  Calendar,
   Check,
   CheckCircle2,
   Copy,
@@ -10,6 +12,7 @@ import {
   Package,
   Plus,
   ShoppingBag,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,7 +21,7 @@ import VelvetImageUploader from '@/components/v2/VelvetImageUploader';
 import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
 import { APP_URL } from '@/lib/sitio';
 import { showToast } from '@/lib/toast';
-import { formatDate } from '@/lib/utils';
+import { contarConPlural, formatDate } from '@/lib/utils';
 import { enlaceWhatsApp } from '@/lib/whatsapp';
 import {
   actualizarCatalogProduct,
@@ -27,6 +30,7 @@ import {
   eliminarCatalogProduct,
   listarCatalogProductsOrg,
   listarPublicOrdersOrg,
+  listarVinculosPedidos,
   obtenerOrganizacionActivaPanel,
   puedeTransicionarEstadoPedido,
   type CatalogProduct,
@@ -35,7 +39,27 @@ import {
   type PublicOrder,
   type PublicOrderStatus,
   type VariantGroupKind,
+  type VinculosPedidosVitrina,
 } from '@/lib/vitrina';
+import {
+  construirUrlAgendarPedido,
+  construirUrlAtencionPedido,
+  descripcionPuentePedido,
+  resolverPuentePedido,
+  resumirPuenteVitrina,
+  textoFechaCitaPedido,
+  type PuentePedido,
+  type TonoPuentePedido,
+  type VinculoCitaPedido,
+} from '@/lib/vitrina/puente';
+
+const CLASES_TONO_PUENTE: Record<TonoPuentePedido, string> = {
+  neutro: 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]',
+  ok: 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/30',
+  alerta: 'bg-[#FFFBEB] text-[#B45309] border-[#B45309]/30',
+};
+
+const SIN_VINCULOS: VinculosPedidosVitrina = { citas: {}, cotizaciones: {} };
 
 const STATUS_META: Record<
   PublicOrderStatus,
@@ -65,6 +89,7 @@ export default function VitrinaPanelPage() {
   const [tab, setTab] = useState<'pedidos' | 'productos'>('pedidos');
 
   const [orders, setOrders] = useState<PublicOrder[]>([]);
+  const [vinculos, setVinculos] = useState<VinculosPedidosVitrina>(SIN_VINCULOS);
   const [filtroEstado, setFiltroEstado] = useState<'todos' | PublicOrderStatus>('todos');
   const [actualizandoOrderId, setActualizandoOrderId] = useState<string | null>(null);
 
@@ -101,6 +126,9 @@ export default function VitrinaPanelPage() {
         ]);
         setOrders(listaPedidos);
         setProducts(listaProductos);
+        // Estado de las citas y atenciones vinculadas (#16): si no se puede
+        // leer, cada tarjeta asume el vínculo activo y no ofrece duplicarlo.
+        setVinculos(await listarVinculosPedidos(listaPedidos).catch(() => SIN_VINCULOS));
       }
     } catch (err) {
       console.error('[vitrina.panel]', err);
@@ -133,6 +161,24 @@ export default function VitrinaPanelPage() {
         ? orders
         : orders.filter((o) => o.status === filtroEstado),
     [orders, filtroEstado]
+  );
+
+  // Puente de solicitudes de servicio (#16): en qué va cada pedido con servicios.
+  const puentePorPedido = useMemo(() => {
+    const mapa = new Map<string, { puente: PuentePedido; cita: VinculoCitaPedido | null }>();
+    for (const order of orders) {
+      const cita = order.appointmentId ? vinculos.citas[order.appointmentId] ?? null : null;
+      const cotizacion = order.cotizacionId
+        ? vinculos.cotizaciones[order.cotizacionId] ?? null
+        : null;
+      mapa.set(order.id, { puente: resolverPuentePedido(order, { cita, cotizacion }), cita });
+    }
+    return mapa;
+  }, [orders, vinculos]);
+
+  const resumenPuente = useMemo(
+    () => resumirPuenteVitrina([...puentePorPedido.values()].map((v) => v.puente.estado)),
+    [puentePorPedido]
   );
 
   const cambiarEstadoPedido = async (order: PublicOrder, next: PublicOrderStatus) => {
@@ -412,6 +458,18 @@ export default function VitrinaPanelPage() {
               })}
             </div>
 
+            {resumenPuente.solicitudes > 0 && (
+              <p className="m-0 font-sans text-xs text-[#52525B] tabular-nums">
+                Solicitudes de servicio:{' '}
+                <strong className="text-[#111111]">
+                  {contarConPlural(resumenPuente.porAgendar, 'por agendar', 'por agendar')}
+                </strong>{' '}
+                · {contarConPlural(resumenPuente.agendadas, 'agendada', 'agendadas')} ·{' '}
+                {resumenPuente.enAtencion} en atención ·{' '}
+                {contarConPlural(resumenPuente.cobradas, 'cobrada', 'cobradas')} en atención
+              </p>
+            )}
+
             {pedidosFiltrados.length === 0 ? (
               <section className="bg-white rounded-xl border border-[#E4E4E7] p-10 text-center">
                 <MessageCircle size={26} className="text-[#71717A] mx-auto mb-3" />
@@ -431,6 +489,19 @@ export default function VitrinaPanelPage() {
                     `Hola ${order.customerName}, te escribimos de ${org.name} sobre tu pedido ${order.orderCode}.`
                   );
                   const ocupado = actualizandoOrderId === order.id;
+                  const vinculoPuente = puentePorPedido.get(order.id);
+                  const puente = vinculoPuente?.puente ?? null;
+                  const citaPuente = vinculoPuente?.cita ?? null;
+                  const descripcionPuente = puente
+                    ? descripcionPuentePedido(
+                        puente.estado,
+                        textoFechaCitaPedido(citaPuente?.startsAt)
+                      )
+                    : null;
+                  const muestraPuente =
+                    puente !== null &&
+                    puente.estado !== 'sin_servicios' &&
+                    puente.estado !== 'cancelado';
 
                   return (
                     <article
@@ -448,6 +519,13 @@ export default function VitrinaPanelPage() {
                             >
                               {meta.label}
                             </span>
+                            {muestraPuente && puente?.etiqueta && (
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${CLASES_TONO_PUENTE[puente.tono]}`}
+                              >
+                                {puente.etiqueta}
+                              </span>
+                            )}
                             <span className="text-[11px] font-semibold text-[#71717A]">
                               ·{' '}
                               {order.orderType === 'service_inquiry'
@@ -502,6 +580,48 @@ export default function VitrinaPanelPage() {
                           </p>
                         )}
                       </div>
+
+                      {/* Puente de la solicitud de servicio (#16) */}
+                      {muestraPuente && puente && (
+                        <div className="rounded-xl border border-[#E4E4E7] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                          <p className="m-0 min-w-0 flex-1 basis-56 font-sans text-xs text-[#52525B] leading-relaxed">
+                            {descripcionPuente}
+                          </p>
+                          {esAdmin && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {puente.puedeAgendar && (
+                                <Link
+                                  href={construirUrlAgendarPedido(order)}
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1.5 no-underline transition-colors"
+                                >
+                                  <Calendar size={14} />
+                                  <span>Agendar cita</span>
+                                </Link>
+                              )}
+                              {puente.puedeAbrirAtencion && (
+                                <Link
+                                  href={construirUrlAtencionPedido(
+                                    order,
+                                    puente.atencionDesdeCita ? citaPuente : null
+                                  )}
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 no-underline transition-colors"
+                                >
+                                  <Sparkles size={14} />
+                                  <span>Abrir en atención</span>
+                                </Link>
+                              )}
+                              {puente.estado === 'en_atencion' && (
+                                <Link
+                                  href="/?tab=cierre"
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1.5 no-underline transition-colors"
+                                >
+                                  <span>Ir a Por cobrar</span>
+                                </Link>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Acciones operativas */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

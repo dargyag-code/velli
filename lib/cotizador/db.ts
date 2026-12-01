@@ -208,6 +208,8 @@ export interface Cotizacion {
   conMarcaVelli: boolean;
   tokenPublico: string;
   perfilExtendido: Record<string, unknown>;
+  /** Minutos reales de la atención, si se midieron (#26). */
+  duracionRealMin?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -488,6 +490,10 @@ function rowToCotizacion(r: Record<string, unknown>): Cotizacion {
     conMarcaVelli: r.con_marca_velli !== false,
     tokenPublico: String(r.token_publico),
     perfilExtendido: (r.perfil_extendido as Record<string, unknown>) ?? {},
+    duracionRealMin:
+      typeof r.duracion_real_min === 'number' && r.duracion_real_min > 0
+        ? r.duracion_real_min
+        : undefined,
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };

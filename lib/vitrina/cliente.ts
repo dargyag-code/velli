@@ -3,6 +3,11 @@ import type { VerticalSalon } from '@/lib/flags/verticales';
 import { obtenerContextoOrganizacionActivaCliente } from '@/lib/organizations';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { generarSlugProducto, sanitizarVariantesProducto } from './motor';
+import {
+  esUuidPuente,
+  type VinculoCitaPedido,
+  type VinculoCotizacionPedido,
+} from './puente';
 import type {
   CatalogProduct,
   CatalogProductVariant,
@@ -35,6 +40,21 @@ function esTablaInexistente(error: { code?: string } | null): boolean {
     error?.code === '42P01' || error?.code === 'PGRST205' || error?.code === 'PGRST202'
   );
 }
+
+/** Columna o función nueva que aún no existe (migración del Paso 5 sin aplicar). */
+function esEsquemaPendiente(error: { code?: string } | null): boolean {
+  return Boolean(
+    error?.code === '42703' ||
+      error?.code === 'PGRST204' ||
+      error?.code === 'PGRST202' ||
+      error?.code === '42883'
+  );
+}
+
+const COLUMNAS_PEDIDO_BASE =
+  'id, organization_id, order_code, customer_name, customer_phone, order_type, items_json, total_cop, notes, status, created_at';
+/** Con los vínculos del puente de solicitudes (#16). */
+const COLUMNAS_PEDIDO = `${COLUMNAS_PEDIDO_BASE}, appointment_id, cotizacion_id, vinculado_at`;
 
 function rowToCatalogProduct(r: Record<string, unknown>): CatalogProduct {
   return {
@@ -82,6 +102,9 @@ function rowToPublicOrder(r: Record<string, unknown>): PublicOrder {
     notes: typeof r.notes === 'string' ? r.notes : null,
     status: (r.status as PublicOrderStatus) ?? 'sent_to_whatsapp',
     createdAt: String(r.created_at ?? ''),
+    appointmentId: esUuidPuente(r.appointment_id) ? r.appointment_id : null,
+    cotizacionId: esUuidPuente(r.cotizacion_id) ? r.cotizacion_id : null,
+    vinculadoAt: typeof r.vinculado_at === 'string' ? r.vinculado_at : null,
   };
 }
 
@@ -223,20 +246,24 @@ export async function listarPublicOrdersOrg(
   client?: SupabaseClient
 ): Promise<PublicOrder[]> {
   const supabase = getClient(client);
-  const { data, error } = await supabase
-    .from('public_orders')
-    .select(
-      'id, organization_id, order_code, customer_name, customer_phone, order_type, items_json, total_cop, notes, status, created_at'
-    )
-    .eq('organization_id', organizationId)
-    .order('created_at', { ascending: false })
-    .limit(100);
+  const consultar = (columnas: string) =>
+    supabase
+      .from('public_orders')
+      .select(columnas)
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+  let { data, error } = await consultar(COLUMNAS_PEDIDO);
+  if (error && esEsquemaPendiente(error)) {
+    ({ data, error } = await consultar(COLUMNAS_PEDIDO_BASE));
+  }
 
   if (error) {
     if (esTablaInexistente(error)) return [];
     throw error;
   }
-  return (data ?? []).map((r) => rowToPublicOrder(r as Record<string, unknown>));
+  return ((data ?? []) as unknown[]).map((r) => rowToPublicOrder(r as Record<string, unknown>));
 }
 
 export async function actualizarEstadoPublicOrder(
@@ -245,15 +272,147 @@ export async function actualizarEstadoPublicOrder(
   client?: SupabaseClient
 ): Promise<PublicOrder> {
   const supabase = getClient(client);
-  const { data, error } = await supabase
-    .from('public_orders')
-    .update({ status: nextStatus })
-    .eq('id', orderId)
-    .select(
-      'id, organization_id, order_code, customer_name, customer_phone, order_type, items_json, total_cop, notes, status, created_at'
-    )
-    .single();
+  const actualizar = (columnas: string) =>
+    supabase
+      .from('public_orders')
+      .update({ status: nextStatus })
+      .eq('id', orderId)
+      .select(columnas)
+      .single();
+
+  let { data, error } = await actualizar(COLUMNAS_PEDIDO);
+  if (error && esEsquemaPendiente(error)) {
+    ({ data, error } = await actualizar(COLUMNAS_PEDIDO_BASE));
+  }
 
   if (error) throw error;
-  return rowToPublicOrder(data as Record<string, unknown>);
+  return rowToPublicOrder(data as unknown as Record<string, unknown>);
+}
+
+// ── Puente de solicitudes de servicio (#16) ────────────────────────────────
+
+export interface VinculosPedidosVitrina {
+  citas: Record<string, VinculoCitaPedido>;
+  cotizaciones: Record<string, VinculoCotizacionPedido>;
+}
+
+/**
+ * Estado de las citas y atenciones vinculadas a los pedidos, para el
+ * indicador de cada tarjeta. Lo lee `owner`/`manager` (la RLS de
+ * `cotizaciones` no deja leer a especialistas); si algo falla, la tarjeta
+ * asume el vínculo activo y no ofrece acciones que lo dupliquen.
+ */
+export async function listarVinculosPedidos(
+  pedidos: readonly Pick<PublicOrder, 'appointmentId' | 'cotizacionId'>[],
+  client?: SupabaseClient
+): Promise<VinculosPedidosVitrina> {
+  const supabase = getClient(client);
+  const idsCitas = [...new Set(pedidos.map((p) => p.appointmentId).filter(esUuidPuente))];
+  const idsCotizaciones = [
+    ...new Set(pedidos.map((p) => p.cotizacionId).filter(esUuidPuente)),
+  ];
+  const vinculos: VinculosPedidosVitrina = { citas: {}, cotizaciones: {} };
+
+  const [citasRes, cotizacionesRes] = await Promise.all([
+    idsCitas.length > 0
+      ? supabase
+          .from('appointments')
+          .select(
+            'id, status, starts_at, specialist_id, service_id, clienta_id, customer_name, customer_phone'
+          )
+          .in('id', idsCitas)
+      : Promise.resolve({ data: [], error: null }),
+    idsCotizaciones.length > 0
+      ? supabase.from('cotizaciones').select('id, estado').in('id', idsCotizaciones)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (!citasRes.error) {
+    for (const fila of (citasRes.data ?? []) as Array<Record<string, unknown>>) {
+      const id = String(fila.id ?? '');
+      if (!esUuidPuente(id)) continue;
+      vinculos.citas[id] = {
+        id,
+        status: String(fila.status ?? 'confirmed'),
+        startsAt: typeof fila.starts_at === 'string' ? fila.starts_at : null,
+        specialistId: typeof fila.specialist_id === 'string' ? fila.specialist_id : null,
+        serviceId: typeof fila.service_id === 'string' ? fila.service_id : null,
+        clientaId: typeof fila.clienta_id === 'string' ? fila.clienta_id : null,
+        customerName: typeof fila.customer_name === 'string' ? fila.customer_name : null,
+        customerPhone: typeof fila.customer_phone === 'string' ? fila.customer_phone : null,
+      };
+    }
+  }
+  if (!cotizacionesRes.error) {
+    for (const fila of (cotizacionesRes.data ?? []) as Array<Record<string, unknown>>) {
+      const id = String(fila.id ?? '');
+      if (!esUuidPuente(id)) continue;
+      vinculos.cotizaciones[id] = { id, estado: String(fila.estado ?? 'enviada') };
+    }
+  }
+  return vinculos;
+}
+
+export type ResultadoVinculoPedido =
+  | { ok: true }
+  | { ok: false; motivo: 'sin_migracion' | 'invalido' | 'error'; mensaje?: string };
+
+function mensajeErrorVinculo(error: { message?: string } | null): string | undefined {
+  const texto = error?.message ?? '';
+  const separador = texto.indexOf(': ');
+  return separador > 0 ? texto.slice(separador + 2) : undefined;
+}
+
+/**
+ * Vincula un pedido de la vitrina con la cita o la atención que nació de él
+ * (`vincular_pedido_vitrina`). Nunca lanza: la cita o la cotización ya
+ * quedaron guardadas y el vínculo es complementario.
+ */
+export async function vincularPedidoVitrina(
+  params: { pedidoId: string; appointmentId?: string | null; cotizacionId?: string | null },
+  client?: SupabaseClient
+): Promise<ResultadoVinculoPedido> {
+  const citaValida = esUuidPuente(params.appointmentId);
+  const cotizacionValida = esUuidPuente(params.cotizacionId);
+  if (!esUuidPuente(params.pedidoId) || citaValida === cotizacionValida) {
+    return { ok: false, motivo: 'invalido' };
+  }
+  try {
+    const { error } = await getClient(client).rpc('vincular_pedido_vitrina', {
+      p_order_id: params.pedidoId,
+      p_appointment_id: citaValida ? params.appointmentId : null,
+      p_cotizacion_id: cotizacionValida ? params.cotizacionId : null,
+    });
+    if (!error) return { ok: true };
+    if (esEsquemaPendiente(error)) return { ok: false, motivo: 'sin_migracion' };
+    return { ok: false, motivo: 'error', mensaje: mensajeErrorVinculo(error) };
+  } catch {
+    return { ok: false, motivo: 'error' };
+  }
+}
+
+/**
+ * Atención abierta desde una cita: si esa cita vino de una solicitud de la
+ * vitrina, la cotización queda vinculada al mismo pedido. Sin pedido, no
+ * hace nada. Nunca lanza.
+ */
+export async function vincularAtencionDeCitaVitrina(
+  appointmentId: string,
+  cotizacionId: string,
+  client?: SupabaseClient
+): Promise<ResultadoVinculoPedido> {
+  if (!esUuidPuente(appointmentId) || !esUuidPuente(cotizacionId)) {
+    return { ok: false, motivo: 'invalido' };
+  }
+  try {
+    const { error } = await getClient(client).rpc('vincular_atencion_cita_vitrina', {
+      p_appointment_id: appointmentId,
+      p_cotizacion_id: cotizacionId,
+    });
+    if (!error) return { ok: true };
+    if (esEsquemaPendiente(error)) return { ok: false, motivo: 'sin_migracion' };
+    return { ok: false, motivo: 'error', mensaje: mensajeErrorVinculo(error) };
+  } catch {
+    return { ok: false, motivo: 'error' };
+  }
 }

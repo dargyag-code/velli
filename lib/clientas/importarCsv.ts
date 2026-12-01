@@ -25,10 +25,22 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import { numeroWhatsApp } from '@/lib/whatsapp';
+import { BOM_UTF8, extraerValoresPorMapeo, mapearColumnasPorSinonimos } from '@/lib/csv/motor';
 
-export const BOM_UTF8 = '﻿';
+// Motor CSV compartido (BOM UTF-8, Windows-1252, `,` / `;`, RFC 4180): vive
+// en `lib/csv/motor.ts` y lo usan también los importadores de catálogo (#02).
+export {
+  BOM_UTF8,
+  MAX_BYTES_ARCHIVO_CSV,
+  decodificarArchivoCsv,
+  detectarDelimitadorCsv,
+  normalizarEncabezadoCsv,
+  parsearCsv,
+  quitarBom,
+} from '@/lib/csv/motor';
+export type { CodificacionCsv, DelimitadorCsv } from '@/lib/csv/motor';
+
 export const MAX_FILAS_IMPORTACION = 1000;
-export const MAX_BYTES_ARCHIVO_CSV = 2 * 1024 * 1024;
 /** Tope del cuerpo JSON que acepta el endpoint (1.000 filas caben con holgura). */
 export const MAX_BYTES_SOLICITUD_IMPORTACION = 1024 * 1024;
 export const MAX_LARGO_NOTAS = 500;
@@ -101,138 +113,12 @@ export function generarPlantillaCsvClientes(): string {
   return `${BOM_UTF8}${COLUMNAS_PLANTILLA_CLIENTES.join(';')}\r\n`;
 }
 
-// ── Lectura del archivo ────────────────────────────────────────────────────
-
-export type CodificacionCsv = 'utf-8' | 'windows-1252';
-export type DelimitadorCsv = ',' | ';' | '\t';
-
-export function quitarBom(texto: string): string {
-  return texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
-}
-
-/** Texto del archivo: UTF-8 si es válido; si no, Windows-1252 (CSV clásico de Excel). */
-export function decodificarArchivoCsv(bytes: Uint8Array): {
-  texto: string;
-  codificacion: CodificacionCsv;
-} {
-  try {
-    const texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return { texto: quitarBom(texto), codificacion: 'utf-8' };
-  } catch {
-    const texto = new TextDecoder('windows-1252').decode(bytes);
-    return { texto: quitarBom(texto), codificacion: 'windows-1252' };
-  }
-}
-
-/** Separador según la fila de encabezados (fuera de comillas); `,` si no hay ninguno. */
-export function detectarDelimitadorCsv(texto: string): DelimitadorCsv {
-  const conteo: Record<DelimitadorCsv, number> = { ',': 0, ';': 0, '\t': 0 };
-  let enComillas = false;
-  let lineaConContenido = false;
-
-  for (const caracter of quitarBom(texto)) {
-    if (caracter === '"') {
-      enComillas = !enComillas;
-      lineaConContenido = true;
-      continue;
-    }
-    if (enComillas) continue;
-    if (caracter === '\n' || caracter === '\r') {
-      if (lineaConContenido) break;
-      continue;
-    }
-    if (caracter === ',' || caracter === ';' || caracter === '\t') {
-      conteo[caracter] += 1;
-    }
-    if (caracter.trim() !== '') lineaConContenido = true;
-  }
-
-  if (conteo[';'] > 0 && conteo[';'] >= conteo[','] && conteo[';'] >= conteo['\t']) return ';';
-  if (conteo['\t'] > conteo[',']) return '\t';
-  return ',';
-}
-
-/**
- * Parser CSV (RFC 4180): comillas dobles escapadas, separadores y saltos de
- * línea dentro de comillas, finales CRLF, LF o CR. Omite filas vacías,
- * incluidas las de solo separadores (`;;;;`) que deja Excel.
- */
-export function parsearCsv(
-  texto: string,
-  delimitador: DelimitadorCsv = detectarDelimitadorCsv(texto)
-): { delimitador: DelimitadorCsv; filas: string[][] } {
-  const fuente = quitarBom(texto);
-  const filas: string[][] = [];
-  let fila: string[] = [];
-  let campo = '';
-  let enComillas = false;
-  let i = 0;
-
-  const cerrarFila = () => {
-    fila.push(campo);
-    campo = '';
-    if (fila.some((valor) => valor.trim() !== '')) filas.push(fila);
-    fila = [];
-  };
-
-  while (i < fuente.length) {
-    const caracter = fuente[i];
-
-    if (enComillas) {
-      if (caracter === '"') {
-        if (fuente[i + 1] === '"') {
-          campo += '"';
-          i += 2;
-        } else {
-          enComillas = false;
-          i += 1;
-        }
-        continue;
-      }
-      campo += caracter;
-      i += 1;
-      continue;
-    }
-
-    if (caracter === '"' && campo.trim() === '') {
-      campo = '';
-      enComillas = true;
-      i += 1;
-      continue;
-    }
-    if (caracter === delimitador) {
-      fila.push(campo);
-      campo = '';
-      i += 1;
-      continue;
-    }
-    if (caracter === '\r' || caracter === '\n') {
-      cerrarFila();
-      i += caracter === '\r' && fuente[i + 1] === '\n' ? 2 : 1;
-      continue;
-    }
-    campo += caracter;
-    i += 1;
-  }
-
-  if (campo !== '' || fila.length > 0) cerrarFila();
-  return { delimitador, filas };
-}
-
 // ── Mapeo de columnas ──────────────────────────────────────────────────────
 
 export type MapeoColumnasImportacion = Partial<Record<CampoImportacion, number>>;
 export type ValoresFilaImportacion = Partial<Record<CampoImportacion, string>>;
 
-/** Encabezado sin tildes, en minúscula y con espacios simples: "Teléfono_Celular" → "telefono celular". */
-export function normalizarEncabezadoCsv(valor: string): string {
-  return valor
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
+const CAMPOS: readonly CampoImportacion[] = CAMPOS_IMPORTACION.map((c) => c.campo);
 
 const SINONIMOS_CAMPO: Record<CampoImportacion, readonly string[]> = {
   nombre: [
@@ -293,28 +179,7 @@ const SINONIMOS_CAMPO: Record<CampoImportacion, readonly string[]> = {
  * celular"). Cada columna se usa una sola vez; el usuario puede corregirlo.
  */
 export function mapearColumnasAutomatico(encabezados: readonly string[]): MapeoColumnasImportacion {
-  const normalizados = encabezados.map(normalizarEncabezadoCsv);
-  const mapeo: MapeoColumnasImportacion = {};
-  const usadas = new Set<number>();
-
-  for (const pasada of ['exacta', 'contiene'] as const) {
-    for (const { campo } of CAMPOS_IMPORTACION) {
-      if (mapeo[campo] !== undefined) continue;
-      const sinonimos = SINONIMOS_CAMPO[campo];
-      const indice = normalizados.findIndex((encabezado, i) => {
-        if (usadas.has(i) || encabezado === '') return false;
-        if (pasada === 'exacta') return sinonimos.includes(encabezado);
-        return sinonimos.some(
-          (sinonimo) => sinonimo.length >= 4 && ` ${encabezado} `.includes(` ${sinonimo} `)
-        );
-      });
-      if (indice >= 0) {
-        mapeo[campo] = indice;
-        usadas.add(indice);
-      }
-    }
-  }
-  return mapeo;
+  return mapearColumnasPorSinonimos(encabezados, CAMPOS, SINONIMOS_CAMPO);
 }
 
 /** Valores de cada fila de datos (sin el encabezado) según el mapeo elegido. */
@@ -322,16 +187,7 @@ export function extraerValoresFilas(
   filas: readonly (readonly string[])[],
   mapeo: MapeoColumnasImportacion
 ): ValoresFilaImportacion[] {
-  return filas.map((fila) => {
-    const valores: ValoresFilaImportacion = {};
-    for (const { campo } of CAMPOS_IMPORTACION) {
-      const indice = mapeo[campo];
-      if (indice === undefined || indice < 0) continue;
-      const valor = fila[indice];
-      if (typeof valor === 'string') valores[campo] = valor;
-    }
-    return valores;
-  });
+  return extraerValoresPorMapeo(filas, CAMPOS, mapeo);
 }
 
 // ── Normalización de valores ───────────────────────────────────────────────
