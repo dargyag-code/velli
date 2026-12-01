@@ -18,7 +18,6 @@ import {
   LogOut,
   CreditCard,
   Palette,
-  Calculator,
   Store,
   FileUp,
   Plus,
@@ -801,19 +800,6 @@ export default function ConfiguracionPage() {
               sub="Estudio, especialidades y contacto"
               onClick={() => setEditingProfile(true)}
             />
-          )}
-
-          {!esSpecialist && (
-            // En escritorio la barra lateral ya lleva a Servicios y tarifas; en
-            // móvil la barra inferior no lo incluye, así que aquí se conserva.
-            <div className="lg:hidden">
-              <RowVelvet
-                icon={<Calculator size={16} />}
-                title="Servicios y tarifas"
-                sub="Tarifas por servicio, costos de insumos y reglas de comisión"
-                onClick={() => router.push('/configuracion/precios')}
-              />
-            </div>
           )}
 
           {!esSpecialist &&

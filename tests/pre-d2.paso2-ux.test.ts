@@ -850,7 +850,9 @@ describe('Paso 2 · /configuracion: privacidad, consentimientos, ayuda y Tu marc
     expect(fuente).not.toContain('Ir a {etiquetaWorkspace.shortLabel}');
     expect(fuente).not.toContain('Vitrina pública y pedidos web');
     expect(fuente).not.toContain('Menú de servicios, insumos y comisiones');
-    // Servicios y tarifas queda solo en móvil, donde la barra inferior no lo incluye.
-    expect(fuente).toMatch(/<div className="lg:hidden">\s*<RowVelvet\s*icon=\{<Calculator size=\{16\} \/>\}\s*title="Servicios y tarifas"/);
+    // Ola D2: en móvil, Catálogo y equipo se abre desde el Drawer «Más»; el
+    // acceso duplicado solo para móvil ya no existe.
+    expect(fuente).not.toContain('title="Servicios y tarifas"');
+    expect(fuente).not.toContain('<Calculator');
   });
 });

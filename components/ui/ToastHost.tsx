@@ -27,7 +27,7 @@ export default function ToastHost() {
 
   return (
     <div
-      className="fixed inset-x-0 bottom-24 z-[9999] flex flex-col items-center gap-2 px-4 pointer-events-none"
+      className="fixed inset-x-0 bottom-28 z-[9999] flex flex-col items-center gap-2 px-4 pointer-events-none"
       role="status"
       aria-live="polite"
     >

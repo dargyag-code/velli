@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertCircle, ChevronRight, Sparkles } from 'lucide-react';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
 
-// ── Banner global de suscripción (Base Neutra Veli) ─────────────────────────
+// ── Banner global de suscripción (Veli · Estudio Pop) ───────────────────────
 // Solo aparece para administración (owner/manager) cuando hay algo accionable:
 // trial por terminar (≤ 5 días), periodo de gracia (past_due) o plan vencido.
 // Activa / trial holgado = cero ruido.
@@ -20,6 +20,9 @@ interface BannerContent {
   ctaClass: string;
 }
 
+// CTA táctil Cobalto: texto siempre blanco y labio inferior de 3px.
+const CTA_COBALTO = 'tactil bg-primary border-primary-lip text-primary-fg hover:bg-primary-hover';
+
 function contenido(sub: SuscripcionEfectiva): BannerContent | null {
   if (sub.estado === 'expired') {
     return {
@@ -27,9 +30,9 @@ function contenido(sub: SuscripcionEfectiva): BannerContent | null {
       titulo: 'Tu plan venció',
       detalle: 'Tus datos siguen intactos, pero ya no puedes crear registros nuevos.',
       cta: 'Renovar plan',
-      containerClass: 'bg-[#FEF2F2] border-[#DC2626]/30',
-      accentClass: 'text-[#DC2626]',
-      ctaClass: 'bg-[#111111] hover:bg-[#27272A] text-white',
+      containerClass: 'bg-carmesi-suave border-carmesi/30',
+      accentClass: 'text-carmesi',
+      ctaClass: CTA_COBALTO,
     };
   }
   if (sub.estado === 'past_due') {
@@ -38,9 +41,9 @@ function contenido(sub: SuscripcionEfectiva): BannerContent | null {
       titulo: 'Tu plan venció · estás en días de gracia',
       detalle: 'Renueva ahora para seguir registrando clientes, citas y servicios sin interrupción.',
       cta: 'Renovar',
-      containerClass: 'bg-[#FFFBEB] border-[#B45309]/30',
-      accentClass: 'text-[#B45309]',
-      ctaClass: 'bg-[#111111] hover:bg-[#27272A] text-white',
+      containerClass: 'bg-mantequilla-suave border-mantequilla-borde',
+      accentClass: 'text-ink',
+      ctaClass: CTA_COBALTO,
     };
   }
   if (
@@ -62,9 +65,9 @@ function contenido(sub: SuscripcionEfectiva): BannerContent | null {
           : `Tu plan termina ${dias}`,
       detalle: 'Elige un plan para operar sin interrupciones.',
       cta: 'Ver planes',
-      containerClass: 'bg-white border-[#E4E4E7]',
-      accentClass: 'text-[#111111]',
-      ctaClass: 'bg-[#111111] hover:bg-[#27272A] text-white',
+      containerClass: 'bg-surface border-border',
+      accentClass: 'text-ink',
+      ctaClass: CTA_COBALTO,
     };
   }
   return null;
@@ -100,10 +103,10 @@ export default function SubscriptionBanner({ suscripcion }: SubscriptionBannerPr
   if (!c) return null;
 
   return (
-    <div className="border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 lg:px-8 py-2.5">
+    <div className="border-b-[1.5px] border-border bg-canvas px-4 lg:px-8 py-2.5">
       <Link
         href="/planes"
-        className={`max-w-5xl mx-auto rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 no-underline transition-colors ${c.containerClass}`}
+        className={`max-w-5xl mx-auto rounded-control border-[1.5px] px-3.5 py-2.5 flex items-center justify-between gap-3 no-underline transition-colors ${c.containerClass}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span className={`shrink-0 flex items-center ${c.accentClass}`}>{c.icono}</span>
@@ -111,15 +114,15 @@ export default function SubscriptionBanner({ suscripcion }: SubscriptionBannerPr
             <span className={`text-xs font-bold block sm:inline ${c.accentClass}`}>
               {c.titulo}
             </span>
-            <span className="hidden sm:inline text-[#71717A] mx-1.5">·</span>
-            <span className="text-xs text-[#52525B] block sm:inline truncate">
+            <span className="hidden sm:inline text-ink-muted mx-1.5">·</span>
+            <span className="text-xs text-ink-muted block sm:inline truncate">
               {c.detalle}
             </span>
           </div>
         </div>
 
         <span
-          className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 tabular-nums transition-colors ${c.ctaClass}`}
+          className={`h-8 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 tabular-nums ${c.ctaClass}`}
         >
           <span>{c.cta}</span>
           <ChevronRight size={13} />
