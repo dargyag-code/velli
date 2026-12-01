@@ -11,11 +11,20 @@ import {
 } from '@/lib/flags/verticales';
 import type { OrgRole } from './rbac';
 
+/** Grupos del sidebar de escritorio (Veli · Estudio Pop). */
+export type GrupoNavegacion = 'operacion' | 'gestion';
+
+export const ETIQUETAS_GRUPO_NAVEGACION: Record<GrupoNavegacion, string> = {
+  operacion: 'Operación',
+  gestion: 'Gestión',
+};
+
 export interface MainNavTabItem {
   key: 'workspace' | 'agenda' | 'clientas' | 'vitrina' | 'reportes' | 'calibracion';
   href: string;
   label: string;
   shortLabel: string;
+  grupo: GrupoNavegacion;
   allowedRoles: readonly OrgRole[];
 }
 
@@ -109,12 +118,16 @@ export function obtenerEtiquetaWorkspace(
     : obtenerEtiquetaWorkspacePorVertical(vertical);
 }
 
+// Orden del sidebar: Operación (Atención, Agenda, Clientes, Vitrina y pedidos)
+// y Gestión (Catálogo y equipo, Finanzas). Las rutas no cambian: «Finanzas»
+// es /reportes y «Catálogo y equipo» es /configuracion/precios.
 export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
   {
     key: 'workspace',
     href: '/',
     label: ETIQUETA_WORKSPACE_EN_CARGA.label,
     shortLabel: ETIQUETA_WORKSPACE_EN_CARGA.shortLabel,
+    grupo: 'operacion',
     allowedRoles: ['owner', 'manager', 'specialist'],
   },
   {
@@ -122,6 +135,7 @@ export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
     href: '/agenda',
     label: 'Agenda',
     shortLabel: 'Agenda',
+    grupo: 'operacion',
     allowedRoles: ['owner', 'manager', 'specialist'],
   },
   {
@@ -129,6 +143,7 @@ export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
     href: '/clientas',
     label: 'Clientes',
     shortLabel: 'Clientes',
+    grupo: 'operacion',
     allowedRoles: ['owner', 'manager', 'specialist'],
   },
   {
@@ -136,20 +151,23 @@ export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
     href: '/vitrina',
     label: 'Vitrina y pedidos',
     shortLabel: 'Vitrina',
-    allowedRoles: ['owner', 'manager'],
-  },
-  {
-    key: 'reportes',
-    href: '/reportes',
-    label: 'Reportes y nómina',
-    shortLabel: 'Reportes',
+    grupo: 'operacion',
     allowedRoles: ['owner', 'manager'],
   },
   {
     key: 'calibracion',
     href: '/configuracion/precios',
-    label: 'Servicios y tarifas',
-    shortLabel: 'Tarifas',
+    label: 'Catálogo y equipo',
+    shortLabel: 'Catálogo',
+    grupo: 'gestion',
+    allowedRoles: ['owner', 'manager'],
+  },
+  {
+    key: 'reportes',
+    href: '/reportes',
+    label: 'Finanzas',
+    shortLabel: 'Finanzas',
+    grupo: 'gestion',
     allowedRoles: ['owner', 'manager'],
   },
 ] as const;
@@ -194,6 +212,148 @@ export function obtenerTabsNavegacionPorRol(
         }
       : tab
   );
+}
+
+function tabPorClave(key: MainNavTabItem['key']): MainNavTabItem {
+  const tab = MAIN_NAV_TABS.find((t) => t.key === key);
+  if (!tab) throw new Error(`Pestaña desconocida: ${key}`);
+  return tab;
+}
+
+export interface GrupoTabsNavegacion {
+  grupo: GrupoNavegacion;
+  etiqueta: string;
+  tabs: readonly MainNavTabItem[];
+}
+
+/**
+ * Agrupa las pestañas visibles para el sidebar de escritorio en el orden
+ * Operación → Gestión. Un grupo sin pestañas (Gestión para `specialist`) no
+ * aparece.
+ */
+export function agruparTabsNavegacion(
+  tabs: readonly MainNavTabItem[]
+): readonly GrupoTabsNavegacion[] {
+  const orden: readonly GrupoNavegacion[] = ['operacion', 'gestion'];
+  return orden
+    .map((grupo) => ({
+      grupo,
+      etiqueta: ETIQUETAS_GRUPO_NAVEGACION[grupo],
+      tabs: tabs.filter((tab) => tab.grupo === grupo),
+    }))
+    .filter((g) => g.tabs.length > 0);
+}
+
+/**
+ * Acceso a `/configuracion` al pie del sidebar y en la barra móvil: el
+ * especialista solo administra su cuenta, por eso lo ve como «Cuenta».
+ */
+export function obtenerEtiquetaAccesoCuenta(
+  role: OrgRole | null | undefined
+): 'Cuenta' | 'Configuración' {
+  return role === 'specialist' ? 'Cuenta' : 'Configuración';
+}
+
+export type ClaveRanuraBarraMovil = 'workspace' | 'agenda' | 'clientas' | 'reportes' | 'cuenta' | 'mas';
+
+export interface RanuraBarraMovil {
+  key: ClaveRanuraBarraMovil;
+  label: string;
+  /** Ruta del enlace; `null` en «Más», que abre el Drawer en lugar de navegar. */
+  href: string | null;
+}
+
+/**
+ * Barra inferior móvil (390px): 5 ranuras para `owner`/`manager` (Atención,
+ * Agenda, Clientes, Finanzas y Más) y 4 para `specialist` (Atención, Agenda,
+ * Clientes y Cuenta). La ranura de trabajo dice «Atención» en todas las
+ * especialidades; el ícono es el que cambia según la especialidad.
+ */
+export function obtenerRanurasBarraMovil(
+  role: OrgRole | null | undefined
+): readonly RanuraBarraMovil[] {
+  const operacion: RanuraBarraMovil[] = [
+    { key: 'workspace', label: ETIQUETA_WORKSPACE_EN_CARGA.shortLabel, href: tabPorClave('workspace').href },
+    { key: 'agenda', label: tabPorClave('agenda').shortLabel, href: tabPorClave('agenda').href },
+    { key: 'clientas', label: tabPorClave('clientas').shortLabel, href: tabPorClave('clientas').href },
+  ];
+  if (role === 'specialist') {
+    return [...operacion, { key: 'cuenta', label: obtenerEtiquetaAccesoCuenta(role), href: '/configuracion' }];
+  }
+  return [
+    ...operacion,
+    { key: 'reportes', label: tabPorClave('reportes').shortLabel, href: tabPorClave('reportes').href },
+    { key: 'mas', label: 'Más', href: null },
+  ];
+}
+
+/**
+ * Rutas que en móvil se abren desde el Drawer «Más» (Planes se abre desde
+ * Configuración). Estando en ellas, la ranura «Más» queda resaltada.
+ */
+export const RUTAS_DRAWER_MAS = ['/vitrina', '/configuracion', '/planes'] as const;
+
+export function esRutaDelDrawerMas(pathname: string): boolean {
+  const limpio = pathname.trim() || '/';
+  return RUTAS_DRAWER_MAS.some((ruta) => limpio === ruta || limpio.startsWith(`${ruta}/`));
+}
+
+export type TonoAccesoDrawer = 'cielo' | 'mantequilla' | 'menta' | 'rosa';
+
+export interface AccesoDrawerMas {
+  key: 'vitrina' | 'calibracion' | 'configuracion' | 'vitrinaPublica';
+  label: string;
+  descripcion: string;
+  href: string;
+  tono: TonoAccesoDrawer;
+  /** Abre la página pública en otra pestaña. */
+  externo: boolean;
+}
+
+/**
+ * Grilla Bento 2×2 del Drawer «Más» (solo `owner`/`manager`). «Ver mi
+ * vitrina» abre la página pública del estudio en otra pestaña (la interfaz
+ * añade la flecha ↗); sin enlace público todavía, lleva a Vitrina y pedidos
+ * para configurarlo.
+ */
+export function obtenerAccesosDrawerMas(
+  slugPublico?: string | null
+): readonly AccesoDrawerMas[] {
+  const slug = slugPublico?.trim() || null;
+  return [
+    {
+      key: 'vitrina',
+      label: tabPorClave('vitrina').label,
+      descripcion: 'Pedidos y productos',
+      href: '/vitrina',
+      tono: 'cielo',
+      externo: false,
+    },
+    {
+      key: 'calibracion',
+      label: tabPorClave('calibracion').label,
+      descripcion: 'Servicios y comisiones',
+      href: '/configuracion/precios',
+      tono: 'mantequilla',
+      externo: false,
+    },
+    {
+      key: 'configuracion',
+      label: 'Configuración',
+      descripcion: 'Tu cuenta y preferencias',
+      href: '/configuracion',
+      tono: 'menta',
+      externo: false,
+    },
+    {
+      key: 'vitrinaPublica',
+      label: 'Ver mi vitrina',
+      descripcion: 'Tu página pública',
+      href: slug ? `/s/${encodeURIComponent(slug)}` : '/vitrina',
+      tono: 'rosa',
+      externo: Boolean(slug),
+    },
+  ];
 }
 
 /**

@@ -976,7 +976,7 @@ export default function AgendaPage() {
                 Cuenta de especialista pendiente de vinculación
               </h2>
               <p className="m-0 mt-1 text-xs text-[#52525B] leading-relaxed">
-                Por privacidad, tu perfil solo muestra tus propias citas asignadas. Pide al titular del estudio vincular tu cuenta de usuario en Servicios y tarifas → Equipo y comisiones.
+                Por privacidad, tu perfil solo muestra tus propias citas asignadas. Pide al titular del estudio vincular tu cuenta de usuario en Catálogo y equipo → Equipo y comisiones.
               </p>
             </div>
           </section>

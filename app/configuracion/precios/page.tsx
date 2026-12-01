@@ -2780,7 +2780,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
               ) : (
                 <p className="m-0 text-xs text-[#71717A]">
-                  Agrega tus especialistas para liquidar comisiones automáticamente en Reportes y nómina.
+                  Agrega tus especialistas para liquidar comisiones automáticamente en Finanzas.
                 </p>
               )}
             </section>
