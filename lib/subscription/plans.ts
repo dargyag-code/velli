@@ -43,6 +43,8 @@ export interface PlanFeatures {
   topeAnalisisIAMensual: number;
   /** Vitrina (/s/[slug]) y comprobante público (/c/[token]) 100% marca blanca sin sello Veli (Corporativo). */
   cotizacionSinMarca: boolean;
+  /** Rol `manager` (Administración) para el equipo: desde el plan Salón (#05). */
+  rolAdministrador: boolean;
 }
 
 export interface PlanDef {
@@ -91,6 +93,7 @@ export const PLANES: Record<PlanId, PlanDef> = {
       diagnosticoIA: false,
       topeAnalisisIAMensual: 0,
       cotizacionSinMarca: false,
+      rolAdministrador: false,
     },
   },
   pro: {
@@ -121,6 +124,7 @@ export const PLANES: Record<PlanId, PlanDef> = {
       diagnosticoIA: false,
       topeAnalisisIAMensual: 0,
       cotizacionSinMarca: false,
+      rolAdministrador: true,
     },
   },
   pro_ia: {
@@ -150,6 +154,7 @@ export const PLANES: Record<PlanId, PlanDef> = {
       diagnosticoIA: false,
       topeAnalisisIAMensual: 0,
       cotizacionSinMarca: true,
+      rolAdministrador: true,
     },
   },
 };

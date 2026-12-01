@@ -9,6 +9,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import {
   leerVerticalCacheOrganizacionHeader,
+  leerVerticalesActivasCacheOrganizacionHeader,
   suscribirCacheOrganizacionHeader,
 } from '@/lib/organizations/headerCache';
 import {
@@ -43,11 +44,32 @@ export function useVerticalPacks(
     leerVerticalCacheOrganizacionHeader,
     sinCacheEnServidor
   );
+  const verticalesEnCache = useSyncExternalStore(
+    suscribirCacheOrganizacionHeader,
+    leerVerticalesActivasCacheOrganizacionHeader,
+    sinCacheEnServidor
+  );
   const verticalKey = resolverVerticalConocida(org, verticalEnCache);
   const flagsRef = org?.featureFlags ?? null;
+  // Especialidades activas (#24): las de la página y, mientras tanto, las de
+  // la caché de sesión si son de la misma principal. Se comparan por texto
+  // para no recalcular en vano.
+  const verticalPagina = org === null ? null : org?.vertical;
+  const cacheCoincide =
+    verticalPagina === undefined || verticalPagina === null || verticalPagina === verticalEnCache;
+  const listaKey = (
+    org?.verticalesActivas ??
+    (cacheCoincide ? verticalesEnCache : null) ??
+    []
+  ).join(',');
 
   return useMemo(
-    () => resolverPacksVerticalConocida(verticalKey, flagsRef),
-    [verticalKey, flagsRef]
+    () =>
+      resolverPacksVerticalConocida(
+        verticalKey,
+        flagsRef,
+        listaKey ? listaKey.split(',') : null
+      ),
+    [verticalKey, flagsRef, listaKey]
   );
 }

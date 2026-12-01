@@ -30,12 +30,15 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute = path.startsWith('/auth');
   const isPublicQuoteRoute = path === '/c' || path.startsWith('/c/');
   const isPublicStorefrontRoute = path === '/s' || path.startsWith('/s/');
+  // Invitación al equipo (#05): quien la abre aún no tiene cuenta o sesión.
+  const isPublicInvitationRoute = path === '/unirse' || path.startsWith('/unirse/');
   const isPublicRoute =
     isAuthRoute ||
     path.startsWith('/legal') ||
     path.startsWith('/icon') ||
     isPublicQuoteRoute ||
-    isPublicStorefrontRoute;
+    isPublicStorefrontRoute ||
+    isPublicInvitationRoute;
   // /auth/reset-password necesita una sesión de recuperación activa: no debe
   // redirigirse a / aunque el usuario ya esté "autenticado" por el token de
   // recuperación.

@@ -79,6 +79,14 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Invitaciones de equipo por token (#05): ni caché ni indexación.
+        source: '/unirse/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+      {
         source: '/(.*)',
         headers: [
           { key: 'Content-Security-Policy', value: CSP },

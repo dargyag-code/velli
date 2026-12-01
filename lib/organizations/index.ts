@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   esVerticalSalon,
   normalizarVerticalSalon,
+  normalizarVerticalesActivas,
   type VerticalSalon,
 } from '@/lib/flags/verticales';
 import { esOrgRole, type OrgRole, type OrganizationMemberRecord } from './rbac';
@@ -25,6 +26,38 @@ function esTablaInexistenteOrg(error: { code?: string } | null): boolean {
   return Boolean(
     error?.code === '42P01' || error?.code === 'PGRST205' || error?.code === 'PGRST202'
   );
+}
+
+/** Columna que aún no existe porque la migración del Paso 4 no se aplicó. */
+function esColumnaInexistente(error: { code?: string } | null): boolean {
+  return Boolean(error?.code === '42703' || error?.code === 'PGRST204');
+}
+
+/**
+ * Especialidades activas guardadas (`organizations.verticales_activas` · #24).
+ * Si la columna aún no existe o falla la lectura, el estudio trabaja solo su
+ * especialidad principal.
+ */
+async function leerVerticalesActivasOrganizacion(
+  supabase: SupabaseClient,
+  organizationId: string,
+  vertical: VerticalSalon
+): Promise<VerticalSalon[]> {
+  try {
+    const { data, error } = await supabase
+      .from('organizations')
+      .select('verticales_activas')
+      .eq('id', organizationId)
+      .maybeSingle();
+    if (error || !data) return [vertical];
+    const lista = (data as { verticales_activas?: unknown }).verticales_activas;
+    return normalizarVerticalesActivas(
+      vertical,
+      Array.isArray(lista) ? lista.filter((v): v is string => typeof v === 'string') : null
+    );
+  } catch {
+    return [vertical];
+  }
 }
 
 const PRIORIDAD_ROL_SQL: Record<OrgRole, number> = {
@@ -163,6 +196,8 @@ export interface ContextoOrganizacionCliente {
   slug: string;
   name: string;
   vertical: VerticalSalon;
+  /** Especialidades activas en orden canónico; siempre incluye `vertical` (#24). */
+  verticalesActivas: VerticalSalon[];
   featureFlags: Record<string, unknown>;
   city: string | null;
   whatsappPhone: string | null;
@@ -206,13 +241,16 @@ export async function obtenerContextoOrganizacionActivaCliente(
 
   const row = data as Record<string, unknown>;
   const resolvedId = String(row.id ?? mem.organizationId);
+  const vertical = normalizarVerticalSalon(typeof row.vertical === 'string' ? row.vertical : null);
+  const verticalesActivas = await leerVerticalesActivasOrganizacion(supabase, resolvedId, vertical);
 
   return {
     id: resolvedId,
     organizationId: resolvedId,
     slug: typeof row.slug === 'string' ? row.slug : '',
     name: typeof row.name === 'string' ? row.name : '',
-    vertical: normalizarVerticalSalon(typeof row.vertical === 'string' ? row.vertical : null),
+    vertical,
+    verticalesActivas,
     featureFlags: normalizarFeatureFlagsOrganizacion(row.feature_flags),
     city: typeof row.city === 'string' ? row.city : null,
     whatsappPhone: typeof row.whatsapp_phone === 'string' ? row.whatsapp_phone : null,
@@ -221,20 +259,28 @@ export async function obtenerContextoOrganizacionActivaCliente(
 }
 
 /**
- * Actualiza el contexto operativo de la organización (`vertical`, `city`, `name`, `whatsapp_phone`)
- * verificando que Supabase retorne al menos 1 fila afectada. Lanza error explícito si falla
- * la escritura o si RLS/membresía impide afectar filas (0 filas actualizadas).
+ * Actualiza el contexto operativo de la organización (`vertical`, `verticales_activas`,
+ * `city`, `name`, `whatsapp_phone`) verificando que Supabase retorne al menos 1 fila
+ * afectada. Lanza error explícito si falla la escritura o si RLS/membresía impide
+ * afectar filas (0 filas actualizadas).
  */
 export async function actualizarContextoOrganizacionCliente(
   supabase: SupabaseClient,
   params: {
     organizationId: string;
     vertical?: VerticalSalon;
+    /** Especialidades activas (#24). Se guardan junto con `vertical` como principal. */
+    verticalesActivas?: readonly VerticalSalon[];
     city?: string | null;
     name?: string;
     whatsappPhone?: string | null;
   }
-): Promise<{ id: string; vertical: VerticalSalon; city: string | null }> {
+): Promise<{
+  id: string;
+  vertical: VerticalSalon;
+  verticalesActivas: VerticalSalon[];
+  city: string | null;
+}> {
   const orgIdLimpio = params.organizationId?.trim();
   if (!orgIdLimpio) {
     throw new Error('ORG_ID_REQUERIDO: Se requiere organizationId para actualizar la organización.');
@@ -246,6 +292,13 @@ export async function actualizarContextoOrganizacionCliente(
       throw new Error(`VERTICAL_INVALIDA: Vertical no reconocida (${String(params.vertical)}).`);
     }
     patch.vertical = params.vertical;
+  }
+  let verticalesEnviadas: VerticalSalon[] | null = null;
+  if (params.verticalesActivas !== undefined) {
+    const principal = params.vertical ?? params.verticalesActivas[0];
+    verticalesEnviadas = normalizarVerticalesActivas(principal, params.verticalesActivas);
+    patch.verticales_activas = verticalesEnviadas;
+    if (params.vertical === undefined && principal) patch.vertical = principal;
   }
   if (params.city !== undefined) {
     patch.city = params.city?.trim() || null;
@@ -261,11 +314,24 @@ export async function actualizarContextoOrganizacionCliente(
     throw new Error('ORG_PATCH_VACIO: No se enviaron campos para actualizar.');
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('organizations')
     .update(patch)
     .eq('id', orgIdLimpio)
     .select('id, vertical, city');
+
+  // Sin la columna `verticales_activas` (migración del Paso 4 pendiente) se
+  // guarda al menos la especialidad principal.
+  if (error && esColumnaInexistente(error) && 'verticales_activas' in patch) {
+    const { verticales_activas: _omitida, ...patchSinLista } = patch;
+    void _omitida;
+    verticalesEnviadas = null;
+    ({ data, error } = await supabase
+      .from('organizations')
+      .update(patchSinLista)
+      .eq('id', orgIdLimpio)
+      .select('id, vertical, city'));
+  }
 
   if (error) {
     throw new Error(
@@ -280,11 +346,13 @@ export async function actualizarContextoOrganizacionCliente(
   }
 
   const row = data[0] as Record<string, unknown>;
+  const verticalGuardada = normalizarVerticalSalon(
+    typeof row.vertical === 'string' ? row.vertical : (params.vertical ?? null)
+  );
   return {
     id: String(row.id ?? orgIdLimpio),
-    vertical: normalizarVerticalSalon(
-      typeof row.vertical === 'string' ? row.vertical : (params.vertical ?? null)
-    ),
+    vertical: verticalGuardada,
+    verticalesActivas: normalizarVerticalesActivas(verticalGuardada, verticalesEnviadas),
     city: typeof row.city === 'string' ? row.city : null,
   };
 }

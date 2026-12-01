@@ -8,6 +8,27 @@ import {
   requiereConsentimientoQuimicoCotizacion,
 } from '@/lib/cotizador';
 import { todayISO } from '@/lib/utils';
+import { especialidadDeServicio } from '@/lib/especialidades';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+/**
+ * Datos del servicio para decidir el consentimiento químico. Pide también su
+ * especialidad (#24); si la base aún no tiene esa columna, la lee sin ella.
+ */
+async function leerServicioParaConsentimiento(
+  admin: SupabaseClient,
+  servicioId: string
+): Promise<Record<string, unknown> | null> {
+  const consulta = (columnas: string) =>
+    admin.from('servicios_salon').select(columnas).eq('id', servicioId).maybeSingle();
+  const conEspecialidad = await consulta('categoria, usa_formula_color, perfil_extendido, especialidad');
+  const codigo = (conEspecialidad.error as { code?: string } | null)?.code;
+  if (codigo === '42703' || codigo === 'PGRST204') {
+    const sinEspecialidad = await consulta('categoria, usa_formula_color, perfil_extendido');
+    return (sinEspecialidad.data as Record<string, unknown> | null) ?? null;
+  }
+  return (conEspecialidad.data as Record<string, unknown> | null) ?? null;
+}
 
 // ── POST /api/cotizaciones/[token]/aceptar ─────────────────────────────────
 // Registra la aceptación digital de condiciones desde `/c/[token]` dentro de
@@ -104,14 +125,10 @@ export async function POST(
       try {
         const orgIdEfectivo = row.organization_id || row.user_id;
 
-        const [{ data: srvRow }, { data: orgRow }] = await Promise.all([
+        const [srvRow, { data: orgRow }] = await Promise.all([
           row.servicio_id
-            ? admin
-                .from('servicios_salon')
-                .select('categoria, usa_formula_color, perfil_extendido')
-                .eq('id', row.servicio_id)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
+            ? leerServicioParaConsentimiento(admin, row.servicio_id)
+            : Promise.resolve(null),
           orgIdEfectivo
             ? admin
                 .from('organizations')
@@ -125,6 +142,7 @@ export async function POST(
           categoria?: string | null;
           usa_formula_color?: boolean | null;
           perfil_extendido?: Record<string, unknown> | null;
+          especialidad?: string | null;
         } | null;
         const orgTyped = orgRow as { vertical?: string | null } | null;
 
@@ -143,7 +161,16 @@ export async function POST(
           usaFormulaColor: srvTyped?.usa_formula_color ?? null,
           costTrackingMode,
           gramosFormula,
-          verticalOrganizacion: orgTyped?.vertical ?? null,
+          // En un salón híbrido manda la especialidad del servicio (#24).
+          verticalOrganizacion: srvTyped
+            ? especialidadDeServicio(
+                {
+                  especialidad: srvTyped.especialidad ?? null,
+                  perfilExtendido: srvTyped.perfil_extendido ?? null,
+                },
+                { vertical: orgTyped?.vertical ?? null }
+              )
+            : (orgTyped?.vertical ?? null),
         });
 
         if (aplicaConsentimientoQuimico) {

@@ -617,6 +617,7 @@ export default function ClientaPage() {
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}
+        verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
       />
 
       <section className="bg-white border-b border-[#E4E4E7] relative pt-6 pb-6 px-4 sm:px-6 text-[#111111]">

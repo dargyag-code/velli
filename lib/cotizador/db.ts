@@ -26,7 +26,8 @@ import {
   type ProductoSalonCostoInput,
 } from './costo';
 import { calcularComisionYMargen } from './comision';
-import type { VerticalSalon } from '@/lib/flags/verticales';
+import { esVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import { tieneEspecialidad, type ContextoEspecialidades } from '@/lib/especialidades';
 import { fechaISODesdeValor } from '@/lib/utils';
 
 // ── Tipos de dominio (camelCase) ───────────────────────────────────────────
@@ -71,6 +72,11 @@ export interface ServicioSalon {
   userId: string;
   nombre: string;
   categoria: CategoriaServicioDB;
+  /**
+   * Especialidad del servicio (`servicios_salon.especialidad` · #24). Sin
+   * valor, rige la principal del estudio (`especialidadDeServicio`).
+   */
+  especialidad?: VerticalSalon | null;
   usaFormulaColor: boolean;
   duracionMinutos?: number;
   activo: boolean;
@@ -234,6 +240,27 @@ function esTablaInexistente(error: { code?: string } | null): boolean {
   return error.code === '42P01' || error.code === 'PGRST205' || error.code === 'PGRST202';
 }
 
+/** Columna que aún no existe en la base (migración del Paso 4 pendiente). */
+function esColumnaInexistente(error: { code?: string } | null): boolean {
+  return error?.code === '42703' || error?.code === 'PGRST204';
+}
+
+/**
+ * Sin la columna `servicios_salon.especialidad`, la especialidad viaja en
+ * `perfil_extendido.especialidad` (la migración la copia a la columna).
+ */
+function filaServicioSinColumnaEspecialidad(
+  fila: Record<string, unknown>
+): Record<string, unknown> {
+  const { especialidad, ...resto } = fila;
+  if (!esVerticalSalon(especialidad)) return resto;
+  const perfil =
+    resto.perfil_extendido && typeof resto.perfil_extendido === 'object'
+      ? (resto.perfil_extendido as Record<string, unknown>)
+      : {};
+  return { ...resto, perfil_extendido: { ...perfil, especialidad } };
+}
+
 function obtenerClienteAutenticado(client?: SupabaseClient): SupabaseClient {
   return client ?? (createBrowserSupabaseClient() as unknown as SupabaseClient);
 }
@@ -304,11 +331,18 @@ function rowToEstilista(r: Record<string, unknown>): EstilistaSalon {
 }
 
 function rowToServicioSalon(r: Record<string, unknown>): ServicioSalon {
+  const pe = (r.perfil_extendido as Record<string, unknown>) ?? {};
+  const especialidad = esVerticalSalon(r.especialidad)
+    ? r.especialidad
+    : esVerticalSalon(pe.especialidad)
+      ? pe.especialidad
+      : null;
   return {
     id: String(r.id),
     userId: String(r.user_id),
     nombre: String(r.nombre),
     categoria: (r.categoria as CategoriaServicioDB) ?? 'otro',
+    especialidad,
     usaFormulaColor: Boolean(r.usa_formula_color),
     duracionMinutos: typeof r.duracion_minutos === 'number' ? r.duracion_minutos : undefined,
     activo: Boolean(r.activo),
@@ -660,6 +694,8 @@ export async function crearServicioSalon(
   input: {
     nombre: string;
     categoria?: CategoriaServicioDB;
+    /** Especialidad del servicio (#24). Sin valor, la base usa la principal. */
+    especialidad?: VerticalSalon | null;
     usaFormulaColor?: boolean;
     duracionMinutos?: number | null;
     orden?: number;
@@ -672,20 +708,26 @@ export async function crearServicioSalon(
   const userId = await requerirUserId(supabase);
   const inferido = inferirCategoriaServicio(input.nombre);
 
-  const { data, error } = await supabase
-    .from('servicios_salon')
-    .insert({
-      user_id: userId,
-      nombre: input.nombre.trim(),
-      categoria: input.categoria ?? inferido.categoria,
-      usa_formula_color: input.usaFormulaColor ?? inferido.usaFormulaColor,
-      duracion_minutos: input.duracionMinutos ?? null,
-      orden: input.orden ?? 0,
-      activo: input.activo ?? true,
-      ...(input.perfilExtendido ? { perfil_extendido: input.perfilExtendido } : {}),
-    })
-    .select('*')
-    .single();
+  const fila: Record<string, unknown> = {
+    user_id: userId,
+    nombre: input.nombre.trim(),
+    categoria: input.categoria ?? inferido.categoria,
+    usa_formula_color: input.usaFormulaColor ?? inferido.usaFormulaColor,
+    duracion_minutos: input.duracionMinutos ?? null,
+    orden: input.orden ?? 0,
+    activo: input.activo ?? true,
+    ...(input.perfilExtendido ? { perfil_extendido: input.perfilExtendido } : {}),
+    ...(esVerticalSalon(input.especialidad) ? { especialidad: input.especialidad } : {}),
+  };
+
+  let { data, error } = await supabase.from('servicios_salon').insert(fila).select('*').single();
+  if (error && esColumnaInexistente(error) && 'especialidad' in fila) {
+    ({ data, error } = await supabase
+      .from('servicios_salon')
+      .insert(filaServicioSinColumnaEspecialidad(fila))
+      .select('*')
+      .single());
+  }
   if (error) throw error;
   return rowToServicioSalon(data as Record<string, unknown>);
 }
@@ -695,6 +737,8 @@ export async function actualizarServicioSalon(
   patch: {
     nombre?: string;
     categoria?: CategoriaServicioDB;
+    /** Especialidad del servicio en un salón híbrido (#24). */
+    especialidad?: VerticalSalon;
     usaFormulaColor?: boolean;
     duracionMinutos?: number | null;
     orden?: number;
@@ -712,13 +756,41 @@ export async function actualizarServicioSalon(
   if (patch.orden !== undefined) updateObj.orden = patch.orden;
   if (patch.activo !== undefined) updateObj.activo = patch.activo;
   if (patch.perfilExtendido !== undefined) updateObj.perfil_extendido = patch.perfilExtendido;
+  if (patch.especialidad !== undefined && esVerticalSalon(patch.especialidad)) {
+    updateObj.especialidad = patch.especialidad;
+  }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('servicios_salon')
     .update(updateObj)
     .eq('id', id)
     .select('*')
     .single();
+  if (error && esColumnaInexistente(error) && 'especialidad' in updateObj) {
+    // Sin la columna, la especialidad se guarda en `perfil_extendido` sin
+    // pisar lo que ya tenía el servicio.
+    const { data: actual } = await supabase
+      .from('servicios_salon')
+      .select('perfil_extendido')
+      .eq('id', id)
+      .maybeSingle();
+    const perfilActual =
+      ((actual as { perfil_extendido?: Record<string, unknown> } | null)?.perfil_extendido ?? {});
+    const { especialidad, ...resto } = updateObj;
+    ({ data, error } = await supabase
+      .from('servicios_salon')
+      .update({
+        ...resto,
+        perfil_extendido: {
+          ...perfilActual,
+          ...((resto.perfil_extendido as Record<string, unknown> | undefined) ?? {}),
+          especialidad,
+        },
+      })
+      .eq('id', id)
+      .select('*')
+      .single());
+  }
   if (error) throw error;
   return rowToServicioSalon(data as Record<string, unknown>);
 }
@@ -771,6 +843,9 @@ export async function sembrarServiciosDesdeOnboarding(
       user_id: userId,
       nombre,
       categoria: inf.categoria,
+      // Especialidad del procedimiento del catálogo; sin coincidencia, la
+      // base usa la principal del estudio (#24).
+      especialidad: matchCatalogo?.vertical ?? null,
       usa_formula_color: esSinBascula,
       ...(matchCatalogo ? { duracion_minutos: matchCatalogo.duracion_min } : {}),
       orden: idx,
@@ -789,7 +864,13 @@ export async function sembrarServiciosDesdeOnboarding(
     };
   });
 
-  const { data, error } = await supabase.from('servicios_salon').insert(filas).select('*');
+  let { data, error } = await supabase.from('servicios_salon').insert(filas).select('*');
+  if (error && esColumnaInexistente(error)) {
+    ({ data, error } = await supabase
+      .from('servicios_salon')
+      .insert(filas.map((fila) => filaServicioSinColumnaEspecialidad(fila)))
+      .select('*'));
+  }
   if (error) {
     if (esTablaInexistente(error)) return [];
     throw error;
@@ -1121,16 +1202,17 @@ let sembrandoBaseFinancieraLock: Promise<{
 }> | null = null;
 
 /**
- * Siembra la base operativa inicial de un estudio recién creado respetando su `vertical`:
- * - Solo si `vertical === 'hair_studio'` y `productos_salon` está completamente vacío (`0` filas),
- *   siembra el catálogo químico inicial (`CATALOGO_QUIMICO_SEMILLA`). En `barber_studio`,
- *   `nail_bar`, `spa_estetica` y `beauty_lounge` NO siembra decolorante, tinte, matizante,
- *   peróxido ni alisado capilar, y jamás reinyecta insumos borrados por el negocio.
+ * Siembra la base operativa inicial de un estudio recién creado respetando sus especialidades:
+ * - Solo si `hair_studio` está entre las especialidades activas (#24) y `productos_salon` está
+ *   completamente vacío (`0` filas), siembra el catálogo químico inicial
+ *   (`CATALOGO_QUIMICO_SEMILLA`). Sin peluquería (`barber_studio`, `nail_bar`, `spa_estetica`,
+ *   `beauty_lounge`) NO siembra decolorante, tinte, matizante, peróxido ni alisado capilar, y
+ *   jamás reinyecta insumos borrados por el negocio.
  * - Si `estilistas` está vacío, crea `Especialista principal`.
  * - Si `comisiones` está vacío, crea 1 regla general saludable (`40%` sobre `precio_menos_producto`).
  */
 export async function sembrarBaseFinancieraSalon(
-  vertical: import('@/lib/flags/verticales').VerticalSalon,
+  vertical: VerticalSalon | ContextoEspecialidades,
   client?: SupabaseClient
 ): Promise<{
   productos: ProductoSalon[];
@@ -1138,8 +1220,9 @@ export async function sembrarBaseFinancieraSalon(
   comisiones: ComisionSalon[];
 }> {
   const ejecutar = async () => {
-    const { normalizarVerticalSalon } = await import('@/lib/flags/verticales');
-    const verticalEfectiva = normalizarVerticalSalon(vertical);
+    const contexto: ContextoEspecialidades =
+      typeof vertical === 'string' ? { vertical } : vertical;
+    const trabajaPeluqueria = tieneEspecialidad(contexto, 'hair_studio');
     const supabase = obtenerClienteAutenticado(client);
     const userId = await requerirUserId(supabase);
 
@@ -1160,7 +1243,7 @@ export async function sembrarBaseFinancieraSalon(
       return 'otro';
     };
 
-    if (verticalEfectiva === 'hair_studio' && prodsTodos.length === 0) {
+    if (trabajaPeluqueria && prodsTodos.length === 0) {
       const filasSemilla = CATALOGO_QUIMICO_SEMILLA.map((item) => ({
         user_id: userId,
         nombre: item.nombre,

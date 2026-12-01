@@ -85,6 +85,7 @@ export default function NuevaClientaPage() {
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}
+        verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
       />
 
       <div className="border-b border-[#E4E4E7] px-4 sm:px-6 py-4">

@@ -291,6 +291,7 @@ export default function VitrinaPanelPage() {
         ciudadSalon={org?.city ?? undefined}
         rolOrganizacion={org?.role ?? null}
         verticalOrganizacion={org?.vertical ?? null}
+        verticalesActivasOrganizacion={org?.verticalesActivas}
       />
 
       {/* Sub-header Vitrina y pedidos */}

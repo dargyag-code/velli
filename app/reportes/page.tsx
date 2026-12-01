@@ -57,7 +57,7 @@ import {
   esInsumoSemillaDeOtraEspecialidad,
   esModoSinBasculaServicio,
 } from '@/lib/semilla-financiera';
-import { tieneEspecialidad } from '@/lib/especialidades';
+import { especialidadDeServicio, tieneEspecialidad } from '@/lib/especialidades';
 import {
   calcularMadurezDatosNegocio,
   type ClienteMadurezSnapshot,
@@ -96,9 +96,15 @@ export default function ReportesBIPage() {
   const [ciudadSalon, setCiudadSalon] = useState('Colombia');
   // `undefined` hasta leer la organización: nada de peluquería mientras carga (#01).
   const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);
-  const { hairClinical, etiquetaWorkspace, verticalEfectiva, cargandoVertical } =
-    useVerticalPacks({ vertical: verticalCargada });
+  const [verticalesCargadas, setVerticalesCargadas] = useState<VerticalSalon[] | undefined>(
+    undefined
+  );
+  const { hairClinical, etiquetaWorkspace, verticalEfectiva, verticalesActivas, cargandoVertical } =
+    useVerticalPacks({ vertical: verticalCargada, verticalesActivas: verticalesCargadas });
   const verticalOrg = verticalEfectiva;
+  // Especialidades activas del salón (#24): un híbrido con peluquería conserva
+  // la ficha técnica capilar y el matraz aunque su principal sea otra.
+  const verticalesOrg = verticalesActivas;
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
   const [ajustesCotizaciones, setAjustesCotizaciones] = useState<CotizacionAjuste[]>([]);
   const [liquidacionesNomina, setLiquidacionesNomina] = useState<LiquidacionNomina[]>([]);
@@ -158,7 +164,9 @@ export default function ReportesBIPage() {
       ]);
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
+      const verticalesActivasCarga = orgCtx?.verticalesActivas ?? [verticalActiva];
       setVerticalCargada(verticalActiva);
+      setVerticalesCargadas(verticalesActivasCarga);
       setOrgId(orgCtx?.id ?? null);
       setRolOrg(orgCtx?.role ?? null);
 
@@ -207,7 +215,10 @@ export default function ReportesBIPage() {
           id: String(cl.id ?? ''),
           tieneContacto: Boolean(typeof cl.telefono === 'string' && cl.telefono.trim().length >= 7),
           tieneFichaONotasTecnicas: Boolean(
-            (verticalActiva === 'hair_studio' &&
+            (tieneEspecialidad(
+              { vertical: verticalActiva, verticalesActivas: verticalesActivasCarga },
+              'hair_studio'
+            ) &&
               typeof cl.tipo_cabello_principal === 'string' &&
               cl.tipo_cabello_principal.trim()) ||
               (typeof cl.alergias === 'string' && cl.alergias.trim()) ||
@@ -474,7 +485,11 @@ export default function ReportesBIPage() {
       if (!p.vigenteHasta) plantMap.set(p.servicioId, p);
     }
     return serviciosSalon.some((s) =>
-      esModoSinBasculaServicio(s, plantMap.get(s.id) ?? null, verticalOrg)
+      esModoSinBasculaServicio(
+        s,
+        plantMap.get(s.id) ?? null,
+        especialidadDeServicio(s, { vertical: verticalOrg })
+      )
     );
   }, [serviciosConGramos.length, plantillasSalon, serviciosSalon, verticalOrg]);
 
@@ -486,6 +501,7 @@ export default function ReportesBIPage() {
 
     return calcularMadurezDatosNegocio({
       vertical: verticalOrg,
+      verticalesActivas: verticalesOrg,
       servicios: serviciosSalon.map((s) => {
         const pl = plantMap.get(s.id);
         return {
@@ -494,7 +510,11 @@ export default function ReportesBIPage() {
           duracionMinutos: s.duracionMinutos ?? null,
           tienePlantillaPrecio: Boolean(pl),
           precioBaseCop: pl?.precioBase ?? 0,
-          usaQuimicaOSinBascula: esModoSinBasculaServicio(s, pl ?? null, verticalOrg),
+          usaQuimicaOSinBascula: esModoSinBasculaServicio(
+            s,
+            pl ?? null,
+            especialidadDeServicio(s, { vertical: verticalOrg })
+          ),
         };
       }),
       productos: productosSalon.map((p) => ({
@@ -508,6 +528,7 @@ export default function ReportesBIPage() {
         ),
         esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {
           vertical: verticalOrg,
+          verticalesActivas: verticalesOrg,
         }),
       })),
       cotizacionesCobradas: cotizaciones
@@ -536,11 +557,13 @@ export default function ReportesBIPage() {
     clientesMadurez,
     comisionesSalon,
     verticalOrg,
+    verticalesOrg,
   ]);
 
   // El matraz solo tiene sentido en peluquería; mientras carga, ícono neutro.
   const IconoInsumos =
-    !cargandoVertical && tieneEspecialidad({ vertical: verticalOrg }, 'hair_studio')
+    !cargandoVertical &&
+    tieneEspecialidad({ vertical: verticalOrg, verticalesActivas: verticalesOrg }, 'hair_studio')
       ? FlaskConical
       : Package;
 
@@ -550,6 +573,7 @@ export default function ReportesBIPage() {
         nombreSalon={nombreSalon}
         ciudadSalon={ciudadSalon}
         verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
+        verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesOrg}
       />
       {/* ── Sub-header Reportes y liquidación ─────────────────────────── */}
       <div className="border-b border-[#E4E4E7]">

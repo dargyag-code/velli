@@ -4,7 +4,11 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import { ESPECIALIDADES } from '@/lib/especialidades';
-import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import {
+  normalizarVerticalSalon,
+  normalizarVerticalesActivas,
+  type VerticalSalon,
+} from '@/lib/flags/verticales';
 import type { OrgRole } from './rbac';
 
 export interface MainNavTabItem {
@@ -33,6 +37,18 @@ export const ETIQUETA_WORKSPACE_EN_CARGA: EtiquetaWorkspaceVertical = {
   accionAbrir: 'Ir a atención',
   enMinuscula: 'atención',
   nombreGiro: 'Tu estudio',
+};
+
+/**
+ * Salón híbrido (2 o más especialidades activas · #24): "Atención" a secas,
+ * sin silla, mesa, cabina ni estación, con ícono neutro.
+ */
+export const ETIQUETA_WORKSPACE_HIBRIDO: EtiquetaWorkspaceVertical = {
+  shortLabel: 'Atención',
+  label: 'Atención',
+  accionAbrir: 'Abrir atención',
+  enMinuscula: 'atención',
+  nombreGiro: 'Varias especialidades',
 };
 
 const ETIQUETAS_WORKSPACE_POR_VERTICAL: Record<VerticalSalon, EtiquetaWorkspaceVertical> = {
@@ -78,6 +94,19 @@ export function obtenerEtiquetaWorkspacePorVertical(
 ): EtiquetaWorkspaceVertical {
   const v = normalizarVerticalSalon(vertical);
   return ETIQUETAS_WORKSPACE_POR_VERTICAL[v];
+}
+
+/**
+ * Etiqueta del Workspace según las especialidades activas: con una sola, la
+ * de su estación (*Atención en mesa*…); con dos o más, "Atención" neutra.
+ */
+export function obtenerEtiquetaWorkspace(
+  vertical?: VerticalSalon | string | null,
+  verticalesActivas?: ReadonlyArray<VerticalSalon | string> | null
+): EtiquetaWorkspaceVertical {
+  return normalizarVerticalesActivas(vertical, verticalesActivas).length > 1
+    ? ETIQUETA_WORKSPACE_HIBRIDO
+    : obtenerEtiquetaWorkspacePorVertical(vertical);
 }
 
 export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
@@ -145,7 +174,8 @@ export const MANAGER_BILLING_FALLBACK_ROUTE = '/' as const;
  */
 export function obtenerTabsNavegacionPorRol(
   role: OrgRole | null | undefined,
-  vertical?: VerticalSalon | string | null
+  vertical?: VerticalSalon | string | null,
+  verticalesActivas?: ReadonlyArray<VerticalSalon | string> | null
 ): readonly MainNavTabItem[] {
   const base =
     role === 'specialist'
@@ -153,7 +183,7 @@ export function obtenerTabsNavegacionPorRol(
       : MAIN_NAV_TABS;
 
   if (vertical === undefined) return base;
-  const ws = obtenerEtiquetaWorkspacePorVertical(vertical);
+  const ws = obtenerEtiquetaWorkspace(vertical, verticalesActivas);
 
   return base.map((tab) =>
     tab.key === 'workspace'

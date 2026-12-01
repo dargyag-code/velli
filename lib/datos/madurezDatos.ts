@@ -9,7 +9,11 @@
 // en `/s/[slug]`, `/c/[token]` ni al rol `specialist`.
 // ══════════════════════════════════════════════════════════════════════════
 
-import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import {
+  normalizarVerticalSalon,
+  normalizarVerticalesActivas,
+  type VerticalSalon,
+} from '@/lib/flags/verticales';
 import { contarConPlural } from '@/lib/utils';
 
 export type NivelMadurezDatos = 'inicial' | 'en_progreso' | 'calibrado' | 'avanzado';
@@ -59,6 +63,8 @@ export interface ClienteMadurezSnapshot {
 
 export interface InputMadurezDatosNegocio {
   readonly vertical?: VerticalSalon | string | null;
+  /** Especialidades activas del salón híbrido (#24). */
+  readonly verticalesActivas?: ReadonlyArray<VerticalSalon | string> | null;
   readonly servicios: readonly ServicioMadurezSnapshot[];
   readonly productos: readonly ProductoMadurezSnapshot[];
   readonly cotizacionesCobradas: readonly CotizacionCerradaMadurezSnapshot[];
@@ -145,7 +151,9 @@ export function calcularMadurezDatosNegocio(
   const serviciosActivos = input.servicios.filter((s) => s.activo);
   const usaSinBasculaEnMenu = serviciosActivos.some((s) => s.usaQuimicaOSinBascula);
   const esModoQuimicoSinBascula =
-    usaSinBasculaEnMenu || (serviciosActivos.length === 0 && verticalEfectiva === 'hair_studio');
+    usaSinBasculaEnMenu ||
+    (serviciosActivos.length === 0 &&
+      normalizarVerticalesActivas(verticalEfectiva, input.verticalesActivas).includes('hair_studio'));
 
   const productosActivos = insumosQueCuentanEnCostos(input.productos);
   const cobradasRecientes = input.cotizacionesCobradas.filter((c) =>

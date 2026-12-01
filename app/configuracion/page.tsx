@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Edit3,
@@ -21,6 +21,7 @@ import {
   Calculator,
   Store,
   FileUp,
+  Plus,
 } from 'lucide-react';
 import ImportadorClientesCsv from '@/components/clienta/ImportadorClientesCsv';
 import VelvetTopHeader, {
@@ -52,6 +53,7 @@ import {
   normalizarHexVelvet,
   normalizarSlugOrganizacion,
   obtenerBrandSettingsOrganizacion,
+  obtenerEtiquetaWorkspace,
   obtenerEtiquetaWorkspacePorVertical,
   sincronizarIdentidadEstudioCliente,
   verificarDisponibilidadSlugOrganizacion,
@@ -64,7 +66,16 @@ import { friendlyError } from '@/lib/errors';
 import { getInitials, todayISO } from '@/lib/utils';
 import { APP_HOST, SOPORTE_EMAIL, enlaceSoporte } from '@/lib/sitio';
 import { VERTICALES, type VerticalSalon } from '@/lib/flags';
-import { requiereConsentimientoQuimico } from '@/lib/especialidades';
+import {
+  ESPECIALIDADES,
+  desactivarEspecialidad,
+  especialidadesActivas,
+  requiereConsentimientoQuimico,
+  type EspecialidadesGuardadas,
+} from '@/lib/especialidades';
+import ModalActivarEspecialidad from '@/components/especialidades/ModalActivarEspecialidad';
+import type { OpcionActivarEspecialidad } from '@/lib/hibridos/cambioGiro';
+import type { ResultadoEspecialidad } from '@/lib/hibridos/cliente';
 
 const MAILTO_SOPORTE = enlaceSoporte('Soporte Veli');
 
@@ -120,6 +131,10 @@ export default function ConfiguracionPage() {
   const [sub, setSub] = useState<SuscripcionEfectiva | null>(null);
   const [orgActiva, setOrgActiva] = useState<OrganizacionPanelResumen | null>(null);
   const [savingVertical, setSavingVertical] = useState(false);
+  // #24: especialidad que se quiere activar (abre el modal de 3 opciones) y
+  // la que espera confirmación para desactivarse.
+  const [especialidadPorActivar, setEspecialidadPorActivar] = useState<VerticalSalon | null>(null);
+  const [confirmandoDesactivar, setConfirmandoDesactivar] = useState<VerticalSalon | null>(null);
 
   useEffect(() => {
     getSuscripcionEfectiva().then(setSub).catch(() => {});
@@ -521,32 +536,99 @@ export default function ConfiguracionPage() {
     }
   };
 
-  const cambiarVerticalEstudio = async (nuevaVertical: VerticalSalon) => {
-    if (!orgActiva || orgActiva.role !== 'owner' || savingVertical) return;
-    if (orgActiva.vertical === nuevaVertical) return;
+  // Especialidades activas del estudio (#24), siempre con la principal.
+  const especialidadesOrg = useMemo(
+    () =>
+      especialidadesActivas({
+        vertical: orgActiva?.vertical ?? null,
+        verticalesActivas: orgActiva?.verticalesActivas ?? null,
+      }),
+    [orgActiva?.vertical, orgActiva?.verticalesActivas]
+  );
+  const contextoEspecialidadesOrg = useMemo(
+    () => ({
+      vertical: orgActiva?.vertical ?? especialidadesOrg[0],
+      verticalesActivas: especialidadesOrg,
+    }),
+    [orgActiva?.vertical, especialidadesOrg]
+  );
 
+  const aplicarEspecialidadesGuardadas = (guardadas: EspecialidadesGuardadas) => {
+    setOrgActiva((prev) =>
+      prev
+        ? { ...prev, vertical: guardadas.vertical, verticalesActivas: guardadas.verticalesActivas }
+        : prev
+    );
+    actualizarCacheOrganizacionHeader({
+      vertical: guardadas.vertical,
+      verticalesActivas: guardadas.verticalesActivas,
+    });
+  };
+
+  /**
+   * Una especialidad inactiva abre el modal de 3 opciones (agregar servicios
+   * recomendados, cambiar de giro o solo activar); una activa pide confirmar
+   * para desactivarse. Siempre queda al menos una activa.
+   */
+  const cambiarVerticalEstudio = (vertical: VerticalSalon) => {
+    if (!orgActiva || orgActiva.role !== 'owner' || savingVertical) return;
+    if (!especialidadesOrg.includes(vertical)) {
+      setConfirmandoDesactivar(null);
+      setEspecialidadPorActivar(vertical);
+      return;
+    }
+    if (especialidadesOrg.length <= 1) return;
+    setConfirmandoDesactivar(vertical);
+  };
+
+  const desactivarEspecialidadEstudio = async (vertical: VerticalSalon) => {
+    if (!orgActiva) return;
+    const objetivo = desactivarEspecialidad(contextoEspecialidadesOrg, vertical);
+    if (!objetivo) return;
     setSavingVertical(true);
     try {
       const resultado = await actualizarContextoOrganizacionCliente(createClient(), {
         organizationId: orgActiva.id,
-        vertical: nuevaVertical,
+        vertical: objetivo.vertical,
+        verticalesActivas: objetivo.verticalesActivas,
       });
-      setOrgActiva((prev) =>
-        prev ? { ...prev, vertical: resultado.vertical } : prev
-      );
-      actualizarCacheOrganizacionHeader({ vertical: resultado.vertical });
-      const info = obtenerEtiquetaWorkspacePorVertical(resultado.vertical);
-      showToast(`Especialidad actualizada a ${info.nombreGiro}`, 'success');
-    } catch (e) {
-      console.error('[configuracion.vertical]', e);
+      aplicarEspecialidadesGuardadas(resultado);
+      setConfirmandoDesactivar(null);
       showToast(
-        e instanceof Error
-          ? e.message
-          : 'No se pudo actualizar la especialidad del estudio',
+        `${ESPECIALIDADES[vertical].nombre} desactivada. Sus servicios siguen en tu menú.`,
+        'success'
+      );
+    } catch (e) {
+      console.error('[configuracion.especialidades]', e);
+      showToast(
+        e instanceof Error ? e.message : 'No se pudo actualizar las especialidades del estudio',
         'error'
       );
     } finally {
       setSavingVertical(false);
+    }
+  };
+
+  const alAplicarEspecialidad = (
+    resultado: ResultadoEspecialidad,
+    opcion: OpcionActivarEspecialidad
+  ) => {
+    aplicarEspecialidadesGuardadas(resultado.especialidades);
+    const nombre = especialidadPorActivar ? ESPECIALIDADES[especialidadPorActivar].nombre : '';
+    setEspecialidadPorActivar(null);
+    if (opcion === 'cambiar_giro') {
+      const info = obtenerEtiquetaWorkspacePorVertical(resultado.especialidades.vertical);
+      showToast(
+        `Giro actualizado a ${info.nombreGiro}: ${resultado.serviciosArchivados} servicios y ${resultado.insumosArchivados} insumos archivados, ${resultado.serviciosAgregados.length} servicios nuevos.`,
+        'success'
+      );
+    } else if (opcion === 'agregar_recomendados') {
+      showToast(
+        `${nombre} activada con ${resultado.serviciosAgregados.length} servicios recomendados.`,
+        'success'
+      );
+    } else {
+      showToast(`${nombre} activada.`, 'success');
     }
   };
 
@@ -575,10 +657,17 @@ export default function ConfiguracionPage() {
         : orgActiva?.role === 'specialist'
           ? 'Especialista'
           : 'Cuenta activa';
-  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(orgActiva?.vertical);
+  const etiquetaWorkspace = obtenerEtiquetaWorkspace(
+    orgActiva?.vertical,
+    orgActiva?.verticalesActivas
+  );
   // Solo las especialidades con servicios químicos o de parche lo necesitan.
   const mostrarConsentimientoQuimico =
-    !profileLoading && requiereConsentimientoQuimico({ vertical: orgActiva?.vertical ?? null });
+    !profileLoading &&
+    requiereConsentimientoQuimico({
+      vertical: orgActiva?.vertical ?? null,
+      verticalesActivas: orgActiva?.verticalesActivas ?? null,
+    });
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-16">
@@ -587,6 +676,7 @@ export default function ConfiguracionPage() {
         ciudadSalon={headerCiudad}
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}
+        verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
       />
 
       {/* Sub-header Base Neutra Veli */}
@@ -989,10 +1079,16 @@ export default function ConfiguracionPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-sans text-sm font-bold text-[#111111]">
-                    Especialidad principal del estudio
+                    Especialidades del estudio
                   </div>
                   <p className="m-0 mt-0.5 text-xs text-[#52525B] leading-relaxed">
-                    Adapta el espacio de trabajo ({etiquetaWorkspace.shortLabel}), los insumos, el directorio de clientes y las plantillas de reactivación a tu giro real.
+                    Activa una o varias: adaptan el espacio de trabajo ({etiquetaWorkspace.shortLabel}), los insumos, el directorio de clientes y las plantillas de reactivación a tu giro real. Con dos o más, cada servicio conserva su especialidad.
+                  </p>
+                  <p className="m-0 mt-1 text-xs text-[#52525B]">
+                    Especialidad principal del estudio:{' '}
+                    <strong className="text-[#111111]">
+                      {ESPECIALIDADES[orgActiva.vertical].nombre}
+                    </strong>
                   </p>
                 </div>
               </div>
@@ -1000,33 +1096,79 @@ export default function ConfiguracionPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {VERTICALES.map((v) => {
                   const info = obtenerEtiquetaWorkspacePorVertical(v);
-                  const activa = orgActiva.vertical === v;
+                  const activa = especialidadesOrg.includes(v);
+                  const principal = orgActiva.vertical === v;
+                  const unica = activa && especialidadesOrg.length === 1;
                   return (
                     <button
                       key={v}
                       type="button"
-                      disabled={savingVertical}
+                      aria-pressed={activa}
+                      disabled={savingVertical || unica}
+                      title={unica ? 'Debe quedar al menos una especialidad activa' : undefined}
                       onClick={() => cambiarVerticalEstudio(v)}
-                      className={`min-h-[44px] px-3.5 py-2.5 rounded-lg border text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                      className={`min-h-[44px] px-3.5 py-2.5 rounded-lg border text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:cursor-default ${
                         activa
                           ? 'bg-[#111111] text-white border-[#111111]'
                           : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5]'
-                      }`}
+                      } ${savingVertical ? 'opacity-60' : ''}`}
                     >
-                      <span>{info.nombreGiro}</span>
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        {activa ? <Check size={13} className="shrink-0" /> : <Plus size={13} className="shrink-0" />}
+                        <span className="truncate">{info.nombreGiro}</span>
+                      </span>
                       <span
-                        className={`px-2 py-0.5 rounded-md font-mono text-[10px] ${
+                        className={`px-2 py-0.5 rounded-md font-mono text-[10px] shrink-0 ${
                           activa
                             ? 'bg-white/15 text-white'
                             : 'bg-white border border-[#E4E4E7] text-[#52525B]'
                         }`}
                       >
-                        {info.shortLabel}
+                        {principal ? 'Principal' : activa ? info.shortLabel : 'Activar'}
                       </span>
                     </button>
                   );
                 })}
               </div>
+
+              {confirmandoDesactivar && (
+                <div
+                  role="alertdialog"
+                  aria-label="Desactivar especialidad"
+                  className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="text-xs text-[#52525B] leading-relaxed">
+                    ¿Desactivar {ESPECIALIDADES[confirmandoDesactivar].nombre}? Sus servicios siguen en tu menú y nada se borra.
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={savingVertical}
+                      onClick={() => void desactivarEspecialidadEstudio(confirmandoDesactivar)}
+                      className="min-h-[36px] px-3 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold cursor-pointer border-none disabled:opacity-60"
+                    >
+                      {savingVertical ? 'Guardando…' : 'Desactivar'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingVertical}
+                      onClick={() => setConfirmandoDesactivar(null)}
+                      className="min-h-[36px] px-3 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </span>
+                </div>
+              )}
+
+              <ModalActivarEspecialidad
+                especialidad={especialidadPorActivar}
+                organizationId={orgActiva.id}
+                contexto={contextoEspecialidadesOrg}
+                ciudad={orgActiva.city ?? null}
+                onCerrar={() => setEspecialidadPorActivar(null)}
+                onAplicado={alAplicarEspecialidad}
+              />
             </div>
           )}
 
