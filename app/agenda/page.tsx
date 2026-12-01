@@ -73,8 +73,17 @@ import {
 import { getAllClientas } from '@/lib/db';
 import { showToast } from '@/lib/toast';
 import type { Clienta } from '@/lib/types';
-import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
-import { enlaceWhatsApp } from '@/lib/whatsapp';
+import {
+  obtenerOrganizacionActivaPanel,
+  vincularPedidoVitrina,
+  type OrganizacionPanelResumen,
+} from '@/lib/vitrina';
+import {
+  leerPrefillPedidoVitrina,
+  notaCitaDesdePedido,
+  type PrefillPedidoVitrina,
+} from '@/lib/vitrina/puente';
+import { enlaceWhatsApp, numeroWhatsApp } from '@/lib/whatsapp';
 
 const DIAS_SEMANA_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const;
 const DIAS_SEMANA_LARGOS = [
@@ -174,6 +183,10 @@ export default function AgendaPage() {
   >([]);
   const [nuevasNotas, setNuevasNotas] = useState('');
   const [guardandoCita, setGuardandoCita] = useState(false);
+  // Solicitud de la vitrina que se está agendando (#16): llega por la URL
+  // desde /vitrina y se vincula al pedido al crear la cita.
+  const [pedidoVitrina, setPedidoVitrina] = useState<PrefillPedidoVitrina | null>(null);
+  const [prefillPedidoAplicado, setPrefillPedidoAplicado] = useState(false);
   const [citasExtraModalNueva, setCitasExtraModalNueva] = useState<AppointmentRecord[] | null>(
     null
   );
@@ -290,6 +303,58 @@ export default function AgendaPage() {
   useEffect(() => {
     cargarAgenda();
   }, [cargarAgenda]);
+
+  // Solicitud de la vitrina (#16): `/vitrina` abre la agenda con el pedido en
+  // la URL. Se lee una vez y, con el estudio cargado, abre la nueva cita con
+  // el cliente, su WhatsApp y el servicio pedido.
+  useEffect(() => {
+    setPedidoVitrina(leerPrefillPedidoVitrina(window.location.search));
+  }, []);
+
+  useEffect(() => {
+    if (!pedidoVitrina || prefillPedidoAplicado || cargando || !org) return;
+    setPrefillPedidoAplicado(true);
+
+    const telefonoPedido = pedidoVitrina.customerPhone
+      ? numeroWhatsApp(pedidoVitrina.customerPhone)
+      : null;
+    const clienteRegistrado = telefonoPedido
+      ? clientas.find((c) => numeroWhatsApp(c.telefono) === telefonoPedido)
+      : undefined;
+
+    setNuevaClientaId(clienteRegistrado?.id ?? '');
+    setNuevoNombre(clienteRegistrado?.nombre ?? pedidoVitrina.customerName);
+    setNuevoTelefono(clienteRegistrado?.telefono || pedidoVitrina.customerPhone);
+    if (pedidoVitrina.servicioId && servicios.some((s) => s.id === pedidoVitrina.servicioId)) {
+      setNuevoServicioId(pedidoVitrina.servicioId);
+    }
+    setNuevasNotas(notaCitaDesdePedido(pedidoVitrina));
+    setNuevaFecha(fechaBaseYmd);
+    setDuracionOverrideNueva(null);
+    if (esSpecialist && miEspecialistaVinculada) {
+      setNuevaEspecialistaId(miEspecialistaVinculada.id);
+    }
+    setModalNueva(true);
+  }, [
+    pedidoVitrina,
+    prefillPedidoAplicado,
+    cargando,
+    org,
+    clientas,
+    servicios,
+    fechaBaseYmd,
+    esSpecialist,
+    miEspecialistaVinculada,
+  ]);
+
+  /** Cerrar sin guardar descarta la solicitud: otra cita no debe quedar vinculada a ella. */
+  const cerrarModalNueva = () => {
+    setModalNueva(false);
+    if (pedidoVitrina) {
+      setPedidoVitrina(null);
+      router.replace('/agenda', { scroll: false });
+    }
+  };
 
   // Carga prerrequisitos clínicos solo en `hair_studio` (`hairClinical.packActivo === true`)
   useEffect(() => {
@@ -568,12 +633,38 @@ export default function AgendaPage() {
       setNuevoTelefono('');
       setDuracionOverrideNueva(null);
       setNuevasNotas('');
-      showToast(
-        tieneBloqueoConfirmacionCapilar
-          ? 'Cita registrada como pendiente hasta completar parche/consentimiento químico'
-          : 'Cita agendada correctamente',
-        'success'
-      );
+
+      // Solicitud de la vitrina (#16): la cita queda vinculada al pedido para
+      // que no se agende dos veces. La cita ya quedó guardada aunque falle.
+      let avisoVinculo: string | null = null;
+      let solicitudVinculada: string | null = null;
+      if (pedidoVitrina) {
+        const pedido = pedidoVitrina;
+        setPedidoVitrina(null);
+        router.replace('/agenda', { scroll: false });
+        const vinculo = await vincularPedidoVitrina({
+          pedidoId: pedido.pedidoId,
+          appointmentId: creada.id,
+        });
+        if (vinculo.ok) {
+          solicitudVinculada = pedido.orderCode ?? 'de la vitrina';
+        } else if (vinculo.motivo !== 'sin_migracion') {
+          avisoVinculo = vinculo.mensaje ?? 'no se pudo vincular a la solicitud de la vitrina';
+        }
+      }
+
+      if (avisoVinculo) {
+        showToast(`La cita quedó agendada, pero ${avisoVinculo}`, 'error');
+      } else {
+        showToast(
+          tieneBloqueoConfirmacionCapilar
+            ? 'Cita registrada como pendiente hasta completar parche/consentimiento químico'
+            : solicitudVinculada
+              ? `Cita agendada y vinculada a la solicitud ${solicitudVinculada}`
+              : 'Cita agendada correctamente',
+          'success'
+        );
+      }
     } catch (err) {
       console.error('[agenda.crear]', err);
       showToast('No se pudo guardar la cita (verifica horario o solapamiento)', 'error');
@@ -1058,7 +1149,7 @@ export default function AgendaPage() {
       {/* Modal Nueva Cita */}
       {modalNueva && (
         <div
-          onClick={() => !guardandoCita && setModalNueva(false)}
+          onClick={() => !guardandoCita && cerrarModalNueva()}
           className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 fade-in"
         >
           <div
@@ -1071,12 +1162,23 @@ export default function AgendaPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setModalNueva(false)}
+                onClick={cerrarModalNueva}
+                aria-label="Cerrar"
                 className="w-9 h-9 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
+
+            {pedidoVitrina && (
+              <p className="m-0 mb-4 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-2 font-sans text-xs text-[#52525B]">
+                Agendando la solicitud{' '}
+                <strong className="font-mono text-[#111111] tabular-nums">
+                  {pedidoVitrina.orderCode ?? 'de la vitrina'}
+                </strong>
+                . Al guardar, la cita queda vinculada al pedido para no agendarla dos veces.
+              </p>
+            )}
 
             <form onSubmit={crearCitaManual} className="space-y-3.5">
               {clientas.length > 0 && (

@@ -35,8 +35,11 @@ import {
 import { mapearCategoriaCatalogoADb } from '@/components/catalogos/SelectorCatalogoColombia';
 import {
   obtenerOrganizacionActivaPanel,
+  vincularAtencionDeCitaVitrina,
+  vincularPedidoVitrina,
   type OrganizacionPanelResumen,
 } from '@/lib/vitrina';
+import { leerPrefillPedidoVitrina, type PrefillPedidoVitrina } from '@/lib/vitrina/puente';
 import { tieneMarcaBlancaPlan } from '@/lib/subscription/plans';
 import { numeroWhatsApp } from '@/lib/whatsapp';
 import {
@@ -246,6 +249,20 @@ function VelliWorkspaceInner() {
       setAppointmentIdVinculada(appointmentIdUrl.trim());
     }
   }, [appointmentIdUrl]);
+
+  // Solicitud de la vitrina abierta en atención (#16): la cotización que se
+  // cree queda vinculada al pedido para no cobrar el servicio dos veces.
+  const pedidoVitrinaUrl = useMemo(
+    () => leerPrefillPedidoVitrina(searchParams.toString()),
+    [searchParams]
+  );
+  const [pedidoVitrina, setPedidoVitrina] = useState<PrefillPedidoVitrina | null>(
+    pedidoVitrinaUrl
+  );
+
+  useEffect(() => {
+    if (pedidoVitrinaUrl) setPedidoVitrina(pedidoVitrinaUrl);
+  }, [pedidoVitrinaUrl]);
 
   const tab: 'cotizar' | 'cierre' = tabUrl === 'cierre' ? 'cierre' : 'cotizar';
 
@@ -1279,6 +1296,25 @@ function VelliWorkspaceInner() {
         setAppointmentIdVinculada(null);
       }
 
+      // Puente de la vitrina (#16): la atención queda vinculada al pedido. Si
+      // la atención sale de una cita, se vincula al pedido de esa cita (si lo
+      // hay). La cotización ya quedó guardada aunque el vínculo falle.
+      let avisoVinculoPedido: string | null = null;
+      if (pedidoVitrina) {
+        const pedido = pedidoVitrina;
+        setPedidoVitrina(null);
+        const vinculo = await vincularPedidoVitrina({
+          pedidoId: pedido.pedidoId,
+          cotizacionId: cotizacion.id,
+        });
+        if (!vinculo.ok && vinculo.motivo !== 'sin_migracion') {
+          avisoVinculoPedido =
+            vinculo.mensaje ?? 'no se pudo vincular a la solicitud de la vitrina';
+        }
+      } else if (appointmentIdParaCotizacion) {
+        await vincularAtencionDeCitaVitrina(appointmentIdParaCotizacion, cotizacion.id);
+      }
+
       if (modo === 'whatsapp') {
         if (!esSpecialistActual) {
           cotizacion = await enviarCotizacion(cotizacion.id);
@@ -1301,6 +1337,9 @@ function VelliWorkspaceInner() {
         setPorCobrarCount((n) => n + 1);
         showToast('Guardada en por cobrar', 'success');
         setTab('cierre');
+      }
+      if (avisoVinculoPedido) {
+        showToast(`La atención quedó guardada, pero ${avisoVinculoPedido}`, 'error');
       }
     } catch (err) {
       console.error('[cotizador.workspace]', err);
@@ -1432,6 +1471,23 @@ function VelliWorkspaceInner() {
                       <button
                         type="button"
                         onClick={() => setAppointmentIdVinculada(null)}
+                        className="text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
+                      >
+                        Desvincular
+                      </button>
+                    </span>
+                  )}
+                  {pedidoVitrina && (
+                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold text-[#111111]">
+                      <span>
+                        Solicitud de la vitrina{' '}
+                        <span className="font-mono tabular-nums">
+                          {pedidoVitrina.orderCode ?? ''}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPedidoVitrina(null)}
                         className="text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
                       >
                         Desvincular

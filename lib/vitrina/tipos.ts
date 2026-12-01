@@ -112,4 +112,9 @@ export interface PublicOrder {
   notes?: string | null;
   status: PublicOrderStatus;
   createdAt: string;
+  /** Cita creada desde la solicitud (#16). `null` sin vínculo o sin migración del Paso 5. */
+  appointmentId?: string | null;
+  /** Atención (cotización) abierta desde la solicitud (#16). */
+  cotizacionId?: string | null;
+  vinculadoAt?: string | null;
 }

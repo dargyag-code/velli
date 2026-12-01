@@ -31,6 +31,7 @@ import {
   obtenerPlaceholderNotasReservaVitrina,
   resolverPrecioVariante,
 } from '@/lib/vitrina/motor';
+import { COPY_VITRINA_PUBLICA } from '@/lib/vitrina/puente';
 import type {
   CatalogProductVariant,
   PublicCatalogProduct,
@@ -601,7 +602,11 @@ export default function VitrinaPublicaClient({
               </p>
             </section>
           ) : (
-            serviciosFiltrados.map((srv) => {
+            <>
+            <p className="m-0 font-sans text-xs text-[#52525B] leading-relaxed">
+              {COPY_VITRINA_PUBLICA.ayudaServicios}
+            </p>
+            {serviciosFiltrados.map((srv) => {
               const enCarrito = carrito.find((it) => it.key === `service:${srv.id}`);
               return (
                 <article
@@ -654,7 +659,7 @@ export default function VitrinaPublicaClient({
                       style={{ backgroundColor: primaryColor }}
                     >
                       <Calendar size={14} />
-                      <span>Agendar cita</span>
+                      <span>{COPY_VITRINA_PUBLICA.agendarServicio}</span>
                     </button>
 
                     {enCarrito ? (
@@ -683,16 +688,18 @@ export default function VitrinaPublicaClient({
                       <button
                         type="button"
                         onClick={() => agregarServicio(srv)}
+                        title="Suma el servicio a tu solicitud por WhatsApp, sin reservar horario"
                         className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Plus size={13} />
-                        <span>Al resumen</span>
+                        <span>{COPY_VITRINA_PUBLICA.agregarServicioSolicitud}</span>
                       </button>
                     )}
                   </div>
                 </article>
               );
-            })
+            })}
+            </>
           )
         ) : productosFiltrados.length === 0 ? (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-8 text-center">

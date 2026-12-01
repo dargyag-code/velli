@@ -54,8 +54,10 @@ CREATE INDEX IF NOT EXISTS idx_public_orders_org_vinculados
   WHERE vinculado_at IS NOT NULL;
 
 -- Guardia de vínculos: misma organización, solo pedidos con servicios y no
--- cancelados, y un vínculo hecho no se reemplaza por otro (sí puede quedar en
--- NULL si se borra la cita o la cotización vinculada).
+-- cancelados, y un vínculo activo no se reemplaza por otro. Solo se puede
+-- volver a agendar si la cita vinculada se canceló o no se presentó, y volver
+-- a atender si la cotización vinculada se anuló. El vínculo puede quedar en
+-- NULL si se borra la cita o la cotización vinculada.
 CREATE OR REPLACE FUNCTION public.public_orders_vinculos_guard()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -67,13 +69,23 @@ DECLARE
 BEGIN
   IF OLD.appointment_id IS NOT NULL
      AND NEW.appointment_id IS NOT NULL
-     AND NEW.appointment_id IS DISTINCT FROM OLD.appointment_id THEN
-    RAISE EXCEPTION 'PEDIDO_YA_VINCULADO: este pedido ya tiene una cita vinculada';
+     AND NEW.appointment_id IS DISTINCT FROM OLD.appointment_id
+     AND EXISTS (
+       SELECT 1 FROM public.appointments a
+        WHERE a.id = OLD.appointment_id
+          AND a.status NOT IN ('cancelled', 'no_show')
+     ) THEN
+    RAISE EXCEPTION 'PEDIDO_YA_VINCULADO: este pedido ya tiene una cita activa';
   END IF;
   IF OLD.cotizacion_id IS NOT NULL
      AND NEW.cotizacion_id IS NOT NULL
-     AND NEW.cotizacion_id IS DISTINCT FROM OLD.cotizacion_id THEN
-    RAISE EXCEPTION 'PEDIDO_YA_VINCULADO: este pedido ya tiene una atención vinculada';
+     AND NEW.cotizacion_id IS DISTINCT FROM OLD.cotizacion_id
+     AND EXISTS (
+       SELECT 1 FROM public.cotizaciones q
+        WHERE q.id = OLD.cotizacion_id
+          AND q.estado <> 'anulada'
+     ) THEN
+    RAISE EXCEPTION 'PEDIDO_YA_VINCULADO: este pedido ya tiene una atención activa';
   END IF;
 
   IF NEW.appointment_id IS NOT NULL AND NEW.appointment_id IS DISTINCT FROM OLD.appointment_id THEN
@@ -198,7 +210,8 @@ GRANT EXECUTE ON FUNCTION public.vincular_pedido_vitrina(uuid, uuid, uuid) TO au
 
 -- 1.2 Si la atención nace de una cita agendada desde la vitrina (la agenda
 -- abre Atención con `appointmentId`), la cotización queda vinculada al mismo
--- pedido. Sin pedido con esa cita, o si ya tiene atención, no hace nada.
+-- pedido. Sin pedido con esa cita, o si ya tiene una atención activa, no hace
+-- nada.
 CREATE OR REPLACE FUNCTION public.vincular_atencion_cita_vitrina(
   p_appointment_id uuid,
   p_cotizacion_id uuid
@@ -226,8 +239,15 @@ BEGIN
   SELECT o.id INTO v_order_id
     FROM public.public_orders o
    WHERE o.appointment_id = p_appointment_id
-     AND o.cotizacion_id IS NULL
      AND o.status <> 'cancelled'
+     AND (
+       o.cotizacion_id IS NULL
+       OR EXISTS (
+         SELECT 1 FROM public.cotizaciones q
+          WHERE q.id = o.cotizacion_id
+            AND q.estado = 'anulada'
+       )
+     )
      AND public.has_org_role(o.organization_id, ARRAY['owner', 'manager', 'specialist']);
 
   IF v_order_id IS NULL THEN
