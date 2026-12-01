@@ -92,17 +92,19 @@ export interface ConsumoPlantillaInput {
 }
 
 export interface DetalleProductoCosto {
-  tipo: 'tinte' | 'oxidante' | 'insumos_fijos';
+  /** `insumo_medido`: consumo real registrado en la atención (#26, `lib/medicion`). */
+  tipo: 'tinte' | 'oxidante' | 'insumos_fijos' | 'insumo_medido';
   productoId?: string;
   descripcion: string;
   cantidad: number;
-  unidad: 'g' | 'ml' | 'servicio';
+  unidad: 'g' | 'ml' | 'servicio' | 'unidad';
   precioUnitarioCop: number;
   subtotalCop: number;
 }
 
 export interface CostoDetalleInmutable {
-  fuente: 'precisa' | 'estimada' | 'sin_color';
+  /** `medida`: suma del consumo real de insumos detallado en la atención (#26). */
+  fuente: 'precisa' | 'estimada' | 'sin_color' | 'medida';
   gramosBase: number;
   factores: {
     largo: number;

@@ -63,6 +63,8 @@ import {
   type ClienteMadurezSnapshot,
 } from '@/lib/datos/madurezDatos';
 import TarjetaMadurezDatos from '@/components/datos/TarjetaMadurezDatos';
+import TarjetaDuracionReal from '@/components/reportes/TarjetaDuracionReal';
+import { resumirDuracionEstimadaVsReal } from '@/lib/medicion/consumo';
 import { contarConPlural, todayISO } from '@/lib/utils';
 import {
   OPCIONES_PERIODO_REPORTES as OPCIONES_PERIODO,
@@ -261,6 +263,12 @@ export default function ReportesBIPage() {
   const ventasTienda = useMemo(
     () => resumirVentasTienda(pedidosTienda, inicioPeriodo),
     [pedidosTienda, inicioPeriodo]
+  );
+
+  // ── Duración estimada vs. real de las atenciones medidas (#26) ──
+  const duracionReal = useMemo(
+    () => resumirDuracionEstimadaVsReal(cobradasPeriodo, serviciosSalon),
+    [cobradasPeriodo, serviciosSalon]
   );
 
   // ── Agregados Ejecutivos y KPIs (incluyendo eventos compensatorios C6) ──
@@ -823,6 +831,9 @@ export default function ReportesBIPage() {
         {!cargando && (
           <TarjetaMadurezDatos resultado={madurezDatos} vertical={verticalOrg} />
         )}
+
+        {/* ── Duración estimada vs. real (#26): solo con atenciones medidas ─── */}
+        {!cargando && <TarjetaDuracionReal resumen={duracionReal} />}
 
         {cargando ? (
           <div className="space-y-5" aria-busy="true">

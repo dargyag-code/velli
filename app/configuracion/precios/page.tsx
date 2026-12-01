@@ -127,7 +127,6 @@ import {
 import SelectorCatalogoColombia, {
   type ItemCatalogoSeleccionado,
 } from '@/components/catalogos/SelectorCatalogoColombia';
-import TarjetaGuiaMedicionVertical from '@/components/datos/TarjetaGuiaMedicionVertical';
 import PanelAccesoEquipo, { useResumenEquipo } from '@/components/equipo/PanelAccesoEquipo';
 import ModalInvitacionEquipo, {
   type SolicitudInvitacion,
@@ -1433,8 +1432,6 @@ export default function ConfiguracionPreciosPage() {
             {!tienePlanPro && <Lock size={12} />}
           </button>
         </div>
-
-        {!cargandoVertical && <TarjetaGuiaMedicionVertical vertical={verticalOrg} />}
 
         {pestana === 'servicios' && (
           <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">

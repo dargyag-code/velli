@@ -23,6 +23,11 @@ import { getSuscripcionEfectiva } from '@/lib/subscription/estado';
 import { diagnosticoDesdeConsulta, PORCENTAJE_CANAS_POR_TRAMO } from '@/lib/color/integracion';
 import SelectorTramoCanas from '@/components/color/SelectorTramoCanas';
 import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
+import DetalleInsumosAtencion, {
+  ID_DETALLE_MEDICION_ATENCION,
+  nuevaLineaConsumo,
+} from '@/components/cotizador/DetalleInsumosAtencion';
+import BarraGuiaMedicion from '@/components/datos/BarraGuiaMedicion';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import FilterBar, { type OpcionFiltro } from '@/components/v2/FilterBar';
 import { showToast } from '@/lib/toast';
@@ -40,6 +45,16 @@ import {
   type OrganizacionPanelResumen,
 } from '@/lib/vitrina';
 import { leerPrefillPedidoVitrina, type PrefillPedidoVitrina } from '@/lib/vitrina/puente';
+import {
+  calcularConsumoMedido,
+  construirCostoDetalleMedido,
+  construirSolicitudMedicion,
+  insumosMediblesDesdeProductos,
+  normalizarDuracionReal,
+  type InsumoMedible,
+  type LineaConsumoBorrador,
+} from '@/lib/medicion/consumo';
+import { listarInsumosOperativosSilla, registrarMedicionAtencion } from '@/lib/medicion/cliente';
 import { tieneMarcaBlancaPlan } from '@/lib/subscription/plans';
 import { numeroWhatsApp } from '@/lib/whatsapp';
 import {
@@ -328,6 +343,14 @@ function VelliWorkspaceInner() {
   const [cueroIrritadoSilla, setCueroIrritadoSilla] = useState(false);
   const [pruebaMechonSuperada, setPruebaMechonSuperada] = useState(false);
   const [deltaGramosSilla, setDeltaGramosSilla] = useState<number>(0);
+
+  // Detalle real de la atención (#26): opcional; sin abrirlo, el ticket
+  // descuenta el estimado del servicio en 1 clic, como siempre.
+  const [detalleMedicionAbierto, setDetalleMedicionAbierto] = useState(false);
+  const [lineasConsumo, setLineasConsumo] = useState<LineaConsumoBorrador[]>([]);
+  const [duracionRealTexto, setDuracionRealTexto] = useState('');
+  const [insumosSilla, setInsumosSilla] = useState<InsumoMedible[] | null>(null);
+  const [cargandoInsumosSilla, setCargandoInsumosSilla] = useState(false);
 
   const [mostrarAjusteComercial, setMostrarAjusteComercial] = useState(false);
   const [ajustePorcentaje, setAjustePorcentaje] = useState<number>(0);
@@ -963,11 +986,70 @@ function VelliWorkspaceInner() {
     [reglasComision]
   );
 
+  // ── Medición real de la atención (#26) ──
+  // owner/manager eligen entre sus insumos (con precio de compra); un
+  // especialista, entre los de `insumos_operativos_silla` (sin precios).
+  const esSpecialistMedicion = orgActiva?.role === 'specialist';
+  const insumosMedibles = useMemo<InsumoMedible[]>(
+    () => (esSpecialistMedicion ? insumosSilla ?? [] : insumosMediblesDesdeProductos(productos)),
+    [esSpecialistMedicion, insumosSilla, productos]
+  );
+  const consumoMedido = useMemo(
+    () => calcularConsumoMedido(lineasConsumo, insumosMedibles),
+    [lineasConsumo, insumosMedibles]
+  );
+  const duracionRealMin = normalizarDuracionReal(duracionRealTexto);
+  // Con insumos detallados, su costo reemplaza al estimado y recalcula la
+  // comisión y la utilidad del ticket.
+  const usaCostoMedido =
+    detalleMedicionAbierto &&
+    !esSpecialistMedicion &&
+    consumoMedido.items.length > 0 &&
+    consumoMedido.costoTotalCop !== null;
+  const costoInsumosEfectivo =
+    usaCostoMedido && consumoMedido.costoTotalCop !== null
+      ? consumoMedido.costoTotalCop
+      : calculoCosto.costoTotal;
+
+  useEffect(() => {
+    if (!detalleMedicionAbierto || !esSpecialistMedicion || insumosSilla !== null || !orgActiva) {
+      return;
+    }
+    let activo = true;
+    setCargandoInsumosSilla(true);
+    listarInsumosOperativosSilla(orgActiva.id)
+      .catch(() => [] as InsumoMedible[])
+      .then((lista) => {
+        if (!activo) return;
+        setInsumosSilla(lista);
+        setCargandoInsumosSilla(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [detalleMedicionAbierto, esSpecialistMedicion, insumosSilla, orgActiva]);
+
+  const abrirRegistroMedicion = useCallback(() => {
+    setDetalleMedicionAbierto(true);
+    setLineasConsumo((previas) => (previas.length > 0 ? previas : [nuevaLineaConsumo()]));
+    window.setTimeout(() => {
+      document
+        .getElementById(ID_DETALLE_MEDICION_ATENCION)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  }, []);
+
+  const quitarRegistroMedicion = useCallback(() => {
+    setDetalleMedicionAbierto(false);
+    setLineasConsumo([]);
+    setDuracionRealTexto('');
+  }, []);
+
   const calculoComision = useMemo(
     () =>
       calcularComisionYMargen({
         precio: precioCotizadoFinal,
-        costoProducto: calculoCosto.costoTotal,
+        costoProducto: costoInsumosEfectivo,
         reglas: reglasComisionEfectivas,
         estilistaId: estilistaId || null,
         servicioId: servicioActual?.id ?? null,
@@ -976,7 +1058,7 @@ function VelliWorkspaceInner() {
       }),
     [
       precioCotizadoFinal,
-      calculoCosto.costoTotal,
+      costoInsumosEfectivo,
       reglasComisionEfectivas,
       estilistaId,
       servicioActual,
@@ -1040,6 +1122,35 @@ function VelliWorkspaceInner() {
     deltaGramosSilla,
     costoPorGramoRef,
     calculoCosto.insumosFijos,
+    calculoComision.detalle,
+  ]);
+
+  // Con insumos medidos, la tarifa sugerida (35 % de margen) sale del costo
+  // real con la misma fórmula del ticket vivo.
+  const tarifaSugeridaTicket = useMemo(() => {
+    if (!usaCostoMedido) return ticketVivo.tarifaCalibradaSugeridaCop;
+    return calcularTicketFinancieroVivo({
+      tarifaBaseCop: precioBaseActual,
+      recargoVariablesCop: recargosDiagnosticoCop,
+      gramosBase: 0,
+      multiplicadorTotal: 1,
+      ajusteManualGramos: 0,
+      costoGramoCop: 0,
+      ratioPeroxido: 0,
+      costoMlPeroxidoCop: 0,
+      insumosFijosCop: costoInsumosEfectivo,
+      porcentajeComision:
+        calculoComision.detalle.tipo === 'porcentaje'
+          ? calculoComision.detalle.valor
+          : PORCENTAJE_COMISION_SALUDABLE_DEFECTO,
+      comisionSobreNetoQuimico: true,
+    }).tarifaCalibradaSugeridaCop;
+  }, [
+    usaCostoMedido,
+    ticketVivo.tarifaCalibradaSugeridaCop,
+    precioBaseActual,
+    recargosDiagnosticoCop,
+    costoInsumosEfectivo,
     calculoComision.detalle,
   ]);
 
@@ -1157,6 +1268,16 @@ function VelliWorkspaceInner() {
 
     if (difierePrecio && motivoEfectivo.length < 3) {
       showToast('Indica brevemente la nota del ajuste comercial (mín. 3 caracteres)', 'error');
+      return;
+    }
+
+    // Detalle real (#26): nunca se pierde una fila en silencio.
+    if (detalleMedicionAbierto && consumoMedido.lineasInvalidas > 0) {
+      showToast('Revisa los insumos detallados: elige el insumo y una cantidad con hasta 2 decimales', 'error');
+      return;
+    }
+    if (detalleMedicionAbierto && duracionRealTexto.trim() !== '' && duracionRealMin === null) {
+      showToast('El tiempo real va de 1 a 1.440 minutos', 'error');
       return;
     }
 
@@ -1281,8 +1402,10 @@ function VelliWorkspaceInner() {
                 pruebaMechonSuperada:
                   capilarActivo && pruebaMechonSuperada ? true : undefined,
               },
-              costoProductoEstimado: calculoCosto.costoTotal,
-              costoDetalle: calculoCosto.detalle,
+              costoProductoEstimado: costoInsumosEfectivo,
+              costoDetalle: usaCostoMedido
+                ? construirCostoDetalleMedido(consumoMedido)
+                : calculoCosto.detalle,
               comisionEstimada: calculoComision.comision,
               comisionDetalle: calculoComision.detalle,
               conMarcaVelli,
@@ -1315,6 +1438,28 @@ function VelliWorkspaceInner() {
         await vincularAtencionDeCitaVitrina(appointmentIdParaCotizacion, cotizacion.id);
       }
 
+      // Medición real (#26): consumo de insumos y minutos reales, append-only.
+      // El costo lo calcula la base; la cotización ya quedó guardada.
+      let avisoMedicion: string | null = null;
+      const solicitudMedicion = detalleMedicionAbierto
+        ? construirSolicitudMedicion({
+            cotizacionId: cotizacion.id,
+            consumo: consumoMedido,
+            duracionRealMin,
+          })
+        : null;
+      if (solicitudMedicion) {
+        const medicion = await registrarMedicionAtencion(solicitudMedicion);
+        if (medicion.ok) {
+          quitarRegistroMedicion();
+        } else {
+          avisoMedicion =
+            medicion.motivo === 'sin_migracion'
+              ? 'la medición detallada aún no está disponible en este estudio'
+              : medicion.mensaje ?? 'no se pudo guardar la medición';
+        }
+      }
+
       if (modo === 'whatsapp') {
         if (!esSpecialistActual) {
           cotizacion = await enviarCotizacion(cotizacion.id);
@@ -1338,8 +1483,9 @@ function VelliWorkspaceInner() {
         showToast('Guardada en por cobrar', 'success');
         setTab('cierre');
       }
-      if (avisoVinculoPedido) {
-        showToast(`La atención quedó guardada, pero ${avisoVinculoPedido}`, 'error');
+      const avisos = [avisoVinculoPedido, avisoMedicion].filter(Boolean);
+      if (avisos.length > 0) {
+        showToast(`La atención quedó guardada, pero ${avisos.join(' y ')}`, 'error');
       }
     } catch (err) {
       console.error('[cotizador.workspace]', err);
@@ -1372,6 +1518,27 @@ function VelliWorkspaceInner() {
     : categoriaServicioTicket;
 
   const esSpecialist = orgActiva?.role === 'specialist';
+
+  // «+ Detallar insumos / tiempo» (#26), dentro de la caja de insumos o de
+  // dosificación del ticket.
+  const panelDetalleMedicion = (
+    <DetalleInsumosAtencion
+      abierto={detalleMedicionAbierto}
+      onAbrir={abrirRegistroMedicion}
+      onQuitar={quitarRegistroMedicion}
+      insumos={insumosMedibles}
+      cargandoInsumos={esSpecialistMedicion && cargandoInsumosSilla}
+      lineas={lineasConsumo}
+      onLineasChange={setLineasConsumo}
+      duracionTexto={duracionRealTexto}
+      onDuracionChange={setDuracionRealTexto}
+      duracionEstimadaMin={servicioActual?.duracionMinutos ?? null}
+      consumo={consumoMedido}
+      mostrarCostos={!esSpecialistMedicion}
+      costoEstimadoCop={calculoCosto.costoTotal}
+      puedeEditarInsumos={!esSpecialistMedicion}
+    />
+  );
 
   const cabecera = (
     <VelvetTopHeader
@@ -1459,6 +1626,14 @@ function VelliWorkspaceInner() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7 space-y-5">
+              {/* Guía de medición compacta (#26): abre el detalle real del ticket */}
+              {!cargandoVertical && (
+                <BarraGuiaMedicion
+                  vertical={especialidadServicioActual}
+                  onRegistrarMedicion={abrirRegistroMedicion}
+                />
+              )}
+
               {/* ── TARJETA 1: Cliente, especialista y servicio ───────── */}
               <section className="bg-white rounded-xl p-5 border border-[#E4E4E7]">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -2414,13 +2589,15 @@ function VelliWorkspaceInner() {
                       {!esSpecialist && (
                         <div className="border-t border-[#E4E4E7] pt-2 flex items-center justify-between text-xs">
                           <span className="font-sans font-semibold text-[#111111]">
-                            Costo químico descontado
+                            {usaCostoMedido ? 'Insumos medidos descontados' : 'Costo químico descontado'}
                           </span>
                           <span className="font-mono font-bold text-[#111111] tabular-nums">
-                            -{formatearPrecioCop(calculoCosto.costoTotal)}
+                            -{formatearPrecioCop(costoInsumosEfectivo)}
                           </span>
                         </div>
                       )}
+
+                      {panelDetalleMedicion}
                     </div>
                   ) : (
                     <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 space-y-2.5">
@@ -2438,15 +2615,17 @@ function VelliWorkspaceInner() {
                       ) : (
                         <div className="flex items-center justify-between text-xs pt-1">
                           <span className="font-sans text-[#52525B]">
-                            Materiales descontados
+                            {usaCostoMedido ? 'Insumos medidos descontados' : 'Materiales descontados'}
                           </span>
                           <span className="font-mono font-bold text-[#111111] tabular-nums">
-                            {calculoCosto.costoTotal > 0
-                              ? `-${formatearPrecioCop(calculoCosto.costoTotal)}`
+                            {costoInsumosEfectivo > 0
+                              ? `-${formatearPrecioCop(costoInsumosEfectivo)}`
                               : formatearPrecioCop(0)}
                           </span>
                         </div>
                       )}
+
+                      {panelDetalleMedicion}
                     </div>
                   )}
 
@@ -2501,7 +2680,7 @@ function VelliWorkspaceInner() {
                           {!esRentabilidadOptima && (
                             <span className="block font-sans text-[11px] text-[#B45309] font-semibold mt-1 tabular-nums">
                               Tarifa sugerida (35%):{' '}
-                              {formatearPrecioCop(ticketVivo.tarifaCalibradaSugeridaCop)}
+                              {formatearPrecioCop(tarifaSugeridaTicket)}
                             </span>
                           )}
                         </div>
