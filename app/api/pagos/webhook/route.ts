@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { pagosEnSandboxDentroDeProduccion } from '@/lib/api/entorno';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPaymentProvider } from '@/lib/payments';
 
@@ -10,8 +11,28 @@ import { getPaymentProvider } from '@/lib/payments';
 // Regla de respuesta: 2xx para todo evento entendido (aunque se ignore),
 // para que el proveedor no reintente eternamente; 5xx solo en fallas
 // transitorias nuestras (DB caída) donde SÍ queremos el reintento.
+//
+// Blindaje pre-D2:
+// - En producción nunca se procesa un evento en modo sandbox: Bold firma esos
+//   eventos con llave vacía y cualquiera podría reproducir la firma. Se
+//   rechaza con 503 (configuración nuestra) antes de leer el cuerpo.
+// - Un evento `approved` sin monto se descarta: la RPC compara el monto con
+//   `payments.amount` y solo la reconciliación de `/api/pagos/estado`, que
+//   consulta a Bold con la llave privada, llega sin monto.
 
 export async function POST(req: Request) {
+  if (pagosEnSandboxDentroDeProduccion()) {
+    console.error('[pagos.webhook] BOLD_SANDBOX=true en producción: evento rechazado sin procesar');
+    Sentry.captureMessage('pagos.webhook: modo sandbox activo en producción', {
+      level: 'error',
+      tags: { area: 'pagos', endpoint: 'webhook', etapa: 'configuracion' },
+    });
+    return Response.json(
+      { error: 'Pagos en modo de prueba: evento rechazado' },
+      { status: 503 }
+    );
+  }
+
   const rawBody = await req.text();
   const firma = req.headers.get('x-bold-signature');
 
@@ -37,6 +58,17 @@ export async function POST(req: Request) {
     return Response.json({ ok: true, resultado: 'sin_referencia' });
   }
 
+  if (evento.tipo === 'approved' && evento.montoCop === null) {
+    // Sin monto no se puede comparar con el cobro: no se aprueba nada.
+    console.warn('[pagos.webhook] evento aprobado sin monto, descartado:', evento.referencia);
+    Sentry.captureMessage('pagos.webhook: evento aprobado sin monto', {
+      level: 'warning',
+      tags: { area: 'pagos', endpoint: 'webhook', etapa: 'monto' },
+      extra: { referencia: evento.referencia },
+    });
+    return Response.json({ error: 'Evento aprobado sin monto' }, { status: 400 });
+  }
+
   try {
     const admin = createAdminClient();
     const { data, error } = await admin.rpc('procesar_evento_pago', {
@@ -58,6 +90,17 @@ export async function POST(req: Request) {
 
     if (data === 'unknown_reference') {
       console.warn('[pagos.webhook] referencia desconocida:', evento.referencia);
+    }
+
+    if (data === 'amount_mismatch') {
+      // La RPC no aplicó nada: el total del evento no coincide con el cobro.
+      // 2xx para que Bold no reintente; queda en Sentry para revisión manual.
+      console.error('[pagos.webhook] monto distinto al del cobro, pago sin aplicar:', evento.referencia);
+      Sentry.captureMessage('pagos.webhook: monto del evento distinto al del cobro', {
+        level: 'error',
+        tags: { area: 'pagos', endpoint: 'webhook', etapa: 'monto' },
+        extra: { referencia: evento.referencia, montoEvento: evento.montoCop },
+      });
     }
 
     // Funnel beta: primer pago aplicado de la cuenta. Best-effort (el UNIQUE
