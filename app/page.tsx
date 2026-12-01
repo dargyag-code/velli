@@ -101,14 +101,24 @@ import {
 } from '@/lib/comision';
 import { contarConPlural, sumarDiasISO, todayISO } from '@/lib/utils';
 import {
+  aplicaFichaCapilar,
   categoriasServicioPresentes,
+  claveCategoriaServicio,
+  especialidadDeServicio,
   etiquetaCategoriaServicio,
   nombreCategoriaServicio,
+  permiteDosificacionQuimica,
+  tieneEspecialidad,
 } from '@/lib/especialidades';
 
 const STORAGE_ULTIMA_ESTILISTA = 'velli_ultima_estilista_id';
 
-function construirServiciosRespaldoLocal(vertical: VerticalSalon): ServicioSalon[] {
+/** Servicios de respaldo sin conexión: el pack de cada especialidad activa (#24). */
+function construirServiciosRespaldoLocal(verticales: readonly VerticalSalon[]): ServicioSalon[] {
+  return verticales.flatMap((vertical) => construirRespaldoEspecialidad(vertical));
+}
+
+function construirRespaldoEspecialidad(vertical: VerticalSalon): ServicioSalon[] {
   if (vertical === 'hair_studio') {
     return SERVICIOS_BASE_SEMILLA.map((semilla, idx) => ({
       id: `local-${semilla.slug}`,
@@ -122,6 +132,7 @@ function construirServiciosRespaldoLocal(vertical: VerticalSalon): ServicioSalon
             : semilla.slug === 'alisado-organico'
               ? 'alisado'
               : 'tratamiento',
+      especialidad: vertical,
       usaFormulaColor: semilla.requiereQuimico,
       duracionMinutos:
         semilla.slug === 'balayage'
@@ -149,6 +160,7 @@ function construirServiciosRespaldoLocal(vertical: VerticalSalon): ServicioSalon
       userId: 'local',
       nombre: proc.nombre,
       categoria: mapearCategoriaCatalogoADb(proc),
+      especialidad: vertical,
       usaFormulaColor: proc.cost_tracking_mode === 'sin_bascula_mezcla',
       duracionMinutos: proc.duracion_min,
       activo: true,
@@ -261,7 +273,7 @@ function VelliWorkspaceInner() {
   );
   const [conMarcaVelli, setConMarcaVelli] = useState(true);
 
-  const { verticalEfectiva, hairClinical, etiquetaWorkspace, cargandoVertical } =
+  const { verticalEfectiva, verticalesActivas, hairClinical, etiquetaWorkspace, cargandoVertical } =
     useVerticalPacks(orgActiva);
 
   const [servicios, setServicios] = useState<ServicioSalon[]>([]);
@@ -306,6 +318,34 @@ function VelliWorkspaceInner() {
   const [precioManualTexto, setPrecioManualTexto] = useState('');
   const [motivoManual, setMotivoManual] = useState('');
 
+  // Servicio elegido y su especialidad (#24). En un salón con peluquería, las
+  // variables capilares, la ficha química y los guardarraíles aplican solo a
+  // sus servicios de peluquería; si el pack capilar se encendió por flag en un
+  // estudio sin peluquería, rige para todos sus servicios (piloto).
+  const servicioElegido = useMemo(
+    () => servicios.find((s) => s.id === servicioId) ?? servicios[0] ?? null,
+    [servicios, servicioId]
+  );
+  const especialidadServicioActual = useMemo(
+    () => especialidadDeServicio(servicioElegido, { vertical: verticalEfectiva }),
+    [servicioElegido, verticalEfectiva]
+  );
+  const contextoEspecialidades = useMemo(
+    () => ({ vertical: verticalEfectiva, verticalesActivas }),
+    [verticalEfectiva, verticalesActivas]
+  );
+  const capilarActivo = aplicaFichaCapilar({
+    packCapilarActivo: hairClinical.packActivo,
+    especialidadServicio: especialidadServicioActual,
+    contexto: contextoEspecialidades,
+  });
+  // En un salón híbrido, la dosificación química desaparece al elegir un
+  // servicio de otra especialidad (uñas, barbería, spa o cejas).
+  const dosificacionPermitida = permiteDosificacionQuimica({
+    especialidadServicio: especialidadServicioActual,
+    contexto: contextoEspecialidades,
+  });
+
   // Inicializar variables capilares en `null`/vacío cuando `!hairClinical.packActivo`
   useEffect(() => {
     if (!hairClinical.packActivo) {
@@ -336,6 +376,8 @@ function VelliWorkspaceInner() {
       const org = await obtenerOrganizacionActivaPanel().catch(() => null);
       setOrgActiva(org);
       const verticalCarga: VerticalSalon = org?.vertical ?? 'hair_studio';
+      const verticalesCarga: VerticalSalon[] = org?.verticalesActivas ?? [verticalCarga];
+      const contextoCarga = { vertical: verticalCarga, verticalesActivas: verticalesCarga };
       const esSpecialistCarga = org?.role === 'specialist';
 
       const [
@@ -394,14 +436,14 @@ function VelliWorkspaceInner() {
         const semilla =
           prof?.servicios && prof.servicios.length > 0
             ? prof.servicios
-            : obtenerPackPopularPorVertical(verticalCarga).map((p) => p.nombre);
+            : verticalesCarga.flatMap((v) => obtenerPackPopularPorVertical(v).map((p) => p.nombre));
         await sembrarServiciosDesdeOnboarding(semilla).catch(() => [] as ServicioSalon[]);
         svcs = await listarServiciosSalon({ soloActivos: true }).catch(
           () => [] as ServicioSalon[]
         );
       }
       const svcsFinales =
-        svcs.length > 0 ? svcs : construirServiciosRespaldoLocal(verticalCarga);
+        svcs.length > 0 ? svcs : construirServiciosRespaldoLocal(verticalesCarga);
       setServicios(svcsFinales);
       if (servicioIdUrl) {
         const srvPre = svcsFinales.find((s) => s.id === servicioIdUrl);
@@ -418,12 +460,12 @@ function VelliWorkspaceInner() {
         !esSpecialistCarga &&
         (ests.length === 0 ||
           coms.length === 0 ||
-          (verticalCarga === 'hair_studio' && prods.length === 0));
+          (tieneEspecialidad(contextoCarga, 'hair_studio') && prods.length === 0));
 
       if (requiereSembrarBase) {
-        const sembrados = await sembrarBaseFinancieraSalon(verticalCarga).catch(() => null);
+        const sembrados = await sembrarBaseFinancieraSalon(contextoCarga).catch(() => null);
         if (sembrados) {
-          if (prodsEfectivos.length === 0 && verticalCarga === 'hair_studio') {
+          if (prodsEfectivos.length === 0 && tieneEspecialidad(contextoCarga, 'hair_studio')) {
             prodsEfectivos = sembrados.productos;
           }
           if (estsEfectivas.length === 0) estsEfectivas = sembrados.estilistas;
@@ -540,7 +582,7 @@ function VelliWorkspaceInner() {
 
   const derivacion = useMemo(
     () =>
-      hairClinical.packActivo
+      capilarActivo
         ? derivarVariablesDesdeConsulta(consultaVigente, {
             desempateCanas,
             manuales,
@@ -550,11 +592,11 @@ function VelliWorkspaceInner() {
             canasPorPrecisar: false,
             faltantes: [],
           },
-    [hairClinical.packActivo, consultaVigente, desempateCanas, manuales]
+    [capilarActivo, consultaVigente, desempateCanas, manuales]
   );
 
   const variablesEfectivas: VariablesCotizacion = useMemo(() => {
-    if (!hairClinical.packActivo) {
+    if (!capilarActivo) {
       return {};
     }
     return {
@@ -563,7 +605,7 @@ function VelliWorkspaceInner() {
       estado: derivacion.variables.estado ?? { valor: 'sana', origen: 'manual' },
       canas: derivacion.variables.canas ?? { valor: '0_25', origen: 'manual' },
     };
-  }, [hairClinical.packActivo, derivacion.variables]);
+  }, [capilarActivo, derivacion.variables]);
 
   const diagnosticoColorBase = useMemo(
     () =>
@@ -574,15 +616,15 @@ function VelliWorkspaceInner() {
   );
 
   const hennaActiva =
-    hairClinical.packActivo &&
+    capilarActivo &&
     (sospechaHennaSilla ||
       diagnosticoColorBase.hennaOMetales === 'si' ||
       diagnosticoColorBase.hennaOMetales === 'dudoso');
   const elasticidadActiva =
-    hairClinical.packActivo &&
+    capilarActivo &&
     (elasticidadBajaSilla || diagnosticoColorBase.elasticidad === 'baja');
   const cueroIrritadoActivo =
-    hairClinical.packActivo &&
+    capilarActivo &&
     (cueroIrritadoSilla || Boolean(diagnosticoColorBase.cueroCabelludoLesionado));
 
   const diagnosticoColor = useMemo(
@@ -606,10 +648,7 @@ function VelliWorkspaceInner() {
     ]
   );
 
-  const servicioActual = useMemo(
-    () => servicios.find((s) => s.id === servicioId) ?? servicios[0] ?? null,
-    [servicios, servicioId]
-  );
+  const servicioActual = servicioElegido;
 
   useEffect(() => {
     if (servicios.length === 0) return;
@@ -636,20 +675,22 @@ function VelliWorkspaceInner() {
   const plantillaActual = servicioActual ? plantillasPorServicio[servicioActual.id] ?? null : null;
   const semillaActual = useMemo(() => obtenerSemillaServicio(servicioActual), [servicioActual]);
   const usaSinBasculaActual = useMemo(
-    () => esModoSinBasculaServicio(servicioActual, plantillaActual, verticalEfectiva),
-    [servicioActual, plantillaActual, verticalEfectiva]
+    () =>
+      dosificacionPermitida &&
+      esModoSinBasculaServicio(servicioActual, plantillaActual, especialidadServicioActual),
+    [dosificacionPermitida, servicioActual, plantillaActual, especialidadServicioActual]
   );
 
   const variablesActivasServicio = useMemo((): VariablesActivasServicio | undefined => {
-    if (!hairClinical.packActivo) return [];
+    if (!capilarActivo) return [];
     const ext = servicioActual?.perfilExtendido?.['variablesActivas'];
     if (Array.isArray(ext)) return ext as ClaveVariable[];
     return undefined;
-  }, [hairClinical.packActivo, servicioActual]);
+  }, [capilarActivo, servicioActual]);
 
   const avisosEstandar = useMemo(
     () =>
-      hairClinical.packActivo
+      capilarActivo
         ? evaluarAvisosEstandar({
             estado: variablesEfectivas.estado?.valor,
             canas: variablesEfectivas.canas?.valor,
@@ -658,7 +699,7 @@ function VelliWorkspaceInner() {
           })
         : [],
     [
-      hairClinical.packActivo,
+      capilarActivo,
       variablesEfectivas.estado?.valor,
       variablesEfectivas.canas?.valor,
       servicioActual,
@@ -667,28 +708,28 @@ function VelliWorkspaceInner() {
 
   const bloqueoServicioSeleccionado = useMemo(
     () =>
-      hairClinical.packActivo && servicioActual
+      capilarActivo && servicioActual
         ? evaluarBloqueoServicioCotizador(servicioActual, diagnosticoColor)
         : null,
-    [hairClinical.packActivo, servicioActual, diagnosticoColor]
+    [capilarActivo, servicioActual, diagnosticoColor]
   );
 
   const esQuimicoActual = useMemo(
     () =>
-      hairClinical.packActivo && servicioActual
+      capilarActivo && servicioActual
         ? esServicioQuimico(servicioActual.categoria, servicioActual.usaFormulaColor)
         : false,
-    [hairClinical.packActivo, servicioActual]
+    [capilarActivo, servicioActual]
   );
 
   const requierePruebaMechonClinica = useMemo(() => {
-    if (!hairClinical.packActivo) return false;
+    if (!capilarActivo) return false;
     if (bloqueoServicioSeleccionado?.codigo === 'henna_metales') return true;
     return avisosEstandar.some((a) => a.codigo === 'prueba_mechon_plex');
-  }, [hairClinical.packActivo, bloqueoServicioSeleccionado, avisosEstandar]);
+  }, [capilarActivo, bloqueoServicioSeleccionado, avisosEstandar]);
 
   const hayGuardarrailesActivos =
-    hairClinical.packActivo &&
+    capilarActivo &&
     esQuimicoActual &&
     (hennaActiva ||
       elasticidadActiva ||
@@ -705,8 +746,8 @@ function VelliWorkspaceInner() {
   }, [servicioActual, plantillaActual, precioBaseRapido]);
 
   const ajustesActivos = useMemo(
-    () => normalizarAjustesVelvetStudio(plantillaActual?.ajustes, verticalEfectiva),
-    [plantillaActual, verticalEfectiva]
+    () => normalizarAjustesVelvetStudio(plantillaActual?.ajustes, especialidadServicioActual),
+    [plantillaActual, especialidadServicioActual]
   );
 
   const factoresConsumoActivos = useMemo(() => {
@@ -1054,11 +1095,17 @@ function VelliWorkspaceInner() {
   const serviciosVisibles = useMemo(() => {
     const q = normalizarTextoBusqueda(busquedaServicio);
     return servicios.filter((srv) => {
-      if (categoriaFiltroEfectiva !== 'todas' && srv.categoria !== categoriaFiltroEfectiva) {
+      if (
+        categoriaFiltroEfectiva !== 'todas' &&
+        claveCategoriaServicio(srv, verticalEfectiva) !== categoriaFiltroEfectiva
+      ) {
         return false;
       }
       if (!q) return true;
-      const etqCat = nombreCategoriaServicio(verticalEfectiva, srv.categoria);
+      const etqCat = nombreCategoriaServicio(
+        especialidadDeServicio(srv, { vertical: verticalEfectiva }),
+        srv.categoria
+      );
       return (
         normalizarTextoBusqueda(srv.nombre).includes(q) ||
         normalizarTextoBusqueda(etqCat).includes(q)
@@ -1067,7 +1114,7 @@ function VelliWorkspaceInner() {
   }, [servicios, busquedaServicio, categoriaFiltroEfectiva, verticalEfectiva]);
 
   const tieneVariablesCapilaresActivas =
-    hairClinical.packActivo &&
+    capilarActivo &&
     (usaSinBasculaActual ||
       (Array.isArray(variablesActivasServicio) && variablesActivasServicio.length > 0));
 
@@ -1137,7 +1184,7 @@ function VelliWorkspaceInner() {
           await publicarPlantillaPrecio({
             servicioId: servicioActual.id,
             precioBase: baseNum,
-            ajustes: hairClinical.packActivo ? AJUSTES_VELVET_STUDIO_DEFECTO : {},
+            ajustes: capilarActivo ? AJUSTES_VELVET_STUDIO_DEFECTO : {},
             consumo: {
               usaFormulaColor: usaSinBasculaActual,
               gramosTinteBase: usaSinBasculaActual ? semillaActual.gramosBase : 0,
@@ -1169,7 +1216,7 @@ function VelliWorkspaceInner() {
         esSpecialistActual && orgActiva
           ? await crearCotizacionOperativaSilla(orgActiva.id, {
               clientaId: clientaFinal?.id ?? null,
-              consultaId: hairClinical.packActivo ? (consultaVigente?.id ?? null) : null,
+              consultaId: capilarActivo ? (consultaVigente?.id ?? null) : null,
               estilistaId: estilistaId || null,
               estilistaNombre: estObj?.nombre ?? null,
               servicioId: esServicioReal ? servicioActual.id : null,
@@ -1186,7 +1233,7 @@ function VelliWorkspaceInner() {
             })
           : await crearCotizacion({
               clientaId: clientaFinal?.id ?? null,
-              consultaId: hairClinical.packActivo ? (consultaVigente?.id ?? null) : null,
+              consultaId: capilarActivo ? (consultaVigente?.id ?? null) : null,
               estilistaId: estilistaId || null,
               estilistaNombre: estObj?.nombre ?? null,
               servicioId: esServicioReal ? servicioActual.id : null,
@@ -1215,7 +1262,7 @@ function VelliWorkspaceInner() {
                   : {}),
                 insumosFijos: calculoCosto.insumosFijos,
                 pruebaMechonSuperada:
-                  hairClinical.packActivo && pruebaMechonSuperada ? true : undefined,
+                  capilarActivo && pruebaMechonSuperada ? true : undefined,
               },
               costoProductoEstimado: calculoCosto.costoTotal,
               costoDetalle: calculoCosto.detalle,
@@ -1276,10 +1323,10 @@ function VelliWorkspaceInner() {
   // Subtítulo del ticket: la categoría propia del servicio (por ejemplo
   // "Pedicura / spa de pies") y no el nombre de la especialidad del estudio.
   const categoriaServicioTicket =
-    etiquetaCategoriaServicio(verticalEfectiva, servicioActual?.categoria) ??
+    etiquetaCategoriaServicio(especialidadServicioActual, servicioActual?.categoria) ??
     etiquetaWorkspace.nombreGiro;
 
-  const resumenVariablesTicket = hairClinical.packActivo
+  const resumenVariablesTicket = capilarActivo
     ? `${ETIQUETA_LARGO_TICKET[variablesEfectivas.largo?.valor ?? 'medio']} · ${
         ETIQUETA_DENSIDAD_TICKET[variablesEfectivas.densidad?.valor ?? 'media']
       }`
@@ -1293,6 +1340,7 @@ function VelliWorkspaceInner() {
       ciudadSalon={ciudadSalon}
       rolOrganizacion={orgActiva?.role}
       verticalOrganizacion={cargandoVertical ? undefined : verticalEfectiva}
+      verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesActivas}
     />
   );
 
@@ -1362,6 +1410,7 @@ function VelliWorkspaceInner() {
               organizationId={orgActiva?.id}
               rolOrganizacion={orgActiva?.role ?? null}
               verticalOrganizacion={verticalEfectiva}
+              verticalesActivasOrganizacion={verticalesActivas}
               mostrarVacio
               onIrACotizar={() => setTab('cotizar')}
               onCambio={() => cargarDatosSalon()}
@@ -1670,11 +1719,14 @@ function VelliWorkspaceInner() {
                         const active = servicioActual?.id === srv.id;
                         const plant = plantillasPorServicio[srv.id];
                         const semSrv = obtenerSemillaServicio(srv);
-                        const srvUsaSinBascula = esModoSinBasculaServicio(
-                          srv,
-                          plant ?? null,
-                          verticalEfectiva
-                        );
+                        const especialidadSrv = especialidadDeServicio(srv, {
+                          vertical: verticalEfectiva,
+                        });
+                        const srvUsaSinBascula =
+                          permiteDosificacionQuimica({
+                            especialidadServicio: especialidadSrv,
+                            contexto: contextoEspecialidades,
+                          }) && esModoSinBasculaServicio(srv, plant ?? null, especialidadSrv);
                         const baseRef = plant
                           ? plant.precioBase
                           : precioBaseSugeridoPorServicio(srv);

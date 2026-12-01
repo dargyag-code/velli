@@ -87,7 +87,6 @@ import {
 import {
   obtenerSemillaServicio,
   esModoSinBasculaServicio,
-  AJUSTES_VELVET_STUDIO_DEFECTO,
   normalizarAjustesVelvetStudio,
 } from '@/lib/semilla-financiera';
 import { REGLA_COMISION_SALUDABLE_DEFECTO } from '@/lib/comision';
@@ -97,9 +96,19 @@ import { type VerticalSalon } from '@/lib/flags';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import {
   ESPECIALIDADES,
+  aplicaFichaCapilar,
   categoriasServicioPresentes,
+  claveCategoriaServicio,
+  especialidadDeServicio,
   nombreCategoriaServicio,
+  tieneEspecialidad,
+  type ContextoEspecialidades,
 } from '@/lib/especialidades';
+import {
+  crearServicioCatalogo,
+  especialidadItemCatalogo,
+  publicarPlantillaCatalogo,
+} from '@/lib/hibridos/menuCatalogo';
 import {
   listarMiembrosOrganizacionCliente,
   obtenerContextoOrganizacionActivaCliente,
@@ -149,9 +158,10 @@ const ETIQUETAS_VARIABLE: Record<ClaveVariable, string> = {
 };
 
 function obtenerTiposProductoPorVertical(
-  vertical: VerticalSalon
+  contexto: ContextoEspecialidades
 ): Array<{ valor: TipoProductoSalon; etiqueta: string }> {
-  if (vertical === 'hair_studio') {
+  // Un salón híbrido con peluquería conserva los tipos químicos (#24).
+  if (tieneEspecialidad(contexto, 'hair_studio')) {
     return [
       { valor: 'tinte', etiqueta: 'Tinte' },
       { valor: 'oxidante', etiqueta: 'Oxidante / revelador' },
@@ -201,6 +211,16 @@ export default function ConfiguracionPreciosPage() {
   const [guardandoImportacion, setGuardandoImportacion] = useState(false);
   // `undefined` hasta leer la organización: nada de peluquería mientras carga (#01).
   const [verticalCargada, setVerticalCargada] = useState<VerticalSalon | undefined>(undefined);
+  const [verticalesCargadas, setVerticalesCargadas] = useState<VerticalSalon[] | undefined>(
+    undefined
+  );
+  // Especialidad del servicio nuevo en un salón híbrido (`null` = la principal).
+  const [nuevoServicioEspecialidad, setNuevoServicioEspecialidad] = useState<VerticalSalon | null>(
+    null
+  );
+  const [servicioEspecialidadEdit, setServicioEspecialidadEdit] = useState<VerticalSalon | null>(
+    null
+  );
   const [verticalExplorador, setVerticalExplorador] = useState<VerticalSalon>('hair_studio');
   const [cityCodeCatalogo, setCityCodeCatalogo] = useState<CodigoCiudadColombia>('BOG');
   const [segmentoCatalogo, setSegmentoCatalogo] = useState<SegmentoMercadoColombia>('estandar');
@@ -292,15 +312,26 @@ export default function ConfiguracionPreciosPage() {
   const [simOxidanteId, setSimOxidanteId] = useState<string>('');
 
   const tienePlanPro = true;
-  const { hairClinical, verticalEfectiva, cargandoVertical } = useVerticalPacks({
-    vertical: verticalCargada,
-  });
+  const { hairClinical, verticalEfectiva, verticalesActivas, esHibrido, cargandoVertical } =
+    useVerticalPacks({
+      vertical: verticalCargada,
+      verticalesActivas: verticalesCargadas,
+    });
   const verticalOrg = verticalEfectiva;
+  const verticalesOrg = verticalesActivas;
+  const contextoEspecialidadesOrg = useMemo(
+    () => ({ vertical: verticalOrg, verticalesActivas: verticalesOrg }),
+    [verticalOrg, verticalesOrg]
+  );
 
-  const categoriasDisponibles = ESPECIALIDADES[verticalOrg].categoriasServicio;
+  // Cada servicio usa las categorías de su especialidad (#24).
+  const especialidadNuevoServicio = nuevoServicioEspecialidad ?? verticalOrg;
+  const categoriasNuevoServicio = ESPECIALIDADES[especialidadNuevoServicio].categoriasServicio;
+  const categoriasDisponibles =
+    ESPECIALIDADES[servicioEspecialidadEdit ?? verticalOrg].categoriasServicio;
   const tiposProductoDisponibles = useMemo(
-    () => obtenerTiposProductoPorVertical(verticalOrg),
-    [verticalOrg]
+    () => obtenerTiposProductoPorVertical(contextoEspecialidadesOrg),
+    [contextoEspecialidadesOrg]
   );
 
   const cargarTodo = useCallback(async () => {
@@ -319,7 +350,10 @@ export default function ConfiguracionPreciosPage() {
       ]);
 
       const verticalActiva: VerticalSalon = orgCtx?.vertical ?? 'hair_studio';
+      const verticalesActivasCarga: VerticalSalon[] = orgCtx?.verticalesActivas ?? [verticalActiva];
+      const contextoCarga = { vertical: verticalActiva, verticalesActivas: verticalesActivasCarga };
       setVerticalCargada(verticalActiva);
+      setVerticalesCargadas(verticalesActivasCarga);
       setVerticalExplorador(verticalActiva);
       setRolOrg(orgCtx?.role ?? null);
       if (orgCtx?.id) {
@@ -327,7 +361,7 @@ export default function ConfiguracionPreciosPage() {
           .then(setMiembrosOrg)
           .catch(() => setMiembrosOrg([]));
       }
-      if (verticalActiva === 'hair_studio') {
+      if (tieneEspecialidad(contextoCarga, 'hair_studio')) {
         setProdTipo('tinte');
         setProdUnidad('g');
         setProdCantidad('60');
@@ -340,7 +374,9 @@ export default function ConfiguracionPreciosPage() {
         const nombresSemilla =
           prof?.servicios && prof.servicios.length > 0
             ? prof.servicios
-            : obtenerPackPopularPorVertical(verticalActiva).map((p) => p.nombre);
+            : verticalesActivasCarga.flatMap((v) =>
+                obtenerPackPopularPorVertical(v).map((p) => p.nombre)
+              );
         await sembrarServiciosDesdeOnboarding(nombresSemilla).catch(
           () => [] as ServicioSalon[]
         );
@@ -356,12 +392,12 @@ export default function ConfiguracionPreciosPage() {
       const requiereSembrar =
         ests.length === 0 ||
         coms.length === 0 ||
-        (verticalActiva === 'hair_studio' && prods.length === 0);
+        (tieneEspecialidad(contextoCarga, 'hair_studio') && prods.length === 0);
 
       if (requiereSembrar) {
-        const sembrados = await sembrarBaseFinancieraSalon(verticalActiva).catch(() => null);
+        const sembrados = await sembrarBaseFinancieraSalon(contextoCarga).catch(() => null);
         if (sembrados) {
-          if (prodsEfectivos.length === 0 && verticalActiva === 'hair_studio') {
+          if (prodsEfectivos.length === 0 && tieneEspecialidad(contextoCarga, 'hair_studio')) {
             prodsEfectivos = sembrados.productos;
           }
           if (estsEfectivas.length === 0) estsEfectivas = sembrados.estilistas;
@@ -419,25 +455,43 @@ export default function ConfiguracionPreciosPage() {
     [servicios, servicioId]
   );
 
+  // #24: el servicio elegido usa su especialidad. Las variables capilares y la
+  // fórmula química aplican a sus servicios de peluquería (o a todos si el pack
+  // capilar se encendió por flag en un estudio sin peluquería).
+  const especialidadServicioActual = useMemo(
+    () => especialidadDeServicio(servicioActual, { vertical: verticalOrg }),
+    [servicioActual, verticalOrg]
+  );
+  const capilarServicioActual = aplicaFichaCapilar({
+    packCapilarActivo: hairClinical.packActivo,
+    especialidadServicio: especialidadServicioActual,
+    contexto: contextoEspecialidadesOrg,
+  });
+
   const servicioUsaSinBascula = useMemo(
     () =>
       esModoSinBasculaServicio(
         servicioActual,
         servicioActual ? plantillasMap[servicioActual.id] ?? null : null,
-        verticalOrg
+        especialidadServicioActual
       ),
-    [servicioActual, plantillasMap, verticalOrg]
+    [servicioActual, plantillasMap, especialidadServicioActual]
   );
 
-  const mostrarControlesCapilares = hairClinical.packActivo && servicioUsaSinBascula;
+  const mostrarControlesCapilares = capilarServicioActual && servicioUsaSinBascula;
 
   useEffect(() => {
     if (!servicioActual) return;
     const semilla = obtenerSemillaServicio(servicioActual);
     const plant = plantillasMap[servicioActual.id];
-    const esSinBasculaSrv = esModoSinBasculaServicio(servicioActual, plant ?? null, verticalOrg);
+    const esSinBasculaSrv = esModoSinBasculaServicio(
+      servicioActual,
+      plant ?? null,
+      especialidadServicioActual
+    );
 
     setServicioNombreEdit(servicioActual.nombre);
+    setServicioEspecialidadEdit(especialidadServicioActual);
     setServicioCategoriaEdit(servicioActual.categoria);
     setServicioDuracionEdit(
       normalizarDuracionServicioMinutos(servicioActual.duracionMinutos, 60)
@@ -447,8 +501,8 @@ export default function ConfiguracionPreciosPage() {
     setUsaFormulaColor(esSinBasculaSrv);
     const varsExt = servicioActual.perfilExtendido?.['variablesActivas'];
     if (Array.isArray(varsExt)) {
-      setVariablesActivas(hairClinical.packActivo ? (varsExt as ClaveVariable[]) : []);
-    } else if (!hairClinical.packActivo || !esSinBasculaSrv) {
+      setVariablesActivas(capilarServicioActual ? (varsExt as ClaveVariable[]) : []);
+    } else if (!capilarServicioActual || !esSinBasculaSrv) {
       setVariablesActivas([]);
     } else {
       setVariablesActivas(
@@ -474,7 +528,7 @@ export default function ConfiguracionPreciosPage() {
       setPrecioBase(Math.max(0, plant.precioBase));
       setRedondeo(plant.redondeo || 1000);
       setVigenciaDias(plant.vigenciaDias || 15);
-      setAjustesEdit(normalizarAjustesVelvetStudio(plant.ajustes, verticalOrg));
+      setAjustesEdit(normalizarAjustesVelvetStudio(plant.ajustes, especialidadServicioActual));
       const cons = (plant.consumo ?? {}) as ConsumoPlantillaInput;
 
       if (!esSinBasculaSrv) {
@@ -511,8 +565,8 @@ export default function ConfiguracionPreciosPage() {
       setRedondeo(1000);
       setVigenciaDias(15);
       setAjustesEdit(
-        esSinBasculaSrv && hairClinical.packActivo
-          ? normalizarAjustesVelvetStudio(undefined, verticalOrg)
+        esSinBasculaSrv && capilarServicioActual
+          ? normalizarAjustesVelvetStudio(undefined, especialidadServicioActual)
           : {}
       );
       setGramosTinteBase(esSinBasculaSrv ? semilla.gramosBase : 0);
@@ -520,7 +574,7 @@ export default function ConfiguracionPreciosPage() {
       setInsumosFijos(esSinBasculaSrv ? semilla.insumosFijosCop : 0);
       setFactoresConsumo(FACTORES_CONSUMO_DEFECTO);
     }
-  }, [servicioActual, plantillasMap, productos, verticalOrg, hairClinical.packActivo]);
+  }, [servicioActual, plantillasMap, productos, especialidadServicioActual, capilarServicioActual]);
 
   const toggleVariableActiva = (clave: ClaveVariable) => {
     setVariablesActivas((prev) =>
@@ -578,11 +632,16 @@ export default function ConfiguracionPreciosPage() {
     setErrorRestriccionServicio(null);
     try {
       const esColorCapilar =
-        hairClinical.packActivo &&
+        aplicaFichaCapilar({
+          packCapilarActivo: hairClinical.packActivo,
+          especialidadServicio: especialidadNuevoServicio,
+          contexto: contextoEspecialidadesOrg,
+        }) &&
         (nuevoServicioCategoria === 'color' || nuevoServicioCategoria === 'decoloracion');
       const creado = await crearServicioSalon({
         nombre: nombreLimpio,
         categoria: nuevoServicioCategoria,
+        especialidad: especialidadNuevoServicio,
         usaFormulaColor: esColorCapilar,
         duracionMinutos: nuevoServicioDuracion,
         orden: servicios.length,
@@ -618,68 +677,13 @@ export default function ConfiguracionPreciosPage() {
 
       for (let i = 0; i < aCrear.length; i++) {
         const item = aCrear[i];
-        const esSinBascula = item.costTrackingMode === 'sin_bascula_mezcla';
-        const creado = await crearServicioSalon({
-          nombre: item.nombre,
-          categoria: item.categoriaDb,
-          usaFormulaColor: esSinBascula,
-          duracionMinutos: item.duracionMin,
+        // Cada servicio nace con la especialidad de su procedimiento (#24).
+        const especialidad = especialidadItemCatalogo(item, verticalExplorador);
+        const creado = await crearServicioCatalogo(item, {
           orden: servicios.length + i,
-          activo: true,
-          perfilExtendido: {
-            marketProcedureId: item.esPersonalizado ? null : item.id,
-            costTrackingMode: item.costTrackingMode,
-            unidadBase: item.unidadBase,
-            esPrecioDesde: item.esPrecioDesde,
-            cicloRetornoDias: item.cicloRetornoDias,
-            categoriaVitrina: item.categoriaVitrina ?? null,
-          },
+          especialidad,
         });
-
-        if (!esSinBascula) {
-          await publicarPlantillaPrecio({
-            servicioId: creado.id,
-            precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
-            ajustes: {},
-            consumo: {
-              usaFormulaColor: false,
-              gramosTinteBase: 0,
-              unidadBase: item.unidadBase ?? 'unidad',
-              factores: FACTORES_CONSUMO_DEFECTO,
-              proporcionOxidante: 0,
-              insumosFijos: 0,
-            },
-            redondeo: 1000,
-            vigenciaDias: 15,
-          });
-        } else {
-          const semillaSrv = obtenerSemillaServicio(creado);
-          const usaOx =
-            item.unidadBase === 'ml'
-              ? 0
-              : item.categoriaDb === 'decoloracion'
-                ? 1.5
-                : item.categoriaDb === 'color'
-                  ? 1.0
-                  : 0;
-
-          await publicarPlantillaPrecio({
-            servicioId: creado.id,
-            precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
-            ajustes: verticalOrg === 'hair_studio' ? AJUSTES_VELVET_STUDIO_DEFECTO : {},
-            consumo: {
-              usaFormulaColor: true,
-              gramosTinteBase:
-                item.gramosBase && item.gramosBase > 0 ? item.gramosBase : semillaSrv.gramosBase,
-              unidadBase: item.unidadBase ?? 'g',
-              factores: FACTORES_CONSUMO_DEFECTO,
-              proporcionOxidante: usaOx,
-              insumosFijos: semillaSrv.insumosFijosCop,
-            },
-            redondeo: 1000,
-            vigenciaDias: 15,
-          });
-        }
+        await publicarPlantillaCatalogo(creado, item, especialidad);
         const vigente = await obtenerPlantillaVigente(creado.id);
         if (vigente) nuevasPlantillas[creado.id] = vigente;
         nuevosServicios.push(creado);
@@ -731,16 +735,25 @@ export default function ConfiguracionPreciosPage() {
     setErrorEditServicio(null);
     setGuardandoServicio(true);
     try {
-      const esSinBasculaGuardar = hairClinical.packActivo ? usaFormulaColor : false;
+      const especialidadGuardar = servicioEspecialidadEdit ?? especialidadServicioActual;
+      const capilarGuardar = aplicaFichaCapilar({
+        packCapilarActivo: hairClinical.packActivo,
+        especialidadServicio: especialidadGuardar,
+        contexto: contextoEspecialidadesOrg,
+      });
+      const esSinBasculaGuardar = capilarGuardar ? usaFormulaColor : false;
       const srvActualizado = await actualizarServicioSalon(servicioActual.id, {
         nombre: nombreLimpio,
         categoria: servicioCategoriaEdit,
+        ...(esHibrido && especialidadGuardar !== especialidadServicioActual
+          ? { especialidad: especialidadGuardar }
+          : {}),
         duracionMinutos: servicioDuracionEdit,
         usaFormulaColor: esSinBasculaGuardar,
         perfilExtendido: {
           ...servicioActual.perfilExtendido,
           costTrackingMode: esSinBasculaGuardar ? 'sin_bascula_mezcla' : 'por_servicio_fijo',
-          variablesActivas: hairClinical.packActivo ? variablesActivas : [],
+          variablesActivas: capilarGuardar ? variablesActivas : [],
         },
       });
       setServicios((prev) =>
@@ -758,7 +771,7 @@ export default function ConfiguracionPreciosPage() {
       await publicarPlantillaPrecio({
         servicioId: servicioActual.id,
         precioBase: Math.max(0, Math.round(precioBase)),
-        ajustes: hairClinical.packActivo ? ajustesEdit : {},
+        ajustes: capilarGuardar ? ajustesEdit : {},
         consumo: consumoPayload,
         redondeo,
         vigenciaDias,
@@ -1129,7 +1142,7 @@ export default function ConfiguracionPreciosPage() {
     const resPrecio = calcularPrecioCotizacion(
       {
         precioBase: Math.max(0, precioBase),
-        ajustes: normalizarAjustesVelvetStudio(ajustesEdit, verticalOrg),
+        ajustes: normalizarAjustesVelvetStudio(ajustesEdit, especialidadServicioActual),
         variablesActivas,
         redondeo,
       },
@@ -1307,8 +1320,11 @@ export default function ConfiguracionPreciosPage() {
             ]
               .filter(Boolean)
               .join(' · '),
-            categoria: srv.categoria,
-            textoBusqueda: nombreCategoriaServicio(verticalOrg, srv.categoria),
+            categoria: claveCategoriaServicio(srv, verticalOrg),
+            textoBusqueda: nombreCategoriaServicio(
+              especialidadDeServicio(srv, { vertical: verticalOrg }),
+              srv.categoria
+            ),
             insignia: srv.activo ? undefined : 'Inactivo',
             atenuada: !srv.activo,
           };
@@ -1334,7 +1350,7 @@ export default function ConfiguracionPreciosPage() {
     () =>
       categoriasServicios.map((cat) => ({
         ...cat,
-        servicios: servicios.filter((srv) => (srv.categoria || 'otro') === cat.id),
+        servicios: servicios.filter((srv) => claveCategoriaServicio(srv, verticalOrg) === cat.id),
       })),
     [categoriasServicios, servicios]
   );
@@ -1352,7 +1368,10 @@ export default function ConfiguracionPreciosPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-36 lg:pb-12">
-      <VelvetTopHeader verticalOrganizacion={cargandoVertical ? undefined : verticalOrg} />
+      <VelvetTopHeader
+        verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
+        verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesOrg}
+      />
 
       <div className="border-b border-[#E4E4E7] px-4 sm:px-6 pt-6 pb-4">
         <div className="max-w-5xl mx-auto flex items-center gap-3.5">
@@ -1477,7 +1496,7 @@ export default function ConfiguracionPreciosPage() {
                       type="text"
                       value={nuevoServicioNombre}
                       onChange={(e) => setNuevoServicioNombre(e.target.value)}
-                      placeholder={ESPECIALIDADES[verticalOrg].ejemplos.servicio}
+                      placeholder={ESPECIALIDADES[especialidadNuevoServicio].ejemplos.servicio}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
                     />
                   </div>
@@ -1498,12 +1517,44 @@ export default function ConfiguracionPreciosPage() {
                     </select>
                   </div>
                 </div>
+                {esHibrido && (
+                  <div>
+                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      Especialidad del servicio
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {verticalesOrg.map((esp) => {
+                        const active = especialidadNuevoServicio === esp;
+                        return (
+                          <button
+                            key={esp}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setNuevoServicioEspecialidad(esp);
+                              setNuevoServicioCategoria(
+                                ESPECIALIDADES[esp].categoriasServicio[0]?.valor ?? 'otro'
+                              );
+                            }}
+                            className={`min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
+                            }`}
+                          >
+                            {ESPECIALIDADES[esp].nombre}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
                     Categoría del servicio
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    {categoriasDisponibles.map((cat) => {
+                    {categoriasNuevoServicio.map((cat) => {
                       const active = nuevoServicioCategoria === cat.valor;
                       return (
                         <button
@@ -1610,6 +1661,37 @@ export default function ConfiguracionPreciosPage() {
                     className="w-full min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
                   />
                 </div>
+
+                {esHibrido && (
+                  <div className="md:col-span-12">
+                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      Especialidad
+                    </label>
+                    <select
+                      value={servicioEspecialidadEdit ?? especialidadServicioActual}
+                      onChange={(e) => {
+                        const esp = e.target.value as VerticalSalon;
+                        setServicioEspecialidadEdit(esp);
+                        if (
+                          !ESPECIALIDADES[esp].categoriasServicio.some(
+                            (c) => c.valor === servicioCategoriaEdit
+                          )
+                        ) {
+                          setServicioCategoriaEdit(
+                            ESPECIALIDADES[esp].categoriasServicio[0]?.valor ?? 'otro'
+                          );
+                        }
+                      }}
+                      className="w-full sm:max-w-sm min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                    >
+                      {verticalesOrg.map((esp) => (
+                        <option key={esp} value={esp}>
+                          {ESPECIALIDADES[esp].nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="md:col-span-4">
                   <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
@@ -1854,7 +1936,7 @@ export default function ConfiguracionPreciosPage() {
                   </div>
                   <div>
                     <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                      {hairClinical.packActivo
+                      {capilarServicioActual
                         ? `Consumo base · ${servicioActual.nombre}`
                         : `Insumos del servicio · ${servicioActual.nombre}`}
                     </h2>
@@ -1884,7 +1966,7 @@ export default function ConfiguracionPreciosPage() {
                   </select>
                 </label>
 
-                {hairClinical.packActivo ? (
+                {capilarServicioActual ? (
                   <>
                     <label className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center gap-3 text-xs font-bold text-[#111111] cursor-pointer">
                       <input

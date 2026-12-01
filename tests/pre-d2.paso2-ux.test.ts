@@ -615,7 +615,10 @@ describe('Paso 2 · #12 (parcial) y #15: Reportes con conteos reales y textos cl
     expect(fuente).toMatch(
       /href="\/configuracion\/precios\?pestana=comisiones"[\s\S]{0,400}bg-white hover:bg-\[#F4F4F5\] border border-\[#E4E4E7\] text-\[#52525B\]/
     );
-    expect(fuente).toContain("tieneEspecialidad({ vertical: verticalOrg }, 'hair_studio')");
+    // Paso 4 (#24): la consulta incluye las especialidades activas del salón híbrido.
+    expect(fuente).toContain(
+      "tieneEspecialidad({ vertical: verticalOrg, verticalesActivas: verticalesOrg }, 'hair_studio')"
+    );
     expect(fuente).toContain('<IconoInsumos size={18} />');
     expect(fuente).toContain('esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {');
   });

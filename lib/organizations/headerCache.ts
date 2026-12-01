@@ -18,6 +18,8 @@ export const HEADER_CACHE_CLEARED_EVENT = 'veli:org-cache-cleared';
 let rolOrganizacionCacheado: OrgRole | null | undefined;
 let slugOrganizacionCacheado: string | null | undefined;
 let verticalOrganizacionCacheada: VerticalSalon | null | undefined;
+// Especialidades activas (#24): misma convención `undefined` / `null`.
+let verticalesActivasCacheadas: readonly VerticalSalon[] | null | undefined;
 
 const oyentes = new Set<() => void>();
 
@@ -25,10 +27,20 @@ function avisarOyentes() {
   for (const oyente of Array.from(oyentes)) oyente();
 }
 
+function mismasVerticales(
+  a: readonly VerticalSalon[] | null | undefined,
+  b: readonly VerticalSalon[] | null | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 export function actualizarCacheOrganizacionHeader(patch: {
   rol?: OrgRole | null;
   slug?: string | null;
   vertical?: VerticalSalon | null;
+  verticalesActivas?: readonly VerticalSalon[] | null;
 }) {
   let cambio = false;
   if (patch.rol !== undefined && patch.rol !== rolOrganizacionCacheado) {
@@ -43,6 +55,15 @@ export function actualizarCacheOrganizacionHeader(patch: {
     verticalOrganizacionCacheada = patch.vertical;
     cambio = true;
   }
+  if (
+    patch.verticalesActivas !== undefined &&
+    !mismasVerticales(patch.verticalesActivas, verticalesActivasCacheadas)
+  ) {
+    verticalesActivasCacheadas = patch.verticalesActivas
+      ? Object.freeze([...patch.verticalesActivas])
+      : patch.verticalesActivas;
+    cambio = true;
+  }
   if (cambio) avisarOyentes();
 }
 
@@ -50,6 +71,7 @@ export function limpiarCacheOrganizacionHeader() {
   rolOrganizacionCacheado = undefined;
   slugOrganizacionCacheado = undefined;
   verticalOrganizacionCacheada = undefined;
+  verticalesActivasCacheadas = undefined;
   avisarOyentes();
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new Event(HEADER_CACHE_CLEARED_EVENT));
@@ -61,12 +83,21 @@ export function leerCacheOrganizacionHeader() {
     rol: rolOrganizacionCacheado,
     slug: slugOrganizacionCacheado,
     vertical: verticalOrganizacionCacheada,
+    verticalesActivas: verticalesActivasCacheadas,
   };
 }
 
 /** Especialidad en caché: `undefined` mientras ninguna página la ha leído. */
 export function leerVerticalCacheOrganizacionHeader(): VerticalSalon | null | undefined {
   return verticalOrganizacionCacheada;
+}
+
+/** Especialidades activas en caché (#24); misma referencia mientras no cambien. */
+export function leerVerticalesActivasCacheOrganizacionHeader():
+  | readonly VerticalSalon[]
+  | null
+  | undefined {
+  return verticalesActivasCacheadas;
 }
 
 /**

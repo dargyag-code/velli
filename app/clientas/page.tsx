@@ -226,6 +226,7 @@ export default function ClientasPage() {
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role}
         verticalOrganizacion={orgActiva?.vertical}
+        verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
       />
 
       <div className="border-b border-[#E4E4E7] pt-6 pb-4 px-4 sm:px-6">

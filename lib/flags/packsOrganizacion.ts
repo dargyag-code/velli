@@ -16,13 +16,15 @@ import {
 } from './verticales';
 import {
   ETIQUETA_WORKSPACE_EN_CARGA,
-  obtenerEtiquetaWorkspacePorVertical,
+  obtenerEtiquetaWorkspace,
   type EtiquetaWorkspaceVertical,
 } from '@/lib/organizations/navegacion';
 
 export interface OrigenOrganizacionPacks {
   /** `undefined` mientras la página aún no ha leído la organización. */
   vertical?: VerticalSalon | string | null;
+  /** Especialidades activas del salón (#24); sin lista, solo la principal. */
+  verticalesActivas?: ReadonlyArray<VerticalSalon | string> | null;
   featureFlags?: OverridesVerticalPacks | Record<string, unknown> | null;
 }
 
@@ -42,13 +44,17 @@ export function resolverPacksOrganizacion(
 ): VerticalPacksResueltos {
   const evaluacion = evaluarVerticalPacks({
     vertical: org?.vertical,
+    verticalesActivas: org?.verticalesActivas ?? null,
     entornoPackOverrides: parsearPacksEntorno(process.env.NEXT_PUBLIC_VELLI_FLAGS),
     salonPackOverrides: org?.featureFlags ?? null,
   });
 
   return {
     ...evaluacion,
-    etiquetaWorkspace: obtenerEtiquetaWorkspacePorVertical(evaluacion.verticalEfectiva),
+    etiquetaWorkspace: obtenerEtiquetaWorkspace(
+      evaluacion.verticalEfectiva,
+      evaluacion.verticalesActivas
+    ),
     cargandoVertical: false,
   };
 }
@@ -57,6 +63,8 @@ export function resolverPacksOrganizacion(
 export function resolverPacksEnCarga(): VerticalPacksResueltos {
   return {
     verticalEfectiva: VERTICAL_POR_DEFECTO,
+    verticalesActivas: [VERTICAL_POR_DEFECTO],
+    esHibrido: false,
     packs: { hair_clinical_pack: false },
     hairClinical: {
       packActivo: false,
@@ -90,8 +98,13 @@ export function resolverVerticalConocida(
 /** Packs para una especialidad conocida o, si aún no se conoce, el estado de carga. */
 export function resolverPacksVerticalConocida(
   vertical: VerticalSalon | string | null | undefined,
-  featureFlags?: OrigenOrganizacionPacks['featureFlags']
+  featureFlags?: OrigenOrganizacionPacks['featureFlags'],
+  verticalesActivas?: OrigenOrganizacionPacks['verticalesActivas']
 ): VerticalPacksResueltos {
   if (vertical === undefined) return resolverPacksEnCarga();
-  return resolverPacksOrganizacion({ vertical, featureFlags: featureFlags ?? null });
+  return resolverPacksOrganizacion({
+    vertical,
+    verticalesActivas: verticalesActivas ?? null,
+    featureFlags: featureFlags ?? null,
+  });
 }

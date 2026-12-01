@@ -15,11 +15,12 @@ import type { Clienta } from '@/lib/types';
 import { getAllClientas } from '@/lib/db';
 import type { VerticalSalon } from '@/lib/flags/verticales';
 import {
-  obtenerEtiquetaWorkspacePorVertical,
+  obtenerEtiquetaWorkspace,
   type OrgRole,
 } from '@/lib/organizations';
 import { showToast } from '@/lib/toast';
 import { esModoSinBasculaServicio } from '@/lib/semilla-financiera';
+import { especialidadDeServicio, tieneEspecialidad } from '@/lib/especialidades';
 import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
 import {
   listarCotizacionesPorCobrar,
@@ -52,6 +53,8 @@ export interface ListaPorCobrarProps {
   organizationId?: string;
   rolOrganizacion?: OrgRole | null;
   verticalOrganizacion?: VerticalSalon | null;
+  /** Especialidades activas del salón (#24). */
+  verticalesActivasOrganizacion?: readonly VerticalSalon[] | null;
   refreshKey?: number;
   mostrarVacio?: boolean;
   onIrACotizar?: () => void;
@@ -67,6 +70,7 @@ export default function ListaPorCobrar({
   organizationId: orgIdProp,
   rolOrganizacion: rolProp,
   verticalOrganizacion: verticalProp,
+  verticalesActivasOrganizacion: verticalesProp,
   refreshKey = 0,
   mostrarVacio = false,
   onIrACotizar,
@@ -77,6 +81,9 @@ export default function ListaPorCobrar({
   const [rolEfectivo, setRolEfectivo] = useState<OrgRole | null>(rolProp ?? null);
   const [verticalEfectiva, setVerticalEfectiva] = useState<VerticalSalon>(
     verticalProp ?? 'hair_studio'
+  );
+  const [verticalesEfectivas, setVerticalesEfectivas] = useState<readonly VerticalSalon[] | null>(
+    verticalesProp ?? null
   );
   const [estilistas, setEstilistas] = useState<EstilistaSalon[]>(estilistasProp ?? []);
   const [serviciosMap, setServiciosMap] = useState<Record<string, ServicioSalon>>({});
@@ -98,6 +105,7 @@ export default function ListaPorCobrar({
       let orgId = orgIdProp;
       let rolActual = rolProp;
       let vertActual: VerticalSalon = verticalProp ?? 'hair_studio';
+      let verticalesActual: readonly VerticalSalon[] | null = verticalesProp ?? null;
 
       if (rolActual === undefined || !orgId || !verticalProp) {
         const orgResuelta = await obtenerOrganizacionActivaPanel().catch(() => null);
@@ -105,10 +113,13 @@ export default function ListaPorCobrar({
           orgId = orgId ?? orgResuelta.id;
           rolActual = rolActual ?? orgResuelta.role;
           vertActual = verticalProp ?? orgResuelta.vertical;
+          verticalesActual = verticalesProp ?? orgResuelta.verticalesActivas ?? null;
         }
       }
       setRolEfectivo(rolActual ?? null);
       setVerticalEfectiva(vertActual);
+      setVerticalesEfectivas(verticalesActual);
+      const contextoCarga = { vertical: vertActual, verticalesActivas: verticalesActual };
       const esSpecialist = rolActual === 'specialist';
 
       if (esSpecialist && orgId) {
@@ -159,12 +170,14 @@ export default function ListaPorCobrar({
       const requiereSembrar =
         ests.length === 0 ||
         coms.length === 0 ||
-        (vertActual === 'hair_studio' && prods.length === 0);
+        (tieneEspecialidad(contextoCarga, 'hair_studio') && prods.length === 0);
 
       if (requiereSembrar) {
-        const sembrados = await sembrarBaseFinancieraSalon(vertActual).catch(() => null);
+        const sembrados = await sembrarBaseFinancieraSalon(contextoCarga).catch(() => null);
         if (sembrados) {
-          if (prods.length === 0 && vertActual === 'hair_studio') prods = sembrados.productos;
+          if (prods.length === 0 && tieneEspecialidad(contextoCarga, 'hair_studio')) {
+            prods = sembrados.productos;
+          }
           if (ests.length === 0) ests = sembrados.estilistas;
           if (coms.length === 0) coms = sembrados.comisiones;
         }
@@ -242,7 +255,8 @@ export default function ListaPorCobrar({
       plantilla: plant ?? null,
       productos,
       reglasComision,
-      vertical: verticalEfectiva,
+      // Cada servicio con su especialidad (#24): uñas no usa química capilar.
+      vertical: especialidadDeServicio(srv ?? null, { vertical: verticalEfectiva }),
     });
   };
 
@@ -317,7 +331,7 @@ export default function ListaPorCobrar({
     }
   };
 
-  const etiquetaWorkspace = obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
+  const etiquetaWorkspace = obtenerEtiquetaWorkspace(verticalEfectiva, verticalesEfectivas);
 
   if (cargando) {
     if (!mostrarVacio) return null;
@@ -484,7 +498,10 @@ export default function ListaPorCobrar({
                         esModoSinBasculaServicio(
                           cot.servicioId ? serviciosMap[cot.servicioId] ?? null : null,
                           cot.servicioId ? plantillasMap[cot.servicioId] ?? null : null,
-                          verticalEfectiva
+                          especialidadDeServicio(
+                            cot.servicioId ? serviciosMap[cot.servicioId] ?? null : null,
+                            { vertical: verticalEfectiva }
+                          )
                         )
                           ? 'Química'
                           : 'Insumos'}

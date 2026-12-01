@@ -10,8 +10,9 @@
 // 1. Si existe un override booleano explícito para `hair_clinical_pack`
 //    (en `feature_flags` de la organización/salón o en `NEXT_PUBLIC_VELLI_FLAGS`),
 //    rige ese override (`salon/org > entorno`).
-// 2. Sin override explícito, se activa únicamente cuando
-//    `vertical === 'hair_studio'`.
+// 2. Sin override explícito, se activa cuando `hair_studio` está entre las
+//    especialidades activas del estudio (`verticales_activas` · #24; sin
+//    lista, la `vertical` principal).
 // 3. Para cuentas existentes sin vertical declarada, `hair_studio` es siempre
 //    la vertical por defecto para preservar compatibilidad total.
 // ══════════════════════════════════════════════════════════════════════════
@@ -57,6 +58,8 @@ export type OverridesVerticalPacks = Partial<Record<VerticalPackId, boolean>>;
 export interface ContextoVerticalFlags {
   /** Vertical de la organización. Si falta o es nula, usa `'hair_studio'`. */
   vertical?: VerticalSalon | string | null;
+  /** Especialidades activas de un salón híbrido (`organizations.verticales_activas` · #24). */
+  verticalesActivas?: ReadonlyArray<VerticalSalon | string> | null;
   /** Overrides desde variables de entorno (`NEXT_PUBLIC_VELLI_FLAGS`). */
   entornoPackOverrides?: OverridesVerticalPacks;
   /** Overrides desde `organizations.feature_flags` o `profiles.feature_flags`. */
@@ -74,6 +77,10 @@ export interface EstadoHairClinicalPack {
 
 export interface EvaluacionVerticalPacks {
   verticalEfectiva: VerticalSalon;
+  /** Especialidades activas en orden canónico; siempre incluye la principal. */
+  verticalesActivas: VerticalSalon[];
+  /** Dos o más especialidades activas (salón híbrido · #24). */
+  esHibrido: boolean;
   packs: Record<VerticalPackId, boolean>;
   hairClinical: EstadoHairClinicalPack;
 }
@@ -97,6 +104,31 @@ export function normalizarVerticalSalon(valor?: string | null): VerticalSalon {
   if (!valor) return VERTICAL_POR_DEFECTO;
   const limpio = valor.trim().toLowerCase();
   return esVerticalSalon(limpio) ? limpio : VERTICAL_POR_DEFECTO;
+}
+
+function limpiarVertical(valor: unknown): VerticalSalon | null {
+  const limpio = typeof valor === 'string' ? valor.trim().toLowerCase() : '';
+  return esVerticalSalon(limpio) ? limpio : null;
+}
+
+/**
+ * Especialidades activas de un estudio en el orden canónico (#24). Siempre
+ * incluye la principal (`vertical`); sin lista válida, solo la principal.
+ * Espejo de `organizations_sync_verticales_activas()` en la base.
+ */
+export function normalizarVerticalesActivas(
+  vertical?: VerticalSalon | string | null,
+  verticalesActivas?: ReadonlyArray<VerticalSalon | string> | null
+): VerticalSalon[] {
+  const declaradas = new Set<VerticalSalon>();
+  for (const valor of verticalesActivas ?? []) {
+    const limpia = limpiarVertical(valor);
+    if (limpia) declaradas.add(limpia);
+  }
+  if (declaradas.size === 0) return [normalizarVerticalSalon(vertical)];
+  const principal = limpiarVertical(vertical);
+  if (principal) declaradas.add(principal);
+  return VERTICALES.filter((v) => declaradas.has(v));
 }
 
 /** Extrae overrides de Vertical Packs desde `NEXT_PUBLIC_VELLI_FLAGS`. */
@@ -138,7 +170,9 @@ export function evaluarVerticalPack(
   if (typeof overrideEntorno === 'boolean') return overrideEntorno;
 
   if (packId === 'hair_clinical_pack') {
-    return verticalEfectiva === 'hair_studio';
+    return normalizarVerticalesActivas(verticalEfectiva, ctx.verticalesActivas).includes(
+      'hair_studio'
+    );
   }
   return false;
 }
@@ -163,8 +197,11 @@ export function evaluarVerticalPacks(
   ctx: ContextoVerticalFlags = {}
 ): EvaluacionVerticalPacks {
   const hairClinical = evaluarHairClinicalPack(ctx);
+  const verticalesActivas = normalizarVerticalesActivas(ctx.vertical, ctx.verticalesActivas);
   return {
     verticalEfectiva: hairClinical.verticalEfectiva,
+    verticalesActivas,
+    esHibrido: verticalesActivas.length > 1,
     packs: {
       hair_clinical_pack: hairClinical.packActivo,
     },

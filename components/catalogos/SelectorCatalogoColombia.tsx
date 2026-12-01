@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search, ShieldAlert, Info, Plus } from 'lucide-react';
 import type { VerticalSalon } from '@/lib/flags/verticales';
 import {
@@ -24,6 +24,8 @@ import { LISTA_ESPECIALIDADES } from '@/lib/especialidades';
 export interface ItemCatalogoSeleccionado {
   id: string;
   nombre: string;
+  /** Especialidad del procedimiento (#24): cada servicio guarda la suya. */
+  especialidad?: VerticalSalon;
   categoriaDb: CategoriaServicioDB;
   categoriaVitrina?: string;
   precioBaseCop: number;
@@ -105,6 +107,13 @@ interface SelectorCatalogoColombiaProps {
   segmento: SegmentoMercadoColombia;
   onChangeSegmento: (seg: SegmentoMercadoColombia) => void;
   nombresYaExistentes?: readonly string[];
+  /**
+   * Salón híbrido (#24): especialidades del estudio. Si se pasan, solo se
+   * exploran esas, la selección se conserva al cambiar de pestaña y al
+   * activar una especialidad se marca su pack popular (al quitarla, se
+   * desmarca).
+   */
+  especialidadesActivas?: readonly VerticalSalon[];
   onSelectionChange?: (items: ItemCatalogoSeleccionado[]) => void;
   onConfirmImport?: (items: ItemCatalogoSeleccionado[]) => Promise<void> | void;
   importando?: boolean;
@@ -119,6 +128,7 @@ export default function SelectorCatalogoColombia({
   segmento,
   onChangeSegmento,
   nombresYaExistentes = [],
+  especialidadesActivas,
   onSelectionChange,
   onConfirmImport,
   importando = false,
@@ -128,16 +138,23 @@ export default function SelectorCatalogoColombia({
   const [confirmacionReps, setConfirmacionReps] = useState(false);
 
   // Estado de selección por ID de catálogo y precios editados manualmente
+  const multiEspecialidad = Boolean(especialidadesActivas && especialidadesActivas.length > 0);
+  const claveActivas = especialidadesActivas?.join(',') ?? '';
+
   const [seleccionadosIds, setSeleccionadosIds] = useState<Record<string, boolean>>(() => {
     const inicial: Record<string, boolean> = {};
     const existentesNorm = new Set(nombresYaExistentes.map(normalizarTextoBusqueda));
-    for (const item of listarCatalogoPorVertical(vertical)) {
-      if (
-        item.popular &&
-        item.veli_guardrail_action !== 'restrict_require_reps_health_license' &&
-        !existentesNorm.has(normalizarTextoBusqueda(item.nombre))
-      ) {
-        inicial[item.id] = true;
+    const verticalesIniciales =
+      especialidadesActivas && especialidadesActivas.length > 0 ? especialidadesActivas : [vertical];
+    for (const v of verticalesIniciales) {
+      for (const item of listarCatalogoPorVertical(v)) {
+        if (
+          item.popular &&
+          item.veli_guardrail_action !== 'restrict_require_reps_health_license' &&
+          !existentesNorm.has(normalizarTextoBusqueda(item.nombre))
+        ) {
+          inicial[item.id] = true;
+        }
       }
     }
     return inicial;
@@ -157,6 +174,49 @@ export default function SelectorCatalogoColombia({
   );
 
   const todosVertical = useMemo(() => listarCatalogoPorVertical(vertical), [vertical]);
+
+  // Con varias especialidades, la selección final recorre el catálogo de todas.
+  const catalogoSeleccionable = useMemo(
+    () =>
+      claveActivas
+        ? (claveActivas.split(',') as VerticalSalon[]).flatMap((v) => listarCatalogoPorVertical(v))
+        : todosVertical,
+    [claveActivas, todosVertical]
+  );
+
+  // Activar una especialidad marca su pack popular; quitarla desmarca lo suyo.
+  const activasPrevias = useRef(claveActivas);
+  useEffect(() => {
+    if (activasPrevias.current === claveActivas) return;
+    const previas = new Set(activasPrevias.current ? activasPrevias.current.split(',') : []);
+    const actuales = new Set(claveActivas ? claveActivas.split(',') : []);
+    activasPrevias.current = claveActivas;
+    const nuevas = [...actuales].filter((v) => !previas.has(v)) as VerticalSalon[];
+    const quitadas = [...previas].filter((v) => !actuales.has(v)) as VerticalSalon[];
+    setSeleccionadosIds((prev) => {
+      const siguiente = { ...prev };
+      for (const v of quitadas) {
+        for (const item of listarCatalogoPorVertical(v)) delete siguiente[item.id];
+      }
+      for (const v of nuevas) {
+        for (const item of listarCatalogoPorVertical(v)) {
+          if (
+            item.popular &&
+            item.veli_guardrail_action !== 'restrict_require_reps_health_license' &&
+            !existentesSet.has(normalizarTextoBusqueda(item.nombre))
+          ) {
+            siguiente[item.id] = true;
+          }
+        }
+      }
+      return siguiente;
+    });
+    if (quitadas.length > 0) {
+      setPersonalizados((prev) =>
+        prev.filter((p) => !p.especialidad || actuales.has(p.especialidad))
+      );
+    }
+  }, [claveActivas, existentesSet]);
 
   const categoriasDisponibles = useMemo(() => {
     const unicas = Array.from(new Set(todosVertical.map((i) => i.categoria)));
@@ -191,7 +251,7 @@ export default function SelectorCatalogoColombia({
   // Construir lista final consolidada y notificar al padre cuando cambia
   const listaSeleccionadaFinal = useMemo((): ItemCatalogoSeleccionado[] => {
     const delCatalogo: ItemCatalogoSeleccionado[] = [];
-    for (const proc of todosVertical) {
+    for (const proc of catalogoSeleccionable) {
       if (!seleccionadosIds[proc.id]) continue;
       if (existentesSet.has(normalizarTextoBusqueda(proc.nombre))) continue;
       if (
@@ -209,6 +269,7 @@ export default function SelectorCatalogoColombia({
       delCatalogo.push({
         id: proc.id,
         nombre: proc.nombre,
+        especialidad: proc.vertical,
         categoriaDb: mapearCategoriaCatalogoADb(proc),
         categoriaVitrina: proc.categoria,
         precioBaseCop: precioEfectivo,
@@ -223,7 +284,7 @@ export default function SelectorCatalogoColombia({
     }
     return [...personalizados, ...delCatalogo];
   }, [
-    todosVertical,
+    catalogoSeleccionable,
     seleccionadosIds,
     existentesSet,
     confirmacionReps,
@@ -241,6 +302,8 @@ export default function SelectorCatalogoColombia({
     onChangeVertical(nuevaVertical);
     setCategoriaFiltro('TODAS');
     setBusqueda('');
+    // Salón híbrido: cambiar de pestaña solo cambia lo que se explora.
+    if (multiEspecialidad) return;
     // Si cambia de vertical en onboarding, precargar el pack popular de esa vertical
     const nuevos: Record<string, boolean> = {};
     for (const item of listarCatalogoPorVertical(nuevaVertical)) {
@@ -293,6 +356,7 @@ export default function SelectorCatalogoColombia({
     const nuevo: ItemCatalogoSeleccionado = {
       id: `custom-${Date.now()}`,
       nombre: limpio,
+      especialidad: vertical,
       categoriaDb: 'otro',
       precioBaseCop: monto,
       duracionMin: 60,
@@ -318,7 +382,9 @@ export default function SelectorCatalogoColombia({
             Explorar catálogo por especialidad
           </span>
           <div className="flex flex-wrap gap-1.5">
-            {LISTA_ESPECIALIDADES.map((op) => {
+            {LISTA_ESPECIALIDADES.filter(
+              (op) => !especialidadesActivas || especialidadesActivas.includes(op.id)
+            ).map((op) => {
               const activa = vertical === op.id;
               return (
                 <button

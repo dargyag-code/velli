@@ -18,6 +18,8 @@ export interface OrganizacionPanelResumen {
   slug: string;
   name: string;
   vertical: VerticalSalon;
+  /** Especialidades activas del salón (#24); siempre incluye `vertical`. */
+  verticalesActivas?: VerticalSalon[];
   featureFlags: Record<string, unknown>;
   city?: string | null;
   whatsappPhone?: string | null;
@@ -96,6 +98,7 @@ export async function obtenerOrganizacionActivaPanel(
     slug: ctx.slug,
     name: ctx.name,
     vertical: ctx.vertical,
+    verticalesActivas: ctx.verticalesActivas,
     featureFlags: ctx.featureFlags,
     city: ctx.city,
     whatsappPhone: ctx.whatsappPhone,

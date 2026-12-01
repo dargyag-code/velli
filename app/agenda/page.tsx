@@ -775,6 +775,7 @@ export default function AgendaPage() {
         ciudadSalon={org?.city ?? undefined}
         rolOrganizacion={org?.role}
         verticalOrganizacion={org?.vertical}
+        verticalesActivasOrganizacion={org?.verticalesActivas}
       />
 
       {/* Sub-header Agenda */}

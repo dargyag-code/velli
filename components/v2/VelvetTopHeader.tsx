@@ -20,11 +20,15 @@ import {
   Users,
   Wand2,
 } from 'lucide-react';
-import { normalizarVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
+import {
+  normalizarVerticalSalon,
+  normalizarVerticalesActivas,
+  type VerticalSalon,
+} from '@/lib/flags/verticales';
 import {
   ETIQUETA_WORKSPACE_EN_CARGA,
   mostrarAccesoPlanesPorRol,
-  obtenerEtiquetaWorkspacePorVertical,
+  obtenerEtiquetaWorkspace,
   obtenerTabsNavegacionPorRol,
   type MainNavTabItem,
   type OrgRole,
@@ -128,6 +132,11 @@ export interface VelvetTopHeaderProps {
    */
   rolOrganizacion?: OrgRole | null;
   verticalOrganizacion?: VerticalSalon | null;
+  /**
+   * Especialidades activas del salón (#24). Con dos o más, la pestaña de
+   * trabajo se llama "Atención" a secas y usa un ícono neutro.
+   */
+  verticalesActivasOrganizacion?: readonly VerticalSalon[] | null;
 }
 
 export default function VelvetTopHeader({
@@ -135,6 +144,7 @@ export default function VelvetTopHeader({
   ciudadSalon: ciudadProp,
   rolOrganizacion: rolProp,
   verticalOrganizacion: verticalProp,
+  verticalesActivasOrganizacion: verticalesProp,
 }: VelvetTopHeaderProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -152,6 +162,9 @@ export default function VelvetTopHeader({
   const [verticalLocal, setVerticalLocal] = useState<VerticalSalon | null | undefined>(
     verticalProp ?? cacheInicial.vertical
   );
+  const [verticalesLocal, setVerticalesLocal] = useState<readonly VerticalSalon[] | null | undefined>(
+    verticalesProp ?? cacheInicial.verticalesActivas
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -163,10 +176,11 @@ export default function VelvetTopHeader({
       setSlugLocal(null);
       setRolLocal(rolProp ?? undefined);
       setVerticalLocal(verticalProp ?? undefined);
+      setVerticalesLocal(verticalesProp ?? undefined);
     };
     window.addEventListener(HEADER_CACHE_CLEARED_EVENT, handleCleared);
     return () => window.removeEventListener(HEADER_CACHE_CLEARED_EVENT, handleCleared);
-  }, [rolProp, verticalProp]);
+  }, [rolProp, verticalProp, verticalesProp]);
 
   useEffect(() => {
     try {
@@ -205,6 +219,15 @@ export default function VelvetTopHeader({
     }
   }, [verticalProp]);
 
+  const verticalesPropKey = verticalesProp?.join(',') ?? '';
+  useEffect(() => {
+    if (verticalesPropKey) {
+      const lista = verticalesPropKey.split(',') as VerticalSalon[];
+      actualizarCacheOrganizacionHeader({ verticalesActivas: lista });
+      setVerticalesLocal(lista);
+    }
+  }, [verticalesPropKey]);
+
   useEffect(() => {
     const cacheActual = leerCacheOrganizacionHeader();
     const necesitaPerfil = nombreProp === undefined || ciudadProp === undefined;
@@ -212,6 +235,7 @@ export default function VelvetTopHeader({
     const necesitaOrg =
       (!rolProp && cacheActual.rol === undefined) ||
       (!verticalProp && cacheActual.vertical === undefined) ||
+      (!verticalesProp && cacheActual.verticalesActivas === undefined) ||
       cacheActual.slug === undefined;
     if (!necesitaPerfil && !necesitaSub && !necesitaOrg) return;
 
@@ -223,14 +247,17 @@ export default function VelvetTopHeader({
     ]).then(([prof, sub, org]) => {
       if (cancelado) return;
       if (org) {
+        const verticalesOrg = org.verticalesActivas ?? [org.vertical];
         actualizarCacheOrganizacionHeader({
           rol: org.role,
           slug: org.slug || null,
           vertical: org.vertical,
+          verticalesActivas: verticalesOrg,
         });
         setRolLocal(org.role);
         setSlugLocal(org.slug || null);
         setVerticalLocal(org.vertical);
+        setVerticalesLocal(verticalesOrg);
         if (org.name?.trim()) setNombreLocal(org.name.trim());
         if (org.city?.trim()) setCiudadLocal(org.city.trim());
       } else if (necesitaOrg) {
@@ -238,9 +265,11 @@ export default function VelvetTopHeader({
           rol: null,
           slug: null,
           vertical: null,
+          verticalesActivas: null,
         });
         setRolLocal(null);
         setVerticalLocal(null);
+        setVerticalesLocal(null);
       }
       if (prof) {
         if (!org?.name?.trim()) {
@@ -257,7 +286,7 @@ export default function VelvetTopHeader({
     return () => {
       cancelado = true;
     };
-  }, [nombreProp, ciudadProp, rolProp, verticalProp]);
+  }, [nombreProp, ciudadProp, rolProp, verticalProp, verticalesProp]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -275,15 +304,28 @@ export default function VelvetTopHeader({
   const ciudadEfectiva = ciudadProp ?? ciudadLocal;
   const rolEfectivo = rolProp ?? rolLocal;
   const verticalEfectiva = verticalProp ?? verticalLocal;
+  // Las especialidades activas solo cuentan si son de la misma principal.
+  const verticalesCandidatas = verticalesProp ?? verticalesLocal;
+  const verticalesEfectivas =
+    verticalesCandidatas && verticalEfectiva && verticalesCandidatas.includes(verticalEfectiva)
+      ? verticalesCandidatas
+      : null;
   // Sin especialidad conocida todavía: etiqueta e ícono neutros, nunca "silla".
   const verticalPendiente = verticalEfectiva === undefined;
+  const esHibrido =
+    !verticalPendiente &&
+    normalizarVerticalesActivas(verticalEfectiva, verticalesEfectivas).length > 1;
   const etiquetaWorkspace = verticalPendiente
     ? ETIQUETA_WORKSPACE_EN_CARGA
-    : obtenerEtiquetaWorkspacePorVertical(verticalEfectiva);
-  const WorkspaceVerticalIcon = verticalPendiente
-    ? LayoutGrid
-    : obtenerIconoWorkspacePorVertical(verticalEfectiva);
-  const tabsVisibles = obtenerTabsNavegacionPorRol(rolEfectivo, verticalEfectiva);
+    : obtenerEtiquetaWorkspace(verticalEfectiva, verticalesEfectivas);
+  // Salón híbrido (#24): ícono neutro, igual que mientras carga.
+  const WorkspaceVerticalIcon =
+    verticalPendiente || esHibrido ? LayoutGrid : obtenerIconoWorkspacePorVertical(verticalEfectiva);
+  const tabsVisibles = obtenerTabsNavegacionPorRol(
+    rolEfectivo,
+    verticalEfectiva,
+    verticalesEfectivas
+  );
   const mostrarPlanes = mostrarAccesoPlanesPorRol(rolEfectivo);
   const insigniaPlan = insigniaPlanSidebar(subLocal);
 
