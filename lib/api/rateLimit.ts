@@ -156,6 +156,28 @@ export function importarClientesLimiter(): Ratelimit | null {
   return _importarClientesLimiter;
 }
 
+let _importarCatalogoLimiter: Ratelimit | null | undefined;
+
+/**
+ * Límite por usuario para `POST /api/catalogo/{servicios,insumos}/importar`
+ * (importación de servicios e insumos por CSV, #02 fase 2).
+ */
+export function importarCatalogoLimiter(): Ratelimit | null {
+  if (_importarCatalogoLimiter !== undefined) return _importarCatalogoLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _importarCatalogoLimiter = null;
+    return null;
+  }
+  _importarCatalogoLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, '1 h'),
+    prefix: 'velli:rl:importar_catalogo',
+    analytics: false,
+  });
+  return _importarCatalogoLimiter;
+}
+
 let _invitacionesEquipoLimiter: Ratelimit | null | undefined;
 
 /** Límite por usuario para crear, reenviar y revocar invitaciones de equipo (#05). */
