@@ -11,6 +11,22 @@ import { todayISO } from '@/lib/utils';
 import { especialidadDeServicio } from '@/lib/especialidades';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+// Ruta por token público: ninguna respuesta se guarda en caché (AGENTS.md §3).
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
+
+function responder(
+  cuerpo: Record<string, unknown>,
+  status = 200,
+  cabecerasExtra?: Record<string, string>
+): Response {
+  return Response.json(cuerpo, {
+    status,
+    headers: { ...NO_STORE_HEADERS, ...cabecerasExtra },
+  });
+}
+
 /**
  * Datos del servicio para decidir el consentimiento químico. Pide también su
  * especialidad (#24); si la base aún no tiene esa columna, la lee sin ella.
@@ -43,17 +59,23 @@ export async function POST(
   const { token } = await context.params;
 
   if (!esUuidValido(token)) {
-    return Response.json({ error: 'Token inválido' }, { status: 400 });
+    return responder({ error: 'Token inválido' }, 400);
   }
 
   const hdrs = await headers();
   const ip = extraerIpDesdeHeaders(hdrs);
-  const rl = await checkRateLimit(cotizacionPublicaLimiter(), `aceptar:${ip}`);
-  if (!rl.ok) {
-    return Response.json(
-      { error: 'Demasiados intentos. Espera un momento.' },
-      { status: 429 }
+  const rl = await checkRateLimit(cotizacionPublicaLimiter(), `aceptar:${ip}`, {
+    failClosedEnProduccion: true,
+  });
+  if (rl.unavailable) {
+    return responder(
+      { error: 'No pudimos registrar la aceptación en este momento. Intenta de nuevo en unos minutos.' },
+      503,
+      { 'Retry-After': '60' }
     );
+  }
+  if (!rl.ok) {
+    return responder({ error: 'Demasiados intentos. Espera un momento.' }, 429);
   }
 
   try {
@@ -67,7 +89,7 @@ export async function POST(
       .maybeSingle();
 
     if (selectErr || !fila) {
-      return Response.json({ error: 'Cotización no encontrada' }, { status: 404 });
+      return responder({ error: 'Cotización no encontrada' }, 404);
     }
 
     const row = fila as {
@@ -84,15 +106,12 @@ export async function POST(
     };
 
     if (row.estado !== 'enviada') {
-      return Response.json(
-        { error: 'Esta cotización ya no admite modificaciones de aceptación' },
-        { status: 409 }
-      );
+      return responder({ error: 'Esta cotización ya no admite modificaciones de aceptación' }, 409);
     }
 
     const hoy = todayISO();
     if (row.vigencia_hasta && row.vigencia_hasta < hoy) {
-      return Response.json({ error: 'Cotización vencida' }, { status: 409 });
+      return responder({ error: 'Cotización vencida' }, 409);
     }
 
     const actual = row.perfil_extendido ?? {};
@@ -117,7 +136,7 @@ export async function POST(
 
     if (updateErr) {
       console.error('[cotizacion.aceptar]', updateErr);
-      return Response.json({ error: 'No se pudo registrar la aceptación' }, { status: 500 });
+      return responder({ error: 'No se pudo registrar la aceptación' }, 500);
     }
 
     // Sincronizar `consentimiento_quimico` SOLO si la cotización corresponde a un servicio químico real
@@ -228,9 +247,9 @@ export async function POST(
       }
     }
 
-    return Response.json({ ok: true, aceptadoAt });
+    return responder({ ok: true, aceptadoAt });
   } catch (err) {
     console.error('[cotizacion.aceptar.unexpected]', err);
-    return Response.json({ error: 'Servicio temporalmente no disponible' }, { status: 500 });
+    return responder({ error: 'Servicio temporalmente no disponible' }, 500);
   }
 }

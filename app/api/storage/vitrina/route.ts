@@ -197,6 +197,16 @@ export async function DELETE(req: Request) {
     return access.response;
   }
 
+  // Mismo limitador que la subida: las operaciones sobre la media de la
+  // vitrina comparten cupo por usuario.
+  const rl = await checkRateLimit(validateLimiter(), `vitrina_delete:${access.user.id}`);
+  if (!rl.ok) {
+    return Response.json(
+      { error: 'Demasiadas eliminaciones seguidas. Espera un momento.' },
+      { status: 429, headers: NO_STORE_HEADERS }
+    );
+  }
+
   const candidatoRuta =
     typeof raw.path === 'string' && raw.path.trim()
       ? raw.path.trim()

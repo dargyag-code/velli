@@ -41,7 +41,17 @@ export async function POST(req: Request) {
   }
 
   const hdrs = await headers();
-  const rlIp = await checkRateLimit(invitacionPublicaLimiter(), `aceptar:${extraerIpDesdeHeaders(hdrs)}`);
+  const rlIp = await checkRateLimit(
+    invitacionPublicaLimiter(),
+    `aceptar:${extraerIpDesdeHeaders(hdrs)}`,
+    { failClosedEnProduccion: true }
+  );
+  if (rlIp.unavailable) {
+    return respuestaError(
+      'No pudimos aceptar la invitación en este momento. Intenta de nuevo en unos minutos.',
+      503
+    );
+  }
   if (!rlIp.ok) {
     return respuestaError('Demasiados intentos. Espera un momento.', 429);
   }

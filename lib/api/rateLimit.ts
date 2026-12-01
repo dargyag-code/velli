@@ -1,5 +1,6 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
+import { esProduccionVercel } from './entorno';
 
 // ── Lazy init de Redis ─────────────────────────────────────────────────────
 // `undefined` = aún no consultado. `null` = env vars faltan, deshabilitado.
@@ -219,21 +220,101 @@ export function invitacionPublicaLimiter(): Ratelimit | null {
   return _invitacionPublicaLimiter;
 }
 
+let _estadoPagoLimiter: Ratelimit | null | undefined;
+
+/**
+ * Límite por usuario para `GET /api/pagos/estado`: mientras el pago sigue
+ * pendiente, cada consulta llama a la API de Bold. La pantalla de confirmación
+ * consulta como máximo 10 veces por visita (cada 3 s).
+ */
+export function estadoPagoLimiter(): Ratelimit | null {
+  if (_estadoPagoLimiter !== undefined) return _estadoPagoLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _estadoPagoLimiter = null;
+    return null;
+  }
+  _estadoPagoLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(120, '1 h'),
+    prefix: 'velli:rl:pagos_estado',
+    analytics: false,
+  });
+  return _estadoPagoLimiter;
+}
+
+let _equipoMiembrosLimiter: Ratelimit | null | undefined;
+
+/**
+ * Límite por usuario para `GET /api/equipo/miembros`, que lee correos con
+ * `service_role`. Va aparte del de invitaciones para que abrir la pantalla de
+ * equipo no consuma el cupo de invitar.
+ */
+export function equipoMiembrosLimiter(): Ratelimit | null {
+  if (_equipoMiembrosLimiter !== undefined) return _equipoMiembrosLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _equipoMiembrosLimiter = null;
+    return null;
+  }
+  _equipoMiembrosLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(120, '1 h'),
+    prefix: 'velli:rl:equipo_miembros',
+    analytics: false,
+  });
+  return _equipoMiembrosLimiter;
+}
+
 // ── checkRateLimit ─────────────────────────────────────────────────────────
 export interface RateLimitResult {
   ok: boolean;
   remaining: number;
   reset: number;
+  /**
+   * `true` cuando no se pudo consultar el límite y la ruta pidió fallo cerrado
+   * en producción. La ruta responde 503 (servicio no disponible), nunca 429.
+   */
+  unavailable?: boolean;
+}
+
+export interface CheckRateLimitOptions {
+  /**
+   * Rutas públicas de escritura (pedidos y citas de la vitrina, aceptar
+   * cotización y aceptar invitación). En producción (`VERCEL_ENV ===
+   * 'production'`), si Upstash no está configurado o no responde, se rechaza
+   * la solicitud en lugar de dejar pasar tráfico sin límite. En preview y en
+   * local se mantiene el modo fail-open.
+   */
+  failClosedEnProduccion?: boolean;
 }
 
 let _warned = false;
 let _errorWarned = false;
+let _cerradoWarned = false;
+
+function rechazoPorLimitadorNoDisponible(causa: string, err?: unknown): RateLimitResult {
+  if (!_cerradoWarned) {
+    console.error(
+      `[rateLimit] ${causa}: rutas públicas de escritura en modo fail-closed (503) en producción`,
+      err ?? ''
+    );
+    _cerradoWarned = true;
+  }
+  return { ok: false, remaining: 0, reset: Date.now(), unavailable: true };
+}
 
 export async function checkRateLimit(
   limiter: Ratelimit | null,
-  userId: string
+  userId: string,
+  options: CheckRateLimitOptions = {}
 ): Promise<RateLimitResult> {
+  const failClosed = options.failClosedEnProduccion === true && esProduccionVercel();
+
   if (!limiter) {
+    if (failClosed) {
+      return rechazoPorLimitadorNoDisponible('UPSTASH_REDIS_REST_URL no configurada');
+    }
     if (!_warned) {
       console.warn(
         '[rateLimit] UPSTASH_REDIS_REST_URL no configurada — rate limit deshabilitado en este proceso'
@@ -247,6 +328,9 @@ export async function checkRateLimit(
     const { success, remaining, reset } = await limiter.limit(userId);
     return { ok: success, remaining, reset };
   } catch (err) {
+    if (failClosed) {
+      return rechazoPorLimitadorNoDisponible('Fallo de red o DNS consultando Upstash', err);
+    }
     if (!_errorWarned) {
       console.warn(
         '[rateLimit] Fallo de red o DNS consultando Upstash — degradando en modo fail-open:',

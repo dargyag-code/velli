@@ -338,6 +338,7 @@ describe('2. Supabase Storage real (vitrina-media) y API /api/storage/vitrina', 
 
     // 4. DELETE bloquea intento de borrar archivo de otra organización (403)
     const mockRemove = vi.fn();
+    mockCheckRateLimit.mockResolvedValueOnce({ ok: true });
     mockRequireOrgAccess.mockResolvedValueOnce({
       user: { id: 'user-owner' },
       membership: { organizationId: ORG_ID_A, role: 'owner' },
