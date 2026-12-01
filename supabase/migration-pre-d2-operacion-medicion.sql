@@ -649,3 +649,39 @@ NOTIFY pgrst, 'reload schema';
 --   FROM public.cotizaciones q
 --   JOIN public.servicios_salon s ON s.id = q.servicio_id
 --  WHERE q.estado = 'cobrada' AND q.duracion_real_min IS NOT NULL AND s.duracion_minutos IS NOT NULL;
+--
+-- Importador CSV de servicios e insumos (#02 fase 2): no cambia el esquema.
+-- Usa las tablas y la RLS existentes y marca cada fila con
+-- perfil_extendido->>'origen' = 'importacion_csv'.
+--
+-- 6.10 Servicios e insumos importados por estudio:
+-- SELECT 'servicios' AS catalogo, COALESCE(s.organization_id, s.user_id) AS estudio, count(*) AS importados
+--   FROM public.servicios_salon s
+--  WHERE s.perfil_extendido->>'origen' = 'importacion_csv'
+--  GROUP BY 2
+-- UNION ALL
+-- SELECT 'insumos', COALESCE(p.organization_id, p.user_id), count(*)
+--   FROM public.productos_salon p
+--  WHERE p.perfil_extendido->>'origen' = 'importacion_csv'
+--  GROUP BY 2;
+--
+-- 6.11 Servicios importados activos sin tarifa vigente (esperado: 0; si aparece
+--      alguno, se tarifa a mano en Servicios y tarifas):
+-- SELECT s.id, s.nombre
+--   FROM public.servicios_salon s
+--  WHERE s.perfil_extendido->>'origen' = 'importacion_csv'
+--    AND s.activo
+--    AND NOT EXISTS (
+--      SELECT 1 FROM public.plantillas_precio p
+--       WHERE p.servicio_id = s.id AND p.vigente_hasta IS NULL
+--    );
+--
+-- 6.12 Nombres activos repetidos en un estudio con algún servicio importado (esperado: 0):
+-- SELECT COALESCE(s.organization_id, s.user_id) AS estudio,
+--        lower(btrim(s.nombre)) AS nombre,
+--        count(*) AS activos
+--   FROM public.servicios_salon s
+--  WHERE s.activo
+--  GROUP BY 1, 2
+-- HAVING count(*) > 1
+--    AND bool_or(s.perfil_extendido->>'origen' = 'importacion_csv');
