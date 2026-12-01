@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   ETIQUETA_ROL_INVITACION,
@@ -30,6 +32,7 @@ import {
   validarRolInvitacion,
 } from '@/lib/equipo/cupos';
 import {
+  INVITACION_PUBLICA_NO_ENCONTRADA,
   aceptarInvitacionServidor,
   etiquetaMiembroEquipo,
   leerInvitacionPublica,
@@ -38,7 +41,62 @@ import {
 import { featuresEfectivas } from '@/lib/subscription/features';
 import { featuresEfectivas as featuresDesdeEstado } from '@/lib/subscription/estado';
 import { PLANES } from '@/lib/subscription/plans';
-import { CATALOGO_MAESTRO_COLOMBIA } from '@/lib/catalogos/catalogoMaestroColombia';
+import {
+  CATALOGO_MAESTRO_COLOMBIA,
+  normalizarTextoBusqueda,
+} from '@/lib/catalogos/catalogoMaestroColombia';
+import {
+  evaluarVerticalPacks,
+  normalizarVerticalesActivas,
+  type VerticalSalon,
+} from '@/lib/flags/verticales';
+import {
+  resolverPacksOrganizacion,
+  resolverPacksVerticalConocida,
+} from '@/lib/flags/packsOrganizacion';
+import {
+  ETIQUETA_WORKSPACE_HIBRIDO,
+  obtenerEtiquetaWorkspace,
+  obtenerTabsNavegacionPorRol,
+} from '@/lib/organizations/navegacion';
+import {
+  actualizarCacheOrganizacionHeader,
+  leerVerticalesActivasCacheOrganizacionHeader,
+  limpiarCacheOrganizacionHeader,
+} from '@/lib/organizations/headerCache';
+import { actualizarContextoOrganizacionCliente } from '@/lib/organizations';
+import {
+  activarEspecialidad,
+  aplicaFichaCapilar,
+  cambiarDeGiro,
+  categoriasServicioPresentes,
+  claveCategoriaServicio,
+  desactivarEspecialidad,
+  esSalonHibrido,
+  especialidadDeServicio,
+  especialidadesActivas,
+  permiteDosificacionQuimica,
+  requiereConsentimientoQuimico,
+  tieneEspecialidad,
+  type ContextoEspecialidades,
+} from '@/lib/especialidades';
+import {
+  CATALOGO_QUIMICO_SEMILLA,
+  esInsumoSemillaDeOtraEspecialidad,
+  esModoSinBasculaServicio,
+} from '@/lib/semilla-financiera';
+import {
+  esInsumoSemillaSinUso,
+  nombresActivosTrasCambio,
+  planificarCambioDeGiro,
+} from '@/lib/hibridos/cambioGiro';
+import {
+  construirPackRecomendado,
+  especialidadItemCatalogo,
+  proporcionOxidanteCatalogo,
+} from '@/lib/hibridos/menuCatalogo';
+import { crearServicioSalon, sembrarBaseFinancieraSalon } from '@/lib/cotizador/db';
+import UnirseEquipo from '@/components/equipo/UnirseEquipo';
 
 // ── Simulación de sesión, límites de frecuencia y service_role ──────────────
 // Las rutas se prueban sin cookies, sin red y sin Upstash.
@@ -62,6 +120,10 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.7' }),
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/agenda',
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 
 import { POST as crearInvitacion } from '@/app/api/equipo/invitaciones/route';
@@ -1089,5 +1151,580 @@ describe('Paso 4 · /unirse/[token] pública, sin caché ni indexación', () => 
       expect(fuente, archivo).not.toMatch(/shadow-(?:xl|2xl)|#7C3AED|#3B0D1E|Fraunces|Comfortaa/i);
       expect(fuente, archivo).not.toMatch(/\bsilla\b/i);
     }
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// BLOQUE 3 · #24 Salones híbridos: verticales_activas y especialidad por servicio
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Paso 4 · #24: especialidades activas (verticales_activas)', () => {
+  it('normaliza la lista: orden canónico, sin repetidas ni inventadas y siempre con la principal', () => {
+    expect(normalizarVerticalesActivas('nail_bar', ['spa_estetica', 'NAIL_BAR ', 'inventada', 'spa_estetica'])).toEqual([
+      'nail_bar',
+      'spa_estetica',
+    ]);
+    expect(normalizarVerticalesActivas('beauty_lounge', ['hair_studio'])).toEqual([
+      'hair_studio',
+      'beauty_lounge',
+    ]);
+    expect(normalizarVerticalesActivas('barber_studio', [])).toEqual(['barber_studio']);
+    expect(normalizarVerticalesActivas(null, null)).toEqual(['hair_studio']);
+  });
+
+  it('tieneEspecialidad evalúa la lista completa del salón híbrido', () => {
+    const hibrido = { vertical: 'nail_bar' as const, verticalesActivas: ['nail_bar', 'hair_studio'] };
+    expect(tieneEspecialidad(hibrido, 'hair_studio')).toBe(true);
+    expect(tieneEspecialidad(hibrido, 'spa_estetica')).toBe(false);
+    expect(esSalonHibrido(hibrido)).toBe(true);
+    expect(esSalonHibrido({ vertical: 'nail_bar' })).toBe(false);
+    expect(especialidadesActivas(hibrido)).toEqual(['hair_studio', 'nail_bar']);
+    expect(requiereConsentimientoQuimico({ vertical: 'nail_bar', verticalesActivas: ['nail_bar'] })).toBe(false);
+    expect(requiereConsentimientoQuimico(hibrido)).toBe(true);
+  });
+
+  it('el pack capilar se enciende si peluquería está entre las activas aunque la principal sea otra', () => {
+    vi.stubEnv('NEXT_PUBLIC_VELLI_FLAGS', '');
+    const hibrido = evaluarVerticalPacks({ vertical: 'nail_bar', verticalesActivas: ['nail_bar', 'hair_studio'] });
+    expect(hibrido.verticalEfectiva).toBe('nail_bar');
+    expect(hibrido.esHibrido).toBe(true);
+    expect(hibrido.verticalesActivas).toEqual(['hair_studio', 'nail_bar']);
+    expect(hibrido.packs.hair_clinical_pack).toBe(true);
+
+    const soloUnas = evaluarVerticalPacks({ vertical: 'nail_bar', verticalesActivas: ['nail_bar'] });
+    expect(soloUnas.esHibrido).toBe(false);
+    expect(soloUnas.packs.hair_clinical_pack).toBe(false);
+    // El override explícito del estudio sigue mandando.
+    expect(
+      resolverPacksOrganizacion({
+        vertical: 'nail_bar',
+        verticalesActivas: ['nail_bar', 'hair_studio'],
+        featureFlags: { hair_clinical_pack: false },
+      }).hairClinical.packActivo
+    ).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
+  it('activar, desactivar y cambiar de giro: siempre queda al menos una y la principal se reasigna', () => {
+    const base = { vertical: 'hair_studio' as const, verticalesActivas: ['hair_studio'] };
+    const conUnas = activarEspecialidad(base, 'nail_bar');
+    expect(conUnas).toEqual({ vertical: 'hair_studio', verticalesActivas: ['hair_studio', 'nail_bar'] });
+    // Quitar la principal: pasa a principal la que queda.
+    expect(desactivarEspecialidad(conUnas, 'hair_studio')).toEqual({
+      vertical: 'nail_bar',
+      verticalesActivas: ['nail_bar'],
+    });
+    // Nunca queda vacía ni se quita una que no estaba.
+    expect(desactivarEspecialidad(base, 'hair_studio')).toBeNull();
+    expect(desactivarEspecialidad(conUnas, 'spa_estetica')).toBeNull();
+    expect(cambiarDeGiro('spa_estetica')).toEqual({ vertical: 'spa_estetica', verticalesActivas: ['spa_estetica'] });
+  });
+});
+
+describe('Paso 4 · #24: etiqueta adaptativa "Atención" con dos o más especialidades', () => {
+  afterEach(() => {
+    limpiarCacheOrganizacionHeader();
+  });
+
+  it('con una especialidad conserva su estación; con dos o más, "Atención" neutra', () => {
+    expect(obtenerEtiquetaWorkspace('nail_bar', ['nail_bar']).label).toBe('Atención en mesa');
+    expect(obtenerEtiquetaWorkspace('spa_estetica').label).toBe('Atención en cabina');
+    expect(obtenerEtiquetaWorkspace('beauty_lounge', ['beauty_lounge']).label).toBe('Atención en estación');
+    expect(obtenerEtiquetaWorkspace('hair_studio', ['hair_studio']).label).toBe('Atención en silla');
+
+    const hibrida = obtenerEtiquetaWorkspace('nail_bar', ['nail_bar', 'beauty_lounge']);
+    expect(hibrida).toEqual(ETIQUETA_WORKSPACE_HIBRIDO);
+    expect(hibrida.shortLabel).toBe('Atención');
+    expect(hibrida.label).toBe('Atención');
+    expect(Object.values(hibrida).join(' ')).not.toMatch(/silla|mesa|cabina|estación/i);
+
+    expect(obtenerTabsNavegacionPorRol('owner', 'nail_bar', ['nail_bar', 'hair_studio'])[0].label).toBe('Atención');
+    expect(obtenerTabsNavegacionPorRol('owner', 'nail_bar', ['nail_bar'])[0].label).toBe('Atención en mesa');
+    expect(
+      resolverPacksOrganizacion({ vertical: 'barber_studio', verticalesActivas: ['barber_studio', 'spa_estetica'] })
+        .etiquetaWorkspace.shortLabel
+    ).toBe('Atención');
+  });
+
+  it('la cabecera pinta "Atención" con un salón híbrido y la estación con uno simple', async () => {
+    const { default: VelvetTopHeader } = await import('@/components/v2/VelvetTopHeader');
+    const texto = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+    const hibrido = texto(
+      renderToStaticMarkup(
+        createElement(VelvetTopHeader, {
+          rolOrganizacion: 'owner',
+          verticalOrganizacion: 'nail_bar',
+          verticalesActivasOrganizacion: ['nail_bar', 'hair_studio'],
+        })
+      )
+    );
+    expect(hibrido).toContain('Atención');
+    expect(hibrido).not.toMatch(/Atención en mesa|Abrir mesa|silla/i);
+
+    limpiarCacheOrganizacionHeader();
+    const simple = texto(
+      renderToStaticMarkup(
+        createElement(VelvetTopHeader, {
+          rolOrganizacion: 'owner',
+          verticalOrganizacion: 'nail_bar',
+          verticalesActivasOrganizacion: ['nail_bar'],
+        })
+      )
+    );
+    expect(simple).toContain('Atención en mesa');
+  });
+
+  it('la caché de sesión guarda las especialidades activas y se limpia al cerrar sesión', () => {
+    actualizarCacheOrganizacionHeader({ vertical: 'nail_bar', verticalesActivas: ['nail_bar', 'spa_estetica'] });
+    const primera = leerVerticalesActivasCacheOrganizacionHeader();
+    expect(primera).toEqual(['nail_bar', 'spa_estetica']);
+    // Misma lista: misma referencia (useSyncExternalStore no re-renderiza en vano).
+    actualizarCacheOrganizacionHeader({ verticalesActivas: ['nail_bar', 'spa_estetica'] });
+    expect(leerVerticalesActivasCacheOrganizacionHeader()).toBe(primera);
+    limpiarCacheOrganizacionHeader();
+    expect(leerVerticalesActivasCacheOrganizacionHeader()).toBeUndefined();
+    expect(resolverPacksVerticalConocida('nail_bar', null, ['nail_bar', 'hair_studio']).esHibrido).toBe(true);
+  });
+});
+
+describe('Paso 4 · #24: cada servicio conoce su especialidad', () => {
+  it('lee la especialidad de la columna, luego de perfil_extendido y si no, la principal', () => {
+    expect(especialidadDeServicio({ especialidad: 'beauty_lounge' }, { vertical: 'nail_bar' })).toBe('beauty_lounge');
+    expect(
+      especialidadDeServicio({ especialidad: null, perfilExtendido: { especialidad: 'spa_estetica' } }, { vertical: 'nail_bar' })
+    ).toBe('spa_estetica');
+    expect(especialidadDeServicio({ especialidad: 'inventada' }, { vertical: 'nail_bar' })).toBe('nail_bar');
+    expect(especialidadDeServicio(null, { vertical: null })).toBe('hair_studio');
+  });
+
+  it('"peinado" de uñas, cejas y peluquería no colisiona en el filtro de categorías', () => {
+    const servicios = [
+      { categoria: 'peinado', especialidad: 'hair_studio' },
+      { categoria: 'peinado', especialidad: 'nail_bar' },
+      { categoria: 'peinado', especialidad: 'beauty_lounge' },
+      { categoria: 'peinado', especialidad: 'nail_bar' },
+      { categoria: 'color', especialidad: 'hair_studio' },
+    ];
+    const categorias = categoriasServicioPresentes('hair_studio', servicios);
+    expect(categorias).toEqual([
+      { id: 'color', etiqueta: 'Color / tinte', conteo: 1 },
+      { id: 'peinado', etiqueta: 'Peinado / cepillado', conteo: 1 },
+      { id: 'nail_bar:peinado', etiqueta: 'Pedicura / spa de pies', conteo: 2 },
+      { id: 'beauty_lounge:peinado', etiqueta: 'Cejas / laminado', conteo: 1 },
+    ]);
+    expect(claveCategoriaServicio({ categoria: 'peinado', especialidad: 'nail_bar' }, 'hair_studio')).toBe(
+      'nail_bar:peinado'
+    );
+    expect(claveCategoriaServicio({ categoria: 'peinado' }, 'nail_bar')).toBe('peinado');
+    // Con una sola especialidad, las claves siguen siendo la categoría tal cual.
+    expect(categoriasServicioPresentes('nail_bar', [{ categoria: 'peinado' }, { categoria: 'otro' }]).map((c) => c.id)).toEqual([
+      'otro',
+      'peinado',
+    ]);
+  });
+
+  it('aísla las variables capilares y la dosificación por la especialidad del servicio elegido', () => {
+    const hibrido = { vertical: 'hair_studio' as const, verticalesActivas: ['hair_studio', 'nail_bar', 'barber_studio'] };
+    const ficha = (
+      especialidadServicio: VerticalSalon,
+      packCapilarActivo = true,
+      contexto: ContextoEspecialidades = hibrido
+    ) =>
+      aplicaFichaCapilar({ packCapilarActivo, especialidadServicio, contexto });
+
+    expect(ficha('hair_studio')).toBe(true);
+    for (const otra of ['nail_bar', 'barber_studio', 'spa_estetica', 'beauty_lounge'] as const) {
+      expect(ficha(otra), otra).toBe(false);
+      expect(permiteDosificacionQuimica({ especialidadServicio: otra, contexto: hibrido }), otra).toBe(false);
+    }
+    expect(permiteDosificacionQuimica({ especialidadServicio: 'hair_studio', contexto: hibrido })).toBe(true);
+    // Sin pack capilar no hay ficha capilar en ningún servicio.
+    expect(ficha('hair_studio', false)).toBe(false);
+    // Barbería sola conserva su dosificación (platinado, camuflaje).
+    expect(permiteDosificacionQuimica({ especialidadServicio: 'barber_studio', contexto: { vertical: 'barber_studio' } })).toBe(true);
+    // Piloto: pack forzado por flag en un estudio sin peluquería aplica a todos.
+    expect(ficha('nail_bar', true, { vertical: 'nail_bar', verticalesActivas: ['nail_bar'] })).toBe(true);
+
+    // La dosificación sin báscula se evalúa con la especialidad del servicio.
+    const unaSinModo = { nombre: 'Manicura con diseño', categoria: 'otro', usaFormulaColor: true, perfilExtendido: {} };
+    expect(esModoSinBasculaServicio(unaSinModo, null, 'nail_bar')).toBe(false);
+    expect(esModoSinBasculaServicio({ ...unaSinModo, nombre: 'Tinte global', categoria: 'color' }, null, 'hair_studio')).toBe(true);
+  });
+
+  it('Atención aplica la ficha capilar por servicio y no por estudio', () => {
+    const fuente = leer('app/page.tsx');
+    expect(fuente).toContain('aplicaFichaCapilar({');
+    expect(fuente).toContain('permiteDosificacionQuimica({');
+    expect(fuente).toMatch(/const variablesEfectivas: VariablesCotizacion = useMemo\(\(\) => \{\s*if \(!capilarActivo\)/);
+    expect(fuente).toContain('const tieneVariablesCapilaresActivas =\n    capilarActivo &&');
+    expect(fuente).toContain('const resumenVariablesTicket = capilarActivo');
+    expect(fuente).toContain('claveCategoriaServicio(srv, verticalEfectiva) !== categoriaFiltroEfectiva');
+    expect(fuente).toContain("categoriasServicioPresentes(verticalEfectiva, servicios)");
+  });
+});
+
+describe('Paso 4 · #24: catálogo con la especialidad de cada procedimiento', () => {
+  it('los ítems del catálogo traen su especialidad (incluidas las cejas con id nail-*)', () => {
+    expect(especialidadItemCatalogo({ id: 'nail-lifting-pestanas' }, 'nail_bar')).toBe('beauty_lounge');
+    expect(especialidadItemCatalogo({ id: 'nail-pedicura-spa' }, 'hair_studio')).toBe('nail_bar');
+    expect(especialidadItemCatalogo({ id: 'custom-1', esPersonalizado: true }, 'spa_estetica')).toBe('spa_estetica');
+    expect(especialidadItemCatalogo({ id: 'hair-tinte-global', especialidad: 'barber_studio' }, 'nail_bar')).toBe(
+      'barber_studio'
+    );
+    expect(proporcionOxidanteCatalogo({ unidadBase: 'g', categoriaDb: 'decoloracion' })).toBe(1.5);
+    expect(proporcionOxidanteCatalogo({ unidadBase: 'g', categoriaDb: 'color' })).toBe(1);
+    expect(proporcionOxidanteCatalogo({ unidadBase: 'ml', categoriaDb: 'color' })).toBe(0);
+  });
+
+  it('el pack recomendado no repite el menú actual ni ofrece procedimientos con REPS', () => {
+    const pack = construirPackRecomendado({
+      especialidad: 'beauty_lounge',
+      cityCode: 'BOG',
+      segmento: 'estandar',
+      nombresExistentes: ['LIFTING de pestañas'],
+    });
+    expect(pack.length).toBeGreaterThan(0);
+    for (const item of pack) {
+      expect(item.especialidad).toBe('beauty_lounge');
+      expect(item.precioBaseCop).toBeGreaterThan(0);
+      expect(normalizarTextoBusqueda(item.nombre)).not.toBe(normalizarTextoBusqueda('Lifting de pestañas'));
+      const proc = CATALOGO_MAESTRO_COLOMBIA.find((p) => p.id === item.id);
+      expect(proc?.veli_guardrail_action).not.toBe('restrict_require_reps_health_license');
+      expect(proc?.popular).toBe(true);
+    }
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// BLOQUE 3 · #24 + #12 Cambio de giro y archivado seguro de semillas
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Paso 4 · #24 + #12: cambiar de giro archiva sin borrar', () => {
+  const sembrado = '2026-10-01T12:00:00.000Z';
+  const insumo = (id: string, codigo: string | null, extra: Partial<{ activo: boolean; precioActualizadoAt: string }> = {}) => ({
+    id,
+    nombre: `Insumo ${id}`,
+    activo: extra.activo ?? true,
+    perfilExtendido: codigo ? { codigo } : {},
+    precioActualizadoAt: extra.precioActualizadoAt ?? sembrado,
+    createdAt: sembrado,
+  });
+  const servicio = (id: string, especialidad: VerticalSalon, activo = true) => ({
+    id,
+    nombre: `Servicio ${id}`,
+    activo,
+    especialidad,
+  });
+
+  it('archiva servicios previos sin cobros y conserva los que tienen cobros', () => {
+    const servicios = [
+      servicio('s-balayage', 'hair_studio'),
+      servicio('s-corte', 'hair_studio'),
+      servicio('s-tinte-viejo', 'hair_studio', false),
+      servicio('s-mani', 'nail_bar'),
+    ];
+    const plan = planificarCambioDeGiro({
+      nueva: 'nail_bar',
+      contexto: { vertical: 'hair_studio' },
+      servicios,
+      serviciosConCobros: new Set(['s-balayage']),
+      insumos: [],
+      insumosUsados: new Set(),
+    });
+    expect(plan.serviciosArchivar.map((s) => s.id)).toEqual(['s-corte']);
+    expect(plan.serviciosConCobros.map((s) => s.id)).toEqual(['s-balayage']);
+    // Los de la especialidad nueva y los ya inactivos no se tocan.
+    expect(nombresActivosTrasCambio(servicios, plan)).toEqual(['Servicio s-balayage', 'Servicio s-mani']);
+  });
+
+  it('archiva solo insumos semilla de la especialidad anterior sin uso (#12)', () => {
+    const [codigoTinte, codigoDeco] = CATALOGO_QUIMICO_SEMILLA.map((c) => c.codigo);
+    const insumos = [
+      insumo('p-semilla-sin-uso', codigoTinte),
+      insumo('p-semilla-usada', codigoDeco),
+      insumo('p-semilla-precio-revisado', codigoDeco, { precioActualizadoAt: '2026-11-15T10:00:00.000Z' }),
+      insumo('p-propio', null),
+      insumo('p-semilla-archivada', codigoTinte, { activo: false }),
+    ];
+    const plan = planificarCambioDeGiro({
+      nueva: 'nail_bar',
+      contexto: { vertical: 'hair_studio' },
+      servicios: [],
+      serviciosConCobros: new Set(),
+      insumos,
+      insumosUsados: new Set(['p-semilla-usada']),
+    });
+    expect(plan.insumosArchivar.map((p) => p.id)).toEqual(['p-semilla-sin-uso']);
+    expect(plan.insumosConUso.map((p) => p.id).sort()).toEqual(['p-semilla-precio-revisado', 'p-semilla-usada']);
+    expect(esInsumoSemillaSinUso(insumos[0], new Set())).toBe(true);
+    expect(esInsumoSemillaSinUso(insumos[3], new Set())).toBe(false);
+
+    // Cambiar de giro hacia peluquería no archiva sus propias semillas.
+    const haciaPeluqueria = planificarCambioDeGiro({
+      nueva: 'hair_studio',
+      contexto: { vertical: 'nail_bar' },
+      servicios: [],
+      serviciosConCobros: new Set(),
+      insumos,
+      insumosUsados: new Set(),
+    });
+    expect(haciaPeluqueria.insumosArchivar).toEqual([]);
+  });
+
+  it('las semillas capilares de un híbrido con peluquería no cuentan como de otra especialidad', () => {
+    const tinte = { perfilExtendido: { codigo: CATALOGO_QUIMICO_SEMILLA[0].codigo } };
+    expect(esInsumoSemillaDeOtraEspecialidad(tinte, { vertical: 'nail_bar', verticalesActivas: ['nail_bar', 'hair_studio'] })).toBe(
+      false
+    );
+    expect(esInsumoSemillaDeOtraEspecialidad(tinte, { vertical: 'nail_bar', verticalesActivas: ['nail_bar'] })).toBe(true);
+  });
+
+  it('el modal ofrece las 3 opciones y explica que nada se borra', async () => {
+    const { default: ModalActivarEspecialidad } = await import(
+      '@/components/especialidades/ModalActivarEspecialidad'
+    );
+    const html = renderToStaticMarkup(
+      createElement(ModalActivarEspecialidad, {
+        especialidad: 'nail_bar',
+        organizationId: ORG,
+        contexto: { vertical: 'hair_studio', verticalesActivas: ['hair_studio'] },
+        ciudad: 'Medellín',
+        onCerrar: () => {},
+        onAplicado: () => {},
+      })
+    );
+    expect(html).toContain('Activar Uñas y manicura');
+    expect(html).toContain('Agregar servicios recomendados');
+    expect(html).toContain('Cambiar de giro y reemplazar menú');
+    expect(html).toContain('Solo activar la especialidad');
+    expect(html).toContain('role="radiogroup"');
+
+    const fuente = leer('components/especialidades/ModalActivarEspecialidad.tsx');
+    expect(fuente).toContain('Nada se borra');
+    expect(fuente).not.toMatch(/\.delete\(|DELETE/);
+    const cliente = leer('lib/hibridos/cliente.ts');
+    expect(cliente).toContain(".update({ activo: false })");
+    expect(cliente).not.toMatch(/\.delete\(/);
+    expect(cliente).toContain(".in('estado', ['cobrada', 'enviada'])");
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// BLOQUE 3 · Datos: guardar especialidades y la especialidad del servicio
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Paso 4 · #24: lectura y escritura tolerantes a la migración pendiente', () => {
+  it('guarda la principal y la lista canónica; sin la columna, guarda al menos la principal', async () => {
+    const parches: Array<Record<string, unknown>> = [];
+    const conColumna = {
+      from: () => ({
+        update: (patch: Record<string, unknown>) => {
+          parches.push(patch);
+          return {
+            eq: () => ({
+              select: async () => ({ data: [{ id: ORG, vertical: patch.vertical, city: null }], error: null }),
+            }),
+          };
+        },
+      }),
+    } as unknown as SupabaseClient;
+    const guardado = await actualizarContextoOrganizacionCliente(conColumna, {
+      organizationId: ORG,
+      vertical: 'nail_bar',
+      verticalesActivas: ['spa_estetica', 'nail_bar'],
+    });
+    expect(parches[0]).toEqual({ vertical: 'nail_bar', verticales_activas: ['nail_bar', 'spa_estetica'] });
+    expect(guardado.verticalesActivas).toEqual(['nail_bar', 'spa_estetica']);
+
+    const intentos: Array<Record<string, unknown>> = [];
+    const sinColumna = {
+      from: () => ({
+        update: (patch: Record<string, unknown>) => {
+          intentos.push(patch);
+          return {
+            eq: () => ({
+              select: async () =>
+                'verticales_activas' in patch
+                  ? { data: null, error: { code: 'PGRST204', message: "Could not find the 'verticales_activas' column" } }
+                  : { data: [{ id: ORG, vertical: patch.vertical, city: null }], error: null },
+            }),
+          };
+        },
+      }),
+    } as unknown as SupabaseClient;
+    const degradado = await actualizarContextoOrganizacionCliente(sinColumna, {
+      organizationId: ORG,
+      vertical: 'nail_bar',
+      verticalesActivas: ['nail_bar', 'spa_estetica'],
+    });
+    expect(intentos).toHaveLength(2);
+    expect(intentos[1]).toEqual({ vertical: 'nail_bar' });
+    // No finge que la lista quedó guardada.
+    expect(degradado.verticalesActivas).toEqual(['nail_bar']);
+  });
+
+  it('crea servicios con su especialidad y, sin la columna, la guarda en perfil_extendido', async () => {
+    const inserts: Array<Record<string, unknown>> = [];
+    const sembradoIso = '2026-11-30T00:00:00Z';
+    const cliente = (falla: boolean) =>
+      ({
+        auth: { getUser: async () => ({ data: { user: { id: OWNER } }, error: null }) },
+        from: () => ({
+          insert: (fila: Record<string, unknown>) => {
+            inserts.push(fila);
+            return {
+              select: () => ({
+                single: async () =>
+                  falla && 'especialidad' in fila
+                    ? { data: null, error: { code: 'PGRST204', message: 'sin columna' } }
+                    : {
+                        data: { id: 'srv-1', ...fila, created_at: sembradoIso, updated_at: sembradoIso },
+                        error: null,
+                      },
+              }),
+            };
+          },
+        }),
+      }) as unknown as SupabaseClient;
+
+    const conColumna = await crearServicioSalon(
+      { nombre: 'Pedicura spa', categoria: 'peinado', especialidad: 'nail_bar' },
+      cliente(false)
+    );
+    expect(inserts[0]).toMatchObject({ especialidad: 'nail_bar', categoria: 'peinado' });
+    expect(conColumna.especialidad).toBe('nail_bar');
+
+    inserts.length = 0;
+    const sinColumna = await crearServicioSalon(
+      { nombre: 'Lifting de pestañas', categoria: 'tratamiento', especialidad: 'beauty_lounge' },
+      cliente(true)
+    );
+    expect(inserts).toHaveLength(2);
+    expect(inserts[1]).not.toHaveProperty('especialidad');
+    expect(inserts[1].perfil_extendido).toMatchObject({ especialidad: 'beauty_lounge' });
+    expect(sinColumna.especialidad).toBe('beauty_lounge');
+  });
+
+  it('un híbrido con peluquería siembra el catálogo químico aunque su principal sea uñas', async () => {
+    const insertados: Array<{ tabla: string; filas: unknown }> = [];
+    // Consulta encadenable que siempre responde vacío.
+    const encadenable = (): Record<string, unknown> => {
+      const consulta: Record<string, unknown> = {};
+      for (const metodo of ['select', 'order', 'is', 'eq', 'in', 'single', 'maybeSingle']) {
+        consulta[metodo] = () => consulta;
+      }
+      consulta.then = (resolver: (v: unknown) => unknown) =>
+        Promise.resolve({ data: [], error: null }).then(resolver);
+      return consulta;
+    };
+    const cliente = {
+      auth: { getUser: async () => ({ data: { user: { id: OWNER } }, error: null }) },
+      from: (tabla: string) => {
+        const consulta = encadenable();
+        consulta.insert = (filas: unknown) => {
+          insertados.push({ tabla, filas });
+          return encadenable();
+        };
+        return consulta;
+      },
+    } as unknown as SupabaseClient;
+
+    await sembrarBaseFinancieraSalon({ vertical: 'nail_bar', verticalesActivas: ['nail_bar', 'hair_studio'] }, cliente).catch(
+      () => null
+    );
+    expect(insertados.some((i) => i.tabla === 'productos_salon')).toBe(true);
+
+    insertados.length = 0;
+    await sembrarBaseFinancieraSalon({ vertical: 'nail_bar', verticalesActivas: ['nail_bar'] }, cliente).catch(() => null);
+    expect(insertados.some((i) => i.tabla === 'productos_salon')).toBe(false);
+  });
+});
+
+describe('Paso 4 · #24: /configuracion y /onboarding con varias especialidades', () => {
+  it('Configuración: selección múltiple con mínimo una activa y modal de 3 opciones', () => {
+    const fuente = leer('app/configuracion/page.tsx');
+    expect(fuente).toContain('Especialidades del estudio');
+    expect(fuente).toContain('Especialidad principal del estudio');
+    expect(fuente).toContain('cambiarVerticalEstudio');
+    expect(fuente).toContain('<ModalActivarEspecialidad');
+    expect(fuente).toContain('Debe quedar al menos una especialidad activa');
+    expect(fuente).toContain('desactivarEspecialidad(contextoEspecialidadesOrg, vertical)');
+    expect(fuente).toContain('verticalesActivasOrganizacion={orgActiva?.verticalesActivas}');
+  });
+
+  it('Onboarding: elige varias especialidades y el catálogo conserva la selección de cada una', () => {
+    const fuente = leer('app/onboarding/page.tsx');
+    expect(fuente).toContain('Especialidades de tu estudio');
+    expect(fuente).toContain('especialidadesActivas={verticalesActivas}');
+    expect(fuente).toContain('sembrarBaseFinancieraSalon({ vertical, verticalesActivas })');
+    expect(fuente).toContain('especialidadItemCatalogo(item, verticalActiva)');
+    expect(fuente).toContain('persistirOrganizacionVerificada');
+    expect(fuente).toContain('GUIA_MEDICION_POR_VERTICAL');
+
+    const selector = leer('components/catalogos/SelectorCatalogoColombia.tsx');
+    expect(selector).toContain('especialidadesActivas?: readonly VerticalSalon[];');
+    expect(selector).toContain('if (multiEspecialidad) return;');
+    expect(selector).toContain('especialidad: proc.vertical,');
+  });
+
+  it('Servicios y tarifas: especialidad del servicio en híbridos y categorías sin colisión', () => {
+    const fuente = leer('app/configuracion/precios/page.tsx');
+    expect(fuente).toContain('Especialidad del servicio');
+    expect(fuente).toContain('especialidad: especialidadNuevoServicio,');
+    expect(fuente).toContain('categoria: claveCategoriaServicio(srv, verticalOrg),');
+    expect(fuente).toContain('especialidadItemCatalogo(item, verticalExplorador)');
+    expect(fuente).toContain('verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesOrg}');
+    // Sin comparaciones directas con la especialidad del estudio.
+    expect(fuente).not.toMatch(/verticalActiva === 'hair_studio'|verticalOrg === 'hair_studio'/);
+  });
+
+  it('ninguna página compara la especialidad del estudio a mano (usa tieneEspecialidad)', () => {
+    for (const archivo of [
+      'app/page.tsx',
+      'app/reportes/page.tsx',
+      'app/configuracion/precios/page.tsx',
+      'app/onboarding/page.tsx',
+      'components/cotizador/ListaPorCobrar.tsx',
+      'lib/cotizador/db.ts',
+      'lib/flags/verticales.ts',
+    ]) {
+      const fuente = leer(archivo);
+      expect(fuente, archivo).not.toMatch(
+        /(?:verticalCarga|verticalActiva|vertActual|verticalOrg|verticalEfectiva) === 'hair_studio'/
+      );
+    }
+  });
+});
+
+describe('Paso 4 · /unirse: render de la pantalla pública', () => {
+  it('muestra estudio, rol y correo oculto sin datos internos; si venció, lo dice', () => {
+    const pendiente = renderToStaticMarkup(
+      createElement(UnirseEquipo, {
+        token: 'T'.repeat(43),
+        limitado: false,
+        invitacion: {
+          estado: 'pendiente',
+          nombreEstudio: 'Estudio Norte',
+          rol: 'specialist',
+          correoEnmascarado: 'ca***@correo.co',
+          expiresAt: '2026-12-08T15:00:00Z',
+        },
+      })
+    );
+    expect(pendiente).toContain('Únete al equipo de Estudio Norte');
+    expect(pendiente).toContain('Especialista');
+    expect(pendiente).toContain('ca***@correo.co');
+    expect(pendiente).not.toMatch(/token_hash|comisi|costo/i);
+
+    const vencida = renderToStaticMarkup(
+      createElement(UnirseEquipo, {
+        token: 'T'.repeat(43),
+        limitado: false,
+        invitacion: { ...INVITACION_PUBLICA_NO_ENCONTRADA, estado: 'vencida' },
+      })
+    );
+    expect(vencida).toContain('Invitación no disponible');
+    expect(vencida).toContain('Esta invitación venció');
   });
 });

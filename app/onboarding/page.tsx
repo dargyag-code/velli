@@ -23,20 +23,23 @@ import {
   sincronizarIdentidadEstudioCliente,
 } from '@/lib/organizations';
 import {
-  FACTORES_CONSUMO_DEFECTO,
-  crearServicioSalon,
   formatearPrecioCop,
   listarPlantillasVigentes,
   listarServiciosSalon,
-  publicarPlantillaPrecio,
   sembrarBaseFinancieraSalon,
 } from '@/lib/cotizador';
+import {
+  LISTA_ESPECIALIDADES,
+  activarEspecialidad,
+  desactivarEspecialidad,
+} from '@/lib/especialidades';
+import {
+  crearServicioCatalogo,
+  especialidadItemCatalogo,
+  publicarPlantillaCatalogo,
+} from '@/lib/hibridos/menuCatalogo';
 import { showToast } from '@/lib/toast';
 import { registrarEvento } from '@/lib/funnel';
-import {
-  AJUSTES_VELVET_STUDIO_DEFECTO,
-  obtenerSemillaServicio,
-} from '@/lib/semilla-financiera';
 import { obtenerPackPopularPorVertical } from '@/lib/catalogos/catalogoMaestroColombia';
 import {
   CIUDADES_COLOMBIA,
@@ -55,11 +58,12 @@ import SelectorCatalogoColombia, {
 } from '@/components/catalogos/SelectorCatalogoColombia';
 
 function construirSeleccionPopularPorDefecto(
-  vertical: VerticalSalon,
+  verticales: readonly VerticalSalon[],
   cityCode: CodigoCiudadColombia,
   segmento: SegmentoMercadoColombia
 ): ItemCatalogoSeleccionado[] {
-  return obtenerPackPopularPorVertical(vertical)
+  return verticales
+    .flatMap((vertical) => obtenerPackPopularPorVertical(vertical))
     .filter((p) => p.veli_guardrail_action !== 'restrict_require_reps_health_license')
     .map((proc) => {
       const ref = calcularPrecioContextualColombia({
@@ -70,6 +74,7 @@ function construirSeleccionPopularPorDefecto(
       return {
         id: proc.id,
         nombre: proc.nombre,
+        especialidad: proc.vertical,
         categoriaDb: mapearCategoriaCatalogoADb(proc),
         precioBaseCop: ref.precioSugeridoCop,
         duracionMin: proc.duracion_min,
@@ -97,12 +102,16 @@ export default function OnboardingExpressPage() {
   const [whatsapp, setWhatsapp] = useState('');
 
   // Paso 2 · Contexto de Mercado Colombia y Menú Inicial
+  // `vertical` es la especialidad principal; `verticalesActivas`, todas las
+  // del estudio (#24); `verticalExplorada`, la pestaña abierta del catálogo.
   const [vertical, setVertical] = useState<VerticalSalon>('hair_studio');
+  const [verticalesActivas, setVerticalesActivas] = useState<VerticalSalon[]>(['hair_studio']);
+  const [verticalExplorada, setVerticalExplorada] = useState<VerticalSalon>('hair_studio');
   const [cityCode, setCityCode] = useState<CodigoCiudadColombia>('BOG');
   const [segmento, setSegmento] = useState<SegmentoMercadoColombia>('estandar');
   const [serviciosSeleccionados, setServiciosSeleccionados] = useState<
     ItemCatalogoSeleccionado[]
-  >(() => construirSeleccionPopularPorDefecto('hair_studio', 'BOG', 'estandar'));
+  >(() => construirSeleccionPopularPorDefecto(['hair_studio'], 'BOG', 'estandar'));
 
   useEffect(() => {
     const supabase = createClient();
@@ -134,9 +143,12 @@ export default function OnboardingExpressPage() {
           }
           setOrgId(orgCtx.organizationId);
           setOrgSlugActual(orgCtx.slug || null);
+          const activasIniciales = orgCtx.verticalesActivas ?? [orgCtx.vertical];
           setVertical(orgCtx.vertical);
+          setVerticalesActivas(activasIniciales);
+          setVerticalExplorada(orgCtx.vertical);
           setServiciosSeleccionados(
-            construirSeleccionPopularPorDefecto(orgCtx.vertical, codInferido, 'estandar')
+            construirSeleccionPopularPorDefecto(activasIniciales, codInferido, 'estandar')
           );
         }
         setChecking(false);
@@ -158,8 +170,24 @@ export default function OnboardingExpressPage() {
     }
   }, []);
 
+  /** Activa o quita una especialidad del estudio; siempre queda al menos una (#24). */
+  const alternarEspecialidadOnboarding = (especialidad: VerticalSalon) => {
+    if (verticalesActivas.includes(especialidad)) {
+      const resultado = desactivarEspecialidad({ vertical, verticalesActivas }, especialidad);
+      if (!resultado) return;
+      setVertical(resultado.vertical);
+      setVerticalesActivas(resultado.verticalesActivas);
+      if (verticalExplorada === especialidad) setVerticalExplorada(resultado.vertical);
+      return;
+    }
+    const resultado = activarEspecialidad({ vertical, verticalesActivas }, especialidad);
+    setVerticalesActivas(resultado.verticalesActivas);
+    setVerticalExplorada(especialidad);
+  };
+
   const persistirOrganizacionVerificada = async (patch: {
     vertical?: VerticalSalon;
+    verticalesActivas?: VerticalSalon[];
     city?: string | null;
     name?: string;
     whatsappPhone?: string | null;
@@ -211,74 +239,17 @@ export default function OnboardingExpressPage() {
     await Promise.allSettled(
       items.map(async (item, idx) => {
         const clave = item.nombre.trim().toLowerCase();
-        const esSinBascula = item.costTrackingMode === 'sin_bascula_mezcla';
+        // Cada servicio guarda la especialidad de su procedimiento (#24).
+        const especialidad = especialidadItemCatalogo(item, verticalActiva);
         let srv = mapaExistentes.get(clave);
         if (!srv) {
-          srv = await crearServicioSalon({
-            nombre: item.nombre,
-            categoria: item.categoriaDb,
-            usaFormulaColor: esSinBascula,
-            duracionMinutos: item.duracionMin,
+          srv = await crearServicioCatalogo(item, {
             orden: existentes.length + idx,
-            activo: true,
-            perfilExtendido: {
-              marketProcedureId: item.esPersonalizado ? null : item.id,
-              costTrackingMode: item.costTrackingMode,
-              unidadBase: item.unidadBase,
-              esPrecioDesde: item.esPrecioDesde,
-              cicloRetornoDias: item.cicloRetornoDias,
-            },
+            especialidad,
           });
         }
-
         if (!conPlantilla.has(srv.id)) {
-          if (!esSinBascula) {
-            await publicarPlantillaPrecio({
-              servicioId: srv.id,
-              precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
-              ajustes: {},
-              consumo: {
-                usaFormulaColor: false,
-                gramosTinteBase: 0,
-                unidadBase: item.unidadBase ?? 'unidad',
-                factores: FACTORES_CONSUMO_DEFECTO,
-                proporcionOxidante: 0,
-                insumosFijos: 0,
-              },
-              redondeo: 1000,
-              vigenciaDias: 15,
-            });
-            return;
-          }
-
-          const semillaSrv = obtenerSemillaServicio(srv);
-          const gramosBase =
-            item.gramosBase && item.gramosBase > 0
-              ? item.gramosBase
-              : semillaSrv.gramosBase;
-          const usaOx =
-            item.unidadBase === 'ml'
-              ? 0
-              : item.categoriaDb === 'decoloracion'
-                ? 1.5
-                : item.categoriaDb === 'color'
-                  ? 1.0
-                  : 0;
-          await publicarPlantillaPrecio({
-            servicioId: srv.id,
-            precioBase: Math.max(5000, Math.round(item.precioBaseCop)),
-            ajustes: verticalActiva === 'hair_studio' ? AJUSTES_VELVET_STUDIO_DEFECTO : {},
-            consumo: {
-              usaFormulaColor: true,
-              gramosTinteBase: gramosBase,
-              unidadBase: item.unidadBase ?? 'g',
-              factores: FACTORES_CONSUMO_DEFECTO,
-              proporcionOxidante: usaOx,
-              insumosFijos: semillaSrv.insumosFijosCop,
-            },
-            redondeo: 1000,
-            vigenciaDias: 15,
-          });
+          await publicarPlantillaCatalogo(srv, item, especialidad);
         }
       })
     );
@@ -329,6 +300,7 @@ export default function OnboardingExpressPage() {
       });
       await persistirOrganizacionVerificada({
         vertical,
+        verticalesActivas,
         city: ciudad.trim() || null,
       });
       setPaso(3);
@@ -344,7 +316,7 @@ export default function OnboardingExpressPage() {
     const activos =
       serviciosSeleccionados.length > 0
         ? serviciosSeleccionados
-        : construirSeleccionPopularPorDefecto(vertical, cityCode, segmento);
+        : construirSeleccionPopularPorDefecto(verticalesActivas, cityCode, segmento);
 
     setSaving(true);
     try {
@@ -359,6 +331,7 @@ export default function OnboardingExpressPage() {
 
       await persistirOrganizacionVerificada({
         vertical,
+        verticalesActivas,
         city: ciudad.trim() || null,
         ...(nombreSalon.trim() ? { name: nombreSalon.trim() } : {}),
         ...(whatsapp.trim() ? { whatsappPhone: whatsapp.trim() } : {}),
@@ -366,7 +339,7 @@ export default function OnboardingExpressPage() {
 
       await Promise.all([
         persistirMenuCalibrado(activos, vertical),
-        sembrarBaseFinancieraSalon(vertical).catch(() => null),
+        sembrarBaseFinancieraSalon({ vertical, verticalesActivas }).catch(() => null),
       ]);
 
       registrarEvento('onboarding_completado');
@@ -382,12 +355,13 @@ export default function OnboardingExpressPage() {
     const respaldo =
       serviciosSeleccionados.length > 0
         ? serviciosSeleccionados
-        : construirSeleccionPopularPorDefecto(vertical, cityCode, segmento);
+        : construirSeleccionPopularPorDefecto(verticalesActivas, cityCode, segmento);
 
     setSaving(true);
     try {
       await persistirOrganizacionVerificada({
         vertical,
+        verticalesActivas,
         ...(ciudad.trim() ? { city: ciudad.trim() } : {}),
         ...(nombreSalon.trim() ? { name: nombreSalon.trim() } : {}),
         ...(whatsapp.trim() ? { whatsappPhone: whatsapp.trim() } : {}),
@@ -399,7 +373,7 @@ export default function OnboardingExpressPage() {
       });
       await Promise.all([
         persistirMenuCalibrado(respaldo, vertical),
-        sembrarBaseFinancieraSalon(vertical).catch(() => null),
+        sembrarBaseFinancieraSalon({ vertical, verticalesActivas }).catch(() => null),
       ]);
       registrarEvento('onboarding_completado');
       router.replace('/');
@@ -574,10 +548,52 @@ export default function OnboardingExpressPage() {
 
         {paso === 2 && (
           <div className="space-y-4">
+            <div className="bg-white rounded-xl border border-[#E4E4E7] p-4 sm:p-5 space-y-3">
+              <div>
+                <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                  Especialidades de tu estudio
+                </span>
+                <p className="m-0 mt-1 text-xs text-[#52525B] leading-relaxed">
+                  Elige una o varias. Con dos o más, tu espacio de trabajo se llama «Atención» y cada servicio conserva su especialidad.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {LISTA_ESPECIALIDADES.map((esp) => {
+                  const activa = verticalesActivas.includes(esp.id);
+                  const unica = activa && verticalesActivas.length === 1;
+                  const principal = esp.id === vertical && verticalesActivas.length > 1;
+                  return (
+                    <button
+                      key={esp.id}
+                      type="button"
+                      aria-pressed={activa}
+                      disabled={unica || saving}
+                      title={unica ? 'Debe quedar al menos una especialidad activa' : undefined}
+                      onClick={() => alternarEspecialidadOnboarding(esp.id)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-default ${
+                        activa
+                          ? 'bg-[#111111] text-white border-[#111111]'
+                          : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5]'
+                      }`}
+                    >
+                      {activa && <Check size={13} />}
+                      <span>{esp.nombre}</span>
+                      {principal && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-[10px] font-bold">
+                          Principal
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <SelectorCatalogoColombia
               modo="onboarding"
-              vertical={vertical}
-              onChangeVertical={setVertical}
+              vertical={verticalExplorada}
+              onChangeVertical={setVerticalExplorada}
+              especialidadesActivas={verticalesActivas}
               cityCode={cityCode}
               onChangeCityCode={handleCambiarCityCodeEnSelector}
               segmento={segmento}
