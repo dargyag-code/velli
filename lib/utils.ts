@@ -1,7 +1,17 @@
-import { v4 as uuidv4 } from 'uuid';
-
+/**
+ * UUID v4 con la API nativa (`crypto.randomUUID`), sin dependencia externa.
+ * En un contexto no seguro (la app abierta por `http://` en la red local)
+ * el navegador no expone `randomUUID`; ahí se arma el mismo formato v4 con
+ * `crypto.getRandomValues`, que sí está disponible.
+ */
 export function generateId(): string {
-  return uuidv4();
+  const cripto = globalThis.crypto;
+  if (typeof cripto.randomUUID === 'function') return cripto.randomUUID();
+  const bytes = cripto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // versión 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variante RFC 4122
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export function formatDate(dateStr: string): string {
