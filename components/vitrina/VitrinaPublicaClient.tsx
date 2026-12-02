@@ -23,7 +23,6 @@ import {
   type AvailableSlot,
 } from '@/lib/agenda/disponibilidad';
 import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
-import { normalizarHexVelvet } from '@/lib/organizations/brand';
 import {
   formatearCategoriaPublica,
   formatearCategoriaVitrinaPorVertical,
@@ -31,6 +30,7 @@ import {
   obtenerPlaceholderNotasReservaVitrina,
   resolverPrecioVariante,
 } from '@/lib/vitrina/motor';
+import { resolverColorAcentoVitrinaPublica } from '@/lib/vitrina/panel';
 import { COPY_VITRINA_PUBLICA } from '@/lib/vitrina/puente';
 import type {
   CatalogProductVariant,
@@ -118,7 +118,7 @@ export default function VitrinaPublicaClient({
     timeLabel: string;
   } | null>(null);
 
-  const primaryColor = normalizarHexVelvet(data.brand.primaryColor, '#111111');
+  const primaryColor = resolverColorAcentoVitrinaPublica(data.brand.primaryColor);
   const verticalVitrina = data.organization.vertical;
   const placeholderServicios = obtenerPlaceholderBusquedaVitrina(verticalVitrina);
   const placeholderNotasCita = obtenerPlaceholderNotasReservaVitrina(verticalVitrina);

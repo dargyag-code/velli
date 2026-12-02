@@ -129,6 +129,27 @@ export async function obtenerOrganizacionActivaPanel(
   };
 }
 
+export async function actualizarVisibilidadVitrinaOrganizacion(
+  organizationId: string,
+  visible: boolean,
+  fetcher: typeof fetch = fetch
+): Promise<boolean> {
+  const res = await fetcher('/api/vitrina/visibilidad', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ organizationId, visible }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    visible?: boolean;
+    error?: string;
+  };
+  if (!res.ok || !payload.ok) {
+    throw new Error(payload.error ?? 'No se pudo actualizar la visibilidad de tu vitrina');
+  }
+  return Boolean(payload.visible);
+}
+
 export async function listarCatalogProductsOrg(
   organizationId: string,
   client?: SupabaseClient

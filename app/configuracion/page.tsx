@@ -27,7 +27,6 @@ import VelvetTopHeader, {
   VeliLogoMark,
   actualizarCacheOrganizacionHeader,
 } from '@/components/v2/VelvetTopHeader';
-import VelvetImageUploader from '@/components/v2/VelvetImageUploader';
 import {
   getAllClientas,
   getAllConsultas,
@@ -40,26 +39,15 @@ import type { Profile } from '@/lib/profile';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
 import { PLANES } from '@/lib/subscription/plans';
 import {
-  PRESETS_COLOR_ACENTO_VELI,
-  PRESETS_COLOR_PRIMARIO_VELI,
-  VELI_DEFAULT_ACCENT_COLOR,
-  VELI_DEFAULT_PRIMARY_COLOR,
   actualizarContextoOrganizacionCliente,
   canPerformOrgAction,
-  esColorMarcaProhibido,
-  esSlugOrganizacionValido,
-  guardarBrandSettingsOrganizacion,
-  normalizarHexVelvet,
-  normalizarSlugOrganizacion,
   obtenerBrandSettingsOrganizacion,
   obtenerEtiquetaWorkspace,
   obtenerEtiquetaWorkspacePorVertical,
   sincronizarIdentidadEstudioCliente,
-  verificarDisponibilidadSlugOrganizacion,
 } from '@/lib/organizations';
 import { createClient } from '@/lib/supabase/client';
 import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
-import { uploadFoto } from '@/lib/storage';
 import { showToast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { getInitials, todayISO } from '@/lib/utils';
@@ -91,31 +79,6 @@ export default function ConfiguracionPage() {
   const [saveOk, setSaveOk] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [editingMarca, setEditingMarca] = useState(false);
-  const [marcaLogoPreview, setMarcaLogoPreview] = useState<string | null>(null);
-  const [marcaLogoActual, setMarcaLogoActual] = useState<string | null>(null);
-  const [marcaDisplayName, setMarcaDisplayName] = useState('');
-  const [marcaPrimaryColor, setMarcaPrimaryColor] = useState(VELI_DEFAULT_PRIMARY_COLOR);
-  const [marcaAccentColor, setMarcaAccentColor] = useState(VELI_DEFAULT_ACCENT_COLOR);
-  const [marcaPublicTagline, setMarcaPublicTagline] = useState('');
-  const [marcaLegalFooter, setMarcaLegalFooter] = useState('');
-  const [marcaSlug, setMarcaSlug] = useState('');
-  const [estadoSlug, setEstadoSlug] = useState<{
-    tipo: 'idle' | 'ok' | 'error';
-    mensaje?: string;
-  }>({ tipo: 'idle' });
-  const [avisoColorPrimario, setAvisoColorPrimario] = useState<string | null>(null);
-  const [avisoColorAcento, setAvisoColorAcento] = useState<string | null>(null);
-  const [brandInicial, setBrandInicial] = useState<{
-    displayName: string;
-    primaryColor: string;
-    accentColor: string;
-    publicTagline: string;
-    legalFooter: string;
-    slug: string;
-    logoUrl: string | null;
-  } | null>(null);
-  const [savingMarca, setSavingMarca] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
   const [exportLoading, setExportLoading] = useState(false);
@@ -144,37 +107,16 @@ export default function ConfiguracionPage() {
       .then(async ([p, org]) => {
         setOrgActiva(org);
         let logoInicial = p?.logoUrl ?? null;
-        let displayInicial = org?.name || p?.nombreSalon || '';
-        let primaryInicial = VELI_DEFAULT_PRIMARY_COLOR;
-        let accentInicial = VELI_DEFAULT_ACCENT_COLOR;
-        let taglineInicial = '';
-        let footerInicial = '';
-        const slugInicial = org?.slug ?? '';
 
         if (org) {
-          setMarcaSlug(slugInicial);
           const brand = await obtenerBrandSettingsOrganizacion(createClient(), org.id, {
             organizationId: org.id,
             nombreSalon: p?.nombreSalon || org.name,
             logoUrl: p?.logoUrl,
             colorPrimario: p?.colorPrimario,
           }).catch(() => null);
-          if (brand) {
-            if (brand.logoUrl) {
-              logoInicial = brand.logoUrl;
-            }
-            displayInicial = brand.displayName;
-            primaryInicial = brand.primaryColor;
-            accentInicial = brand.accentColor;
-            taglineInicial = brand.publicTagline ?? '';
-            footerInicial = brand.legalFooter ?? '';
-            setMarcaDisplayName(displayInicial);
-            setMarcaPrimaryColor(primaryInicial);
-            setMarcaAccentColor(accentInicial);
-            setMarcaPublicTagline(taglineInicial);
-            setMarcaLegalFooter(footerInicial);
-          } else {
-            setMarcaDisplayName(displayInicial);
+          if (brand?.logoUrl) {
+            logoInicial = brand.logoUrl;
           }
         }
 
@@ -184,191 +126,10 @@ export default function ConfiguracionPage() {
           setNombreSalon(p.nombreSalon ?? '');
           setTelefono(p.telefono ?? '');
           setCiudad(p.ciudad ?? '');
-          setMarcaLogoActual(logoInicial);
         }
-
-        setBrandInicial({
-          displayName: displayInicial,
-          primaryColor: primaryInicial,
-          accentColor: accentInicial,
-          publicTagline: taglineInicial,
-          legalFooter: footerInicial,
-          slug: slugInicial,
-          logoUrl: logoInicial,
-        });
       })
       .finally(() => setProfileLoading(false));
   }, []);
-
-  // Color de marca desde el texto o desde la paleta: el bloqueo de colores
-  // retirados (#3B0D1E y demás) aplica igual en ambos caminos.
-  const aplicarColorPrimario = (raw: string) => {
-    if (esColorMarcaProhibido(raw)) {
-      setMarcaPrimaryColor(VELI_DEFAULT_PRIMARY_COLOR);
-      setAvisoColorPrimario(
-        'Ese color no está disponible; se aplicó negro (#111111) como color principal.'
-      );
-      return;
-    }
-    setAvisoColorPrimario(null);
-    setMarcaPrimaryColor(raw);
-  };
-
-  const aplicarColorAcento = (raw: string) => {
-    if (esColorMarcaProhibido(raw)) {
-      setMarcaAccentColor(VELI_DEFAULT_ACCENT_COLOR);
-      setAvisoColorAcento('Ese color no está disponible; se aplicó gris neutro (#F4F4F5).');
-      return;
-    }
-    setAvisoColorAcento(null);
-    setMarcaAccentColor(raw);
-  };
-
-  const validarSlugEnVivo = async (valorRaw: string) => {
-    const limpio = normalizarSlugOrganizacion(valorRaw);
-    setMarcaSlug(limpio);
-    if (!orgActiva) return;
-    if (!esSlugOrganizacionValido(limpio)) {
-      setEstadoSlug({
-        tipo: 'error',
-        mensaje: 'Usa al menos 2 caracteres con letras minúsculas, números y guiones.',
-      });
-      return;
-    }
-    if (limpio === orgActiva.slug) {
-      setEstadoSlug({ tipo: 'ok', mensaje: 'Enlace actual de tu página pública.' });
-      return;
-    }
-    try {
-      const disp = await verificarDisponibilidadSlugOrganizacion(
-        createClient(),
-        limpio,
-        orgActiva.id
-      );
-      setEstadoSlug(
-        disp.disponible
-          ? { tipo: 'ok', mensaje: `Enlace disponible: ${APP_HOST}/s/${disp.slugNormalizado}` }
-          : { tipo: 'error', mensaje: disp.motivo ?? 'No disponible' }
-      );
-    } catch {
-      setEstadoSlug({ tipo: 'idle' });
-    }
-  };
-
-  const guardarMarca = async () => {
-    setSavingMarca(true);
-    try {
-      let logoUrl = marcaLogoActual ?? '';
-      if (marcaLogoPreview) {
-        logoUrl = await uploadFoto(marcaLogoPreview, 'branding/logo');
-      }
-
-      const colorPrimarioSeguro = normalizarHexVelvet(
-        marcaPrimaryColor,
-        VELI_DEFAULT_PRIMARY_COLOR
-      );
-      const colorAcentoSeguro = normalizarHexVelvet(
-        marcaAccentColor,
-        VELI_DEFAULT_ACCENT_COLOR
-      );
-      const nombreComercial =
-        marcaDisplayName.trim() ||
-        nombreSalon.trim() ||
-        orgActiva?.name ||
-        profile?.nombreSalon ||
-        'Mi estudio';
-
-      const updated = await updateProfile({
-        logoUrl,
-        nombreSalon: nombreComercial,
-        colorPrimario: colorPrimarioSeguro,
-      });
-
-      let slugFinal = marcaSlug;
-      let primarioFinal = colorPrimarioSeguro;
-      let acentoFinal = colorAcentoSeguro;
-
-      if (orgActiva) {
-        const guardado = await guardarBrandSettingsOrganizacion(createClient(), {
-          organizationId: orgActiva.id,
-          displayName: nombreComercial,
-          logoUrl: logoUrl || null,
-          primaryColor: colorPrimarioSeguro,
-          accentColor: colorAcentoSeguro,
-          publicTagline: marcaPublicTagline,
-          legalFooter: marcaLegalFooter,
-          slug: marcaSlug,
-          currentSlug: orgActiva.slug,
-        });
-
-        setOrgActiva((prev) =>
-          prev
-            ? {
-                ...prev,
-                name: nombreComercial,
-                slug: guardado.slug ?? prev.slug,
-              }
-            : prev
-        );
-        if (guardado.slug) {
-          slugFinal = guardado.slug;
-          setMarcaSlug(guardado.slug);
-          actualizarCacheOrganizacionHeader({ slug: guardado.slug });
-        }
-        primarioFinal = guardado.brand.primaryColor;
-        acentoFinal = guardado.brand.accentColor;
-        setMarcaPrimaryColor(primarioFinal);
-        setMarcaAccentColor(acentoFinal);
-      }
-
-      setNombreSalon(nombreComercial);
-      setProfile({ ...updated, logoUrl: logoUrl || undefined });
-      setMarcaLogoActual(logoUrl || null);
-      setMarcaLogoPreview(null);
-      setBrandInicial({
-        displayName: nombreComercial,
-        primaryColor: primarioFinal,
-        accentColor: acentoFinal,
-        publicTagline: marcaPublicTagline,
-        legalFooter: marcaLegalFooter,
-        slug: slugFinal,
-        logoUrl: logoUrl || null,
-      });
-      setAvisoColorPrimario(null);
-      setAvisoColorAcento(null);
-      setLogoError(false);
-      setEditingMarca(false);
-      showToast('Identidad de marca actualizada', 'success');
-    } catch (e) {
-      console.error('[marca.save]', e);
-      showToast(
-        e instanceof Error ? e.message : 'No se pudo guardar tu identidad de marca',
-        'error'
-      );
-    } finally {
-      setSavingMarca(false);
-    }
-  };
-
-  const cancelarMarca = () => {
-    if (savingMarca) return;
-    setMarcaLogoPreview(null);
-    if (brandInicial) {
-      setMarcaDisplayName(brandInicial.displayName);
-      setMarcaPrimaryColor(brandInicial.primaryColor);
-      setMarcaAccentColor(brandInicial.accentColor);
-      setMarcaPublicTagline(brandInicial.publicTagline);
-      setMarcaLegalFooter(brandInicial.legalFooter);
-      setMarcaSlug(brandInicial.slug);
-      setMarcaLogoActual(brandInicial.logoUrl);
-    } else {
-      setMarcaLogoActual(profile?.logoUrl ?? null);
-    }
-    setAvisoColorPrimario(null);
-    setAvisoColorAcento(null);
-    setEstadoSlug({ tipo: 'idle' });
-    setEditingMarca(false);
-  };
 
   const saveProfile = async () => {
     setSaving(true);
@@ -403,24 +164,7 @@ export default function ConfiguracionPage() {
               }
             : prev
         );
-        if (nombreSalonLimpio) {
-          setMarcaDisplayName(nombreSalonLimpio);
-          setBrandInicial((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  displayName: nombreSalonLimpio,
-                  ...(syncRes.slugActualizado ? { slug: syncRes.slugActualizado } : {}),
-                }
-              : prev
-          );
-        } else if (syncRes.slugActualizado) {
-          setBrandInicial((prev) =>
-            prev ? { ...prev, slug: syncRes.slugActualizado! } : prev
-          );
-        }
         if (syncRes.slugActualizado) {
-          setMarcaSlug(syncRes.slugActualizado);
           actualizarCacheOrganizacionHeader({ slug: syncRes.slugActualizado });
         }
       }
@@ -802,260 +546,18 @@ export default function ConfiguracionPage() {
             />
           )}
 
-          {!esSpecialist &&
-            (editingMarca ? (
-              <div className="p-5 space-y-4">
-                <div className="flex items-center gap-3.5">
-                  <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]">
-                    <Palette size={16} />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="m-0 font-sans text-sm font-semibold text-[#111111] leading-snug">
-                      Tu marca
-                    </h3>
-                    <p className="m-0 mt-0.5 text-xs text-[#52525B] leading-relaxed">
-                      Logotipo, colores, eslogan y pie legal de tu página pública y comprobantes
-                    </p>
-                  </div>
-                </div>
-
-                {orgActiva && (
-                  <VelvetImageUploader
-                    organizationId={orgActiva.id}
-                    folder="brand"
-                    shape="square"
-                    label="Logotipo oficial del estudio"
-                    helperText="JPG, PNG o WebP · máx. 3 MB · visible en tu página pública y comprobantes"
-                    value={marcaLogoActual}
-                    onChange={(nextUrl) => {
-                      setMarcaLogoPreview(null);
-                      setMarcaLogoActual(nextUrl);
-                      setLogoError(false);
-                    }}
-                    disabled={savingMarca}
-                  />
-                )}
-
-                <FieldVelvet
-                  label="Nombre comercial público"
-                  value={marcaDisplayName}
-                  onChange={setMarcaDisplayName}
-                  placeholder="Ej. Estudio Norte"
-                />
-
-                {orgActiva && (
-                  <div>
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B] mb-1">
-                      Dirección de tu página pública
-                    </label>
-                    <div className="flex items-center rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus-within:bg-white overflow-hidden">
-                      <span className="px-3 py-2.5 text-xs font-mono text-[#71717A] border-r border-[#E4E4E7] shrink-0">
-                        {APP_HOST}/s/
-                      </span>
-                      <input
-                        type="text"
-                        value={marcaSlug}
-                        onChange={(e) => {
-                          void validarSlugEnVivo(e.target.value);
-                        }}
-                        placeholder="estudio-norte"
-                        className="flex-1 min-w-0 min-h-[42px] px-3 py-2 bg-transparent font-mono text-xs font-semibold text-[#111111] outline-none"
-                      />
-                    </div>
-                    {estadoSlug.mensaje && (
-                      <p
-                        className={`m-0 mt-1 text-[11px] font-medium ${
-                          estadoSlug.tipo === 'error'
-                            ? 'text-[#DC2626]'
-                            : estadoSlug.tipo === 'ok'
-                              ? 'text-[#15803D]'
-                              : 'text-[#71717A]'
-                        }`}
-                      >
-                        {estadoSlug.mensaje}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="space-y-1.5">
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
-                      Color de marca (página pública y comprobantes)
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PRESETS_COLOR_PRIMARIO_VELI.map((preset) => {
-                        const sel =
-                          marcaPrimaryColor.trim().toUpperCase() === preset.hex;
-                        return (
-                          <button
-                            key={preset.hex}
-                            type="button"
-                            onClick={() => {
-                              setMarcaPrimaryColor(preset.hex);
-                              setAvisoColorPrimario(null);
-                            }}
-                            title={preset.label}
-                            className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                              sel
-                                ? 'border-[#111111] bg-[#F4F4F5] text-[#111111]'
-                                : 'border-[#E4E4E7] bg-white text-[#52525B]'
-                            }`}
-                          >
-                            <span
-                              className="w-3.5 h-3.5 rounded-sm border border-[#E4E4E7]"
-                              style={{ backgroundColor: preset.hex }}
-                            />
-                            <span>{preset.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        aria-label="Elegir el color de marca en la paleta"
-                        value={normalizarHexVelvet(
-                          marcaPrimaryColor,
-                          VELI_DEFAULT_PRIMARY_COLOR
-                        ).toLowerCase()}
-                        onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}
-                        className="w-11 h-10 shrink-0 p-1 rounded-lg border border-[#E4E4E7] bg-white cursor-pointer"
-                      />
-                      <input
-                        type="text"
-                        maxLength={7}
-                        value={marcaPrimaryColor}
-                        onChange={(e) => aplicarColorPrimario(e.target.value)}
-                        placeholder="#111111"
-                        aria-label="Color de marca en hexadecimal"
-                        className="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
-                      />
-                    </div>
-                    {avisoColorPrimario && (
-                      <p className="m-0 text-[11px] text-[#B45309]">{avisoColorPrimario}</p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
-                      Color de acento suave
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PRESETS_COLOR_ACENTO_VELI.map((preset) => {
-                        const sel =
-                          marcaAccentColor.trim().toUpperCase() === preset.hex;
-                        return (
-                          <button
-                            key={preset.hex}
-                            type="button"
-                            onClick={() => {
-                              setMarcaAccentColor(preset.hex);
-                              setAvisoColorAcento(null);
-                            }}
-                            title={preset.label}
-                            className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                              sel
-                                ? 'border-[#111111] bg-[#F4F4F5] text-[#111111]'
-                                : 'border-[#E4E4E7] bg-white text-[#52525B]'
-                            }`}
-                          >
-                            <span
-                              className="w-3.5 h-3.5 rounded-sm border border-[#E4E4E7]"
-                              style={{ backgroundColor: preset.hex }}
-                            />
-                            <span>{preset.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        aria-label="Elegir el color de acento en la paleta"
-                        value={normalizarHexVelvet(
-                          marcaAccentColor,
-                          VELI_DEFAULT_ACCENT_COLOR
-                        ).toLowerCase()}
-                        onChange={(e) => aplicarColorAcento(e.target.value.toUpperCase())}
-                        className="w-11 h-10 shrink-0 p-1 rounded-lg border border-[#E4E4E7] bg-white cursor-pointer"
-                      />
-                      <input
-                        type="text"
-                        maxLength={7}
-                        value={marcaAccentColor}
-                        onChange={(e) => aplicarColorAcento(e.target.value)}
-                        placeholder="#F4F4F5"
-                        aria-label="Color de acento en hexadecimal"
-                        className="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] font-mono text-xs font-semibold text-[#111111]"
-                      />
-                    </div>
-                    {avisoColorAcento && (
-                      <p className="m-0 text-[11px] text-[#B45309]">{avisoColorAcento}</p>
-                    )}
-                  </div>
-                </div>
-
-                <FieldVelvet
-                  label="Eslogan público"
-                  value={marcaPublicTagline}
-                  onChange={setMarcaPublicTagline}
-                  placeholder="Ej. Agenda en línea, precisión técnica y atención personalizada"
-                />
-
-                <FieldVelvet
-                  label="Pie legal (página pública y comprobantes)"
-                  value={marcaLegalFooter}
-                  onChange={setMarcaLegalFooter}
-                  placeholder="Razón social y NIT (opcional)"
-                />
-
-                <div className="flex items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={cancelarMarca}
-                    disabled={savingMarca}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-lg bg-white hover:bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-sans text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={guardarMarca}
-                    disabled={savingMarca || estadoSlug.tipo === 'error'}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 border-none"
-                  >
-                    {savingMarca ? 'Guardando…' : 'Guardar marca'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <RowVelvet
-                icon={<Palette size={16} />}
-                title="Tu marca"
-                sub={
-                  orgActiva?.slug
-                    ? `Logotipo, colores, pie legal y enlace ${APP_HOST}/s/${orgActiva.slug}`
-                    : 'Logotipo, colores, eslogan y pie legal de tu estudio'
-                }
-                onClick={() => setEditingMarca(true)}
-                rightEl={
-                  <span className="inline-flex items-center gap-2 shrink-0">
-                    {marcaLogoActual && !logoError && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={marcaLogoActual}
-                        alt=""
-                        aria-hidden
-                        onError={() => setLogoError(true)}
-                        className="w-7 h-7 rounded-lg object-cover border border-[#E4E4E7]"
-                      />
-                    )}
-                    <ChevronRight size={15} className="text-[#71717A]" />
-                  </span>
-                }
-              />
-            ))}
+          {!esSpecialist && (
+            <RowVelvet
+              icon={<Palette size={16} />}
+              title="Marca y enlace"
+              sub={
+                orgActiva?.slug
+                  ? `En Vitrina y pedidos · ${APP_HOST}/s/${orgActiva.slug}`
+                  : 'Logotipo, color de acento, eslogan y enlace público en Vitrina y pedidos'
+              }
+              onClick={() => router.push('/vitrina?pestana=marca')}
+            />
+          )}
 
           {esOwner && orgActiva && (
             <div className="p-5 border-t border-[#F4F4F5] space-y-3">

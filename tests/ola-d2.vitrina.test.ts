@@ -1,0 +1,639 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mockRequireOrgAccess = vi.fn();
+const mockCheckRateLimit = vi.fn();
+const mockAdminMaybeSingle = vi.fn();
+const mockAdminUpdateEq = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/vitrina',
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+}));
+
+vi.mock('@/lib/api/auth', () => ({
+  requireOrgAccess: (...args: unknown[]) => mockRequireOrgAccess(...args),
+}));
+
+vi.mock('@/lib/api/rateLimit', () => ({
+  vitrinaVisibilidadLimiter: () => null,
+  checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () => mockAdminMaybeSingle(),
+        }),
+      }),
+      update: (payload: unknown) => ({
+        eq: (col: string, id: string) => mockAdminUpdateEq(payload, col, id),
+      }),
+    }),
+  }),
+}));
+
+import { PATCH } from '@/app/api/vitrina/visibilidad/route';
+import EstadoVacioPedidosVitrina from '@/components/vitrina/EstadoVacioPedidosVitrina';
+import InterruptorEstudioPop from '@/components/vitrina/InterruptorEstudioPop';
+import PanelMarcaEnlaceVitrina from '@/components/vitrina/PanelMarcaEnlaceVitrina';
+import PestanasVitrina from '@/components/vitrina/PestanasVitrina';
+import type { PlantillaPrecio, ServicioSalon } from '@/lib/cotizador';
+import {
+  COLOR_RESPALDO_VITRINA_PUBLICA,
+  PESTANAS_VITRINA,
+  clasificarPedidoVitrina,
+  construirChipsEstadoPedidos,
+  construirFiltrosEspecialidadCatalogo,
+  construirItemsCatalogoPublico,
+  construirPerfilVisibilidadServicio,
+  esServicioVisibleEnVitrina,
+  esVitrinaPublicaVisible,
+  filtrarItemsCatalogoPublico,
+  filtrarPedidosVitrina,
+  formatearFechaHoraBogotaPedido,
+  resolverColorAcentoVitrinaPublica,
+  resolverPestanaVitrina,
+  type CatalogProduct,
+  type PublicOrder,
+} from '@/lib/vitrina';
+import { resolverPuentePedido, type PuentePedido, type VinculoCitaPedido } from '@/lib/vitrina/puente';
+
+const RAIZ = process.cwd();
+const leer = (ruta: string) => readFileSync(path.join(RAIZ, ruta), 'utf8');
+
+const UUID_ORG = '11111111-1111-4111-8111-111111111111';
+const UUID_CITA = '22222222-2222-4222-8222-222222222222';
+const UUID_COT = '33333333-3333-4333-8333-333333333333';
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 1. Pestañas, cabecera y fecha en hora Bogotá
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Ola D2 · Bloque 2 · Pestañas y hora Bogotá en Vitrina y pedidos', () => {
+  it('define las 3 pestañas en el orden de Figma y resuelve ?pestana= con respaldo seguro', () => {
+    expect(PESTANAS_VITRINA.map((p) => p.label)).toEqual([
+      'Pedidos y solicitudes',
+      'Catálogo público',
+      'Marca y enlace',
+    ]);
+    expect(resolverPestanaVitrina('catalogo')).toBe('catalogo');
+    expect(resolverPestanaVitrina('productos')).toBe('catalogo');
+    expect(resolverPestanaVitrina('marca')).toBe('marca');
+    expect(resolverPestanaVitrina('tu-marca')).toBe('marca');
+    expect(resolverPestanaVitrina('desconocida')).toBe('pedidos');
+    expect(resolverPestanaVitrina(null)).toBe('pedidos');
+  });
+
+  it('PestanasVitrina renderiza tablist táctil en Cobalto y restringe pestañas en modo soloPedidos', () => {
+    const htmlAdmin = renderToStaticMarkup(
+      createElement(PestanasVitrina, { activa: 'marca', onCambiar: () => {} })
+    );
+    expect(htmlAdmin).toContain('role="tablist"');
+    expect(htmlAdmin).toContain('Pedidos y solicitudes');
+    expect(htmlAdmin).toContain('Catálogo público');
+    expect(htmlAdmin).toContain('Marca y enlace');
+    expect(htmlAdmin).toMatch(/id="vitrina-pestana-marca"[^>]*aria-selected="true"/);
+    expect(htmlAdmin).toContain('tactil bg-primary border-primary-lip text-primary-fg');
+
+    const htmlSoloPedidos = renderToStaticMarkup(
+      createElement(PestanasVitrina, {
+        activa: 'pedidos',
+        onCambiar: () => {},
+        soloPedidos: true,
+      })
+    );
+    expect(htmlSoloPedidos).toContain('Pedidos y solicitudes');
+    expect(htmlSoloPedidos).not.toContain('Catálogo público');
+    expect(htmlSoloPedidos).not.toContain('Marca y enlace');
+  });
+
+  it('formatea timestamps de pedidos exactamente en hora Bogotá (UTC−5)', () => {
+    // 14:10 UTC = 09:10 en Bogotá
+    expect(formatearFechaHoraBogotaPedido('2026-12-01T14:10:00.000Z')).toBe(
+      '01 dic 2026 · 09:10 · Bogotá'
+    );
+    // Cruce de medianoche UTC: 02:30 UTC del 1 dic = 21:30 del 30 nov en Bogotá
+    expect(formatearFechaHoraBogotaPedido('2026-12-01T02:30:00.000Z')).toBe(
+      '30 nov 2026 · 21:30 · Bogotá'
+    );
+    expect(formatearFechaHoraBogotaPedido('invalido')).toBe('Fecha sin registrar');
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 2. Clasificación, filtrado y cero doble conteo en Pedidos y solicitudes
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Ola D2 · Bloque 2 · Pedidos y solicitudes (filtros y cero doble conteo)', () => {
+  const pedidosMuestra: PublicOrder[] = [
+    {
+      id: 'ord-1',
+      organizationId: UUID_ORG,
+      orderCode: 'VP-261201-001',
+      customerName: 'Valentina Gómez',
+      customerPhone: '+57 300 000 0001',
+      orderType: 'service_inquiry',
+      items: [
+        {
+          kind: 'service',
+          itemId: '44444444-4444-4444-8444-444444444444',
+          name: 'Uñas Press-On / Soft Gel',
+          quantity: 1,
+          unitPriceCop: 119_000,
+          lineTotalCop: 119_000,
+        },
+      ],
+      totalCop: 119_000,
+      status: 'sent_to_whatsapp',
+      createdAt: '2026-12-01T14:10:00.000Z',
+    },
+    {
+      id: 'ord-2',
+      organizationId: UUID_ORG,
+      orderCode: 'VP-261130-002',
+      customerName: 'Yuliana Rojas',
+      customerPhone: '+57 300 000 0002',
+      orderType: 'service_inquiry',
+      items: [
+        {
+          kind: 'service',
+          itemId: '55555555-5555-4555-8555-555555555555',
+          name: 'Diseño de cejas con hilo o cera',
+          quantity: 1,
+          unitPriceCop: 18_000,
+          lineTotalCop: 18_000,
+        },
+      ],
+      totalCop: 18_000,
+      status: 'confirmed',
+      createdAt: '2026-11-30T21:40:00.000Z',
+      appointmentId: UUID_CITA,
+    },
+    {
+      id: 'ord-3',
+      organizationId: UUID_ORG,
+      orderCode: 'VP-261129-003',
+      customerName: 'Ana Ruiz',
+      customerPhone: '+57 300 000 0003',
+      orderType: 'product_cart',
+      items: [
+        {
+          kind: 'product',
+          itemId: 'prod-1',
+          name: 'Aceite de cuidado',
+          quantity: 3,
+          unitPriceCop: 60_000,
+          lineTotalCop: 180_000,
+        },
+        {
+          kind: 'service',
+          itemId: '55555555-5555-4555-8555-555555555555',
+          name: 'Manicura tradicional',
+          quantity: 1,
+          unitPriceCop: 20_000,
+          lineTotalCop: 20_000,
+        },
+      ],
+      totalCop: 200_000,
+      status: 'completed',
+      createdAt: '2026-11-29T16:20:00.000Z',
+      cotizacionId: UUID_COT,
+    },
+  ];
+
+  const citaActiva: VinculoCitaPedido = {
+    id: UUID_CITA,
+    status: 'confirmed',
+    startsAt: '2026-12-03T15:00:00.000Z',
+  };
+
+  const puentes = new Map<string, { puente: PuentePedido; cita: VinculoCitaPedido | null }>([
+    ['ord-1', { puente: resolverPuentePedido(pedidosMuestra[0]), cita: null }],
+    [
+      'ord-2',
+      {
+        puente: resolverPuentePedido(pedidosMuestra[1], { cita: citaActiva }),
+        cita: citaActiva,
+      },
+    ],
+    [
+      'ord-3',
+      {
+        puente: resolverPuentePedido(pedidosMuestra[2], {
+          cotizacion: { id: UUID_COT, estado: 'cobrada' },
+        }),
+        cita: null,
+      },
+    ],
+  ]);
+
+  it('clasifica pendientes, agendados y cobrados en atención sin doble conteo', () => {
+    const c1 = clasificarPedidoVitrina(pedidosMuestra[0], puentes.get('ord-1')?.puente);
+    expect(c1).toMatchObject({
+      grupoFiltro: 'pendientes',
+      etiquetaEstado: 'Pendiente',
+      tonoEstado: 'mantequilla',
+      etiquetaTipo: 'Solicitud de servicio',
+      badgeConversion: null,
+    });
+
+    const c2 = clasificarPedidoVitrina(
+      pedidosMuestra[1],
+      puentes.get('ord-2')?.puente,
+      citaActiva
+    );
+    expect(c2.grupoFiltro).toBe('en_curso');
+    expect(c2.etiquetaEstado).toBe('Agendado');
+    expect(c2.badgeConversion?.etiqueta).toBe('Agendado · ver cita ↗');
+    expect(c2.badgeConversion?.href).toBe('/agenda');
+
+    const c3 = clasificarPedidoVitrina(pedidosMuestra[2], puentes.get('ord-3')?.puente);
+    expect(c3.grupoFiltro).toBe('completados');
+    expect(c3.etiquetaEstado).toBe('Cobrado');
+    expect(c3.etiquetaTipo).toBe('Pedido de tienda');
+    expect(c3.badgeConversion?.etiqueta).toBe('Cobrado en atención');
+    expect(c3.badgeConversion?.nota).toContain('Sin doble conteo');
+  });
+
+  it('arma conteos de chips y filtra por estado, tipo y búsqueda sin tildes', () => {
+    const chips = construirChipsEstadoPedidos(pedidosMuestra, puentes);
+    expect(chips).toEqual([
+      { id: 'todos', etiqueta: 'Todos', conteo: 3 },
+      { id: 'pendientes', etiqueta: 'Pendientes', conteo: 1 },
+      { id: 'en_curso', etiqueta: 'En curso', conteo: 1 },
+      { id: 'completados', etiqueta: 'Completados', conteo: 1 },
+    ]);
+
+    expect(
+      filtrarPedidosVitrina(pedidosMuestra, puentes, {
+        busqueda: 'valentina gomez',
+        estado: 'todos',
+        tipo: 'todos',
+      }).map((p) => p.id)
+    ).toEqual(['ord-1']);
+
+    expect(
+      filtrarPedidosVitrina(pedidosMuestra, puentes, {
+        busqueda: '',
+        estado: 'en_curso',
+        tipo: 'servicio',
+      }).map((p) => p.id)
+    ).toEqual(['ord-2']);
+
+    expect(
+      filtrarPedidosVitrina(pedidosMuestra, puentes, {
+        busqueda: 'aceite',
+        estado: 'completados',
+        tipo: 'tienda',
+      }).map((p) => p.id)
+    ).toEqual(['ord-3']);
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 3. Estado vacío con el Gato Relajado extraído desde Figma
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Ola D2 · Bloque 2 · Estado vacío con Gato Relajado', () => {
+  it('conserva el SVG limpio extraído desde Figma en public/illustrations/veli-gato-relajado.svg', () => {
+    const rutaSvg = path.join(RAIZ, 'public/illustrations/veli-gato-relajado.svg');
+    expect(existsSync(rutaSvg)).toBe(true);
+    const svg = readFileSync(rutaSvg, 'utf8');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('viewBox="0 0 166.407 156.645"');
+    expect(svg).toContain('#151828');
+    expect(svg).toContain('#2457FF');
+    expect(svg).not.toContain('figma.com/api/mcp/asset');
+  });
+
+  it('EstadoVacioPedidosVitrina pinta la ilustración, el título Bricolage y el CTA Cobalto táctil', () => {
+    const html = renderToStaticMarkup(
+      createElement(EstadoVacioPedidosVitrina, {
+        onCompartirVitrina: () => {},
+      })
+    );
+    expect(html).toContain('src="/illustrations/veli-gato-relajado.svg"');
+    expect(html).toContain('Todavía no tienes pedidos');
+    expect(html).toContain('Comparte tu vitrina para que tus clientes la conozcan.');
+    expect(html).toContain('Compartir mi vitrina');
+    expect(html).toContain('rounded-bento');
+    expect(html).toContain('tactil');
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 4. Catálogo público híbrido e interruptor táctil
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Ola D2 · Bloque 2 · Catálogo público híbrido y visibilidad por ítem', () => {
+  const servicios: ServicioSalon[] = [
+    {
+      id: 'srv-1',
+      userId: UUID_ORG,
+      nombre: 'Uñas Press-On / Soft Gel',
+      categoria: 'tratamiento',
+      especialidad: 'nail_bar',
+      usaFormulaColor: false,
+      duracionMinutos: 90,
+      orden: 0,
+      activo: true,
+      perfilExtendido: { marketProcedureId: 'proc-1' },
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'srv-2',
+      userId: UUID_ORG,
+      nombre: 'Manicura tradicional',
+      categoria: 'otro',
+      especialidad: 'nail_bar',
+      usaFormulaColor: false,
+      duracionMinutos: 45,
+      orden: 1,
+      activo: true,
+      perfilExtendido: { visibleEnVitrina: false },
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'srv-3',
+      userId: UUID_ORG,
+      nombre: 'Corte y peinado',
+      categoria: 'corte',
+      especialidad: 'hair_studio',
+      usaFormulaColor: false,
+      duracionMinutos: 60,
+      orden: 2,
+      activo: true,
+      perfilExtendido: {},
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  const plantillas: PlantillaPrecio[] = [
+    {
+      id: 'pl-1',
+      userId: UUID_ORG,
+      servicioId: 'srv-1',
+      version: 1,
+      precioBase: 119_000,
+      redondeo: 1000,
+      vigenciaDias: 15,
+      ajustes: {},
+      consumo: {},
+      perfilExtendido: {},
+      vigenteDesde: '2026-11-01T00:00:00Z',
+      vigenteHasta: undefined,
+      createdAt: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'pl-2',
+      userId: UUID_ORG,
+      servicioId: 'srv-2',
+      version: 1,
+      precioBase: 20_000,
+      redondeo: 1000,
+      vigenciaDias: 15,
+      ajustes: {},
+      consumo: {},
+      perfilExtendido: {},
+      vigenteDesde: '2026-11-01T00:00:00Z',
+      vigenteHasta: undefined,
+      createdAt: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'pl-3',
+      userId: UUID_ORG,
+      servicioId: 'srv-3',
+      version: 1,
+      precioBase: 60_000,
+      redondeo: 1000,
+      vigenciaDias: 15,
+      ajustes: {},
+      consumo: {},
+      perfilExtendido: {},
+      vigenteDesde: '2026-11-01T00:00:00Z',
+      vigenteHasta: undefined,
+      createdAt: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  const productos: CatalogProduct[] = [
+    {
+      id: 'prod-1',
+      organizationId: UUID_ORG,
+      name: 'Aceite de cuidado',
+      slug: 'aceite-cuidado',
+      category: 'Cuidado en casa',
+      priceCop: 60_000,
+      variants: [],
+      inStock: true,
+      active: true,
+      sortOrder: 0,
+    },
+  ];
+
+  it('combina servicios y productos con chips de especialidad híbrida y preserva perfilExtendido', () => {
+    const contexto = {
+      vertical: 'nail_bar' as const,
+      verticalesActivas: ['nail_bar', 'hair_studio'] as const,
+    };
+    const items = construirItemsCatalogoPublico({
+      servicios,
+      plantillas,
+      productos,
+      contextoEspecialidades: contexto,
+    });
+
+    expect(items.map((i) => ({ nombre: i.nombre, chip: i.etiquetaChip, visible: i.visibleEnVitrina }))).toEqual([
+      { nombre: 'Uñas Press-On / Soft Gel', chip: 'Uñas', visible: true },
+      { nombre: 'Manicura tradicional', chip: 'Uñas', visible: false },
+      { nombre: 'Corte y peinado', chip: 'Cabello', visible: true },
+      { nombre: 'Aceite de cuidado', chip: 'Productos', visible: true },
+    ]);
+
+    const filtros = construirFiltrosEspecialidadCatalogo(items, contexto);
+    expect(filtros).toEqual([
+      { id: 'todas', etiqueta: 'Todas', conteo: 4 },
+      { id: 'hair_studio', etiqueta: 'Cabello', conteo: 1 },
+      { id: 'nail_bar', etiqueta: 'Uñas', conteo: 2 },
+      { id: 'productos', etiqueta: 'Productos', conteo: 1 },
+    ]);
+
+    expect(
+      filtrarItemsCatalogoPublico(items, { busqueda: '', especialidad: 'nail_bar' }).map(
+        (i) => i.id
+      )
+    ).toEqual(['srv-1', 'srv-2']);
+
+    const perfilActualizado = construirPerfilVisibilidadServicio(
+      servicios[0].perfilExtendido,
+      false
+    );
+    expect(perfilActualizado).toEqual({
+      marketProcedureId: 'proc-1',
+      visibleEnVitrina: false,
+    });
+    expect(esServicioVisibleEnVitrina(perfilActualizado)).toBe(false);
+    expect(esServicioVisibleEnVitrina(undefined)).toBe(true);
+
+    const htmlSwitch = renderToStaticMarkup(
+      createElement(InterruptorEstudioPop, {
+        activo: true,
+        etiquetaAria: 'Visibilidad en vitrina',
+        textoVisible: 'Visible',
+        textoOculto: 'Oculto',
+        onCambiar: () => {},
+      })
+    );
+    expect(htmlSwitch).toContain('role="switch"');
+    expect(htmlSwitch).toContain('aria-checked="true"');
+    expect(htmlSwitch).toContain('Visible');
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// 5. Marca y enlace, vista previa en vivo, respaldo #151828 y endpoint RBAC
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('Ola D2 · Bloque 2 · Marca y enlace, vista previa y visibilidad global', () => {
+  it('resuelve Obsidiana #151828 cuando el estudio aún no elige color o intenta un color prohibido', () => {
+    expect(COLOR_RESPALDO_VITRINA_PUBLICA).toBe('#151828');
+    expect(resolverColorAcentoVitrinaPublica(undefined)).toBe('#151828');
+    expect(resolverColorAcentoVitrinaPublica('')).toBe('#151828');
+    expect(resolverColorAcentoVitrinaPublica('#111111')).toBe('#151828');
+    expect(resolverColorAcentoVitrinaPublica('#3B0D1E')).toBe('#151828');
+    expect(resolverColorAcentoVitrinaPublica('#7C3AED')).toBe('#151828');
+    expect(resolverColorAcentoVitrinaPublica('#667044')).toBe('#667044');
+    expect(resolverColorAcentoVitrinaPublica('#0f4c5c')).toBe('#0F4C5C');
+
+    expect(esVitrinaPublicaVisible(undefined)).toBe(true);
+    expect(esVitrinaPublicaVisible({ vitrina_publica_visible: true })).toBe(true);
+    expect(esVitrinaPublicaVisible({ vitrina_publica_visible: false })).toBe(false);
+  });
+
+  it('PanelMarcaEnlaceVitrina pinta los 3 bloques Bento y tiñe la vista previa con el color propio del salón', () => {
+    const html = renderToStaticMarkup(
+      createElement(PanelMarcaEnlaceVitrina, {
+        org: {
+          id: UUID_ORG,
+          organizationId: UUID_ORG,
+          slug: 'olfatto',
+          name: 'Olfatto',
+          vertical: 'nail_bar',
+          verticalesActivas: ['nail_bar'],
+          featureFlags: {},
+          city: 'Villavicencio',
+          whatsappPhone: '+57 300 000 0000',
+          role: 'owner',
+        },
+        inicial: {
+          displayName: 'Olfatto',
+          primaryColor: '#667044',
+          accentColor: '#F4F4F5',
+          publicTagline: 'Tu peluquería de confianza',
+          legalFooter: '',
+          whatsappPhone: '+57 300 000 0000',
+          slug: 'olfatto',
+          logoUrl: null,
+        },
+        vitrinaVisible: true,
+        guardandoVisibilidad: false,
+        onCambiarVisibilidad: () => {},
+        onMarcaGuardada: () => {},
+        itemsCatalogo: [],
+      })
+    );
+
+    expect(html).toContain('Identidad visual');
+    expect(html).toContain('Información pública');
+    expect(html).toContain('Pie legal y visibilidad');
+    expect(html).toContain('Vitrina visible al público');
+    expect(html).toContain('Vista previa en vivo');
+    expect(html).toContain('El acento del salón se aplica a su página pública, no a la interfaz de Veli.');
+    // Contenedor piedra suave (#EFECE6) y acento propio del estudio (#667044 / rgb(102, 112, 68))
+    expect(html).toMatch(/#EFECE6|rgb\(239,\s*236,\s*230\)/i);
+    expect(html).toMatch(/#667044|rgb\(102,\s*112,\s*68\)/i);
+  });
+
+  it('PATCH /api/vitrina/visibilidad exige owner/manager y conserva los demás feature_flags', async () => {
+    mockRequireOrgAccess.mockResolvedValueOnce({
+      response: Response.json({ error: 'Sin permisos' }, { status: 403 }),
+    });
+    const res403 = await PATCH(
+      new Request('https://veli.co/api/vitrina/visibilidad', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ organizationId: UUID_ORG, visible: false }),
+      })
+    );
+    expect(res403.status).toBe(403);
+
+    const res400 = await PATCH(
+      new Request('https://veli.co/api/vitrina/visibilidad', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ organizationId: UUID_ORG, visible: 'no' }),
+      })
+    );
+    expect(res400.status).toBe(400);
+
+    mockRequireOrgAccess.mockResolvedValueOnce({
+      user: { id: 'usr-owner' },
+      membership: { organizationId: UUID_ORG, role: 'owner', active: true },
+    });
+    mockCheckRateLimit.mockResolvedValueOnce({ ok: true, remaining: 59, reset: Date.now() + 60_000 });
+    mockAdminMaybeSingle.mockResolvedValueOnce({
+      data: { id: UUID_ORG, feature_flags: { hair_clinical_pack: true } },
+      error: null,
+    });
+    mockAdminUpdateEq.mockResolvedValueOnce({ error: null });
+
+    const res200 = await PATCH(
+      new Request('https://veli.co/api/vitrina/visibilidad', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ organizationId: UUID_ORG, visible: false }),
+      })
+    );
+    expect(res200.status).toBe(200);
+    expect(mockAdminUpdateEq).toHaveBeenCalledWith(
+      {
+        feature_flags: {
+          hair_clinical_pack: true,
+          vitrina_publica_visible: false,
+        },
+      },
+      'id',
+      UUID_ORG
+    );
+  });
+
+  it('/vitrina usa tokens Estudio Pop sin colores retirados y /configuracion redirige a Marca y enlace', () => {
+    for (const archivo of [
+      'app/vitrina/page.tsx',
+      'components/vitrina/PestanasVitrina.tsx',
+      'components/vitrina/InterruptorEstudioPop.tsx',
+      'components/vitrina/EstadoVacioPedidosVitrina.tsx',
+      'components/vitrina/PanelMarcaEnlaceVitrina.tsx',
+    ]) {
+      const fuente = leer(archivo);
+      expect(fuente, archivo).not.toMatch(/#3B0D1E|#FAF7F5|#7C3AED|Fraunces|Comfortaa|shadow-(?:xl|2xl)/i);
+    }
+
+    const config = leer('app/configuracion/page.tsx');
+    expect(config).toContain("router.push('/vitrina?pestana=marca')");
+    expect(config).not.toContain('editingMarca');
+  });
+});

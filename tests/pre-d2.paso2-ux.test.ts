@@ -839,13 +839,16 @@ describe('Paso 2 · /configuracion: privacidad, consentimientos, ayuda y Tu marc
     // Soporte con acción y destino claros.
     expect(fuente).not.toContain('Centro de ayuda');
     expect(fuente).toContain('title="Escribir a soporte"');
-    // Tu marca: título visible al expandir, paleta junto al hex y pie legal sin razón social precargada.
-    expect(fuente).toMatch(/<h3[^>]*>\s*Tu marca\s*<\/h3>/);
-    expect(fuente.match(/type="color"/g)).toHaveLength(2);
-    expect(fuente).toContain('onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}');
-    expect(fuente).toMatch(/const aplicarColorPrimario = \(raw: string\) => \{\s*if \(esColorMarcaProhibido\(raw\)\)/);
-    expect(fuente).toContain('placeholder="Razón social y NIT (opcional)"');
-    expect(fuente).not.toContain('SAS');
+    // Ola D2 (Bloque 2): Marca y enlace vive en Vitrina y pedidos; Configuración
+    // enlaza a `/vitrina?pestana=marca`, y el panel de marca conserva la paleta
+    // junto al hex y el pie legal sin razón social precargada.
+    expect(fuente).toContain("router.push('/vitrina?pestana=marca')");
+    const panelMarca = leer('components/vitrina/PanelMarcaEnlaceVitrina.tsx');
+    expect(panelMarca).toContain('type="color"');
+    expect(panelMarca).toContain('onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}');
+    expect(panelMarca).toMatch(/const aplicarColorPrimario = \(raw: string\) => \{\s*if \(esColorMarcaProhibido\(raw\)\)/);
+    expect(panelMarca).toContain('placeholder="Razón social y NIT (opcional)"');
+    expect(panelMarca).not.toContain('SAS');
     // Sin accesos duplicados de la barra lateral.
     expect(fuente).not.toContain('Ir a {etiquetaWorkspace.shortLabel}');
     expect(fuente).not.toContain('Vitrina pública y pedidos web');
