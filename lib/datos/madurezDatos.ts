@@ -136,6 +136,34 @@ function esFechaReciente(iso: string | null | undefined, ahora: Date): boolean {
   return diff >= -86_400_000 && diff <= VENTANA_ACTUALIDAD_MS;
 }
 
+export interface ResumenInsumosVerificados {
+  /** Insumos que cuentan en costos (activos, con costo y de la especialidad). */
+  total: number;
+  /** Revisados por el estudio y con precio actualizado en los últimos 45 días. */
+  verificados: number;
+  /** 0..100 entero; 0 sin insumos. */
+  porcentaje: number;
+}
+
+/**
+ * «Costos de insumos verificados» en cifras: el mismo criterio que el
+ * resumen de esa dimensión de madurez ("X/Y insumos verificados").
+ */
+export function resumirInsumosVerificados(
+  productos: readonly ProductoMadurezSnapshot[],
+  ahora: Date = new Date()
+): ResumenInsumosVerificados {
+  const cuentan = insumosQueCuentanEnCostos(productos);
+  const verificados = cuentan.filter(
+    (p) => !p.esSemillaSinRevisar && esFechaReciente(p.precioActualizadoAt, ahora)
+  ).length;
+  return {
+    total: cuentan.length,
+    verificados,
+    porcentaje: cuentan.length > 0 ? Math.round((verificados / cuentan.length) * 100) : 0,
+  };
+}
+
 function resolverNivel(puntaje: number): { nivel: NivelMadurezDatos; etiquetaNivel: string } {
   if (puntaje >= 80) return { nivel: 'avanzado', etiquetaNivel: 'Avanzado · Decisiones con precisión' };
   if (puntaje >= 60) return { nivel: 'calibrado', etiquetaNivel: 'Calibrado · Base operativa confiable' };

@@ -69,6 +69,46 @@ export function estaEnPeriodoReportes(
   return !Number.isNaN(instante) && instante >= inicio.getTime();
 }
 
+export const MESES_CORTOS = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+] as const;
+
+function partesFechaCorta(fecha: string): { dia: string; mes: string; anio: string } {
+  const [anio, mes, dia] = fecha.split('-');
+  return { dia, mes: MESES_CORTOS[Number(mes) - 1] ?? mes, anio };
+}
+
+/**
+ * Rango del periodo en hora Bogotá, de su primer día a hoy: "02 nov – 01 dic
+ * 2026" (con el año en los dos extremos si cambia) o "Todo el historial".
+ */
+export function describirRangoPeriodoReportes(
+  periodo: PeriodoReportes,
+  ahora: Date = new Date()
+): string {
+  const inicio = fechaInicioPeriodoReportes(periodo, ahora);
+  if (!inicio) return 'Todo el historial';
+  const hoy = fechaISOEnZonaNegocio(ahora);
+  const desde = partesFechaCorta(inicio);
+  const hasta = partesFechaCorta(hoy);
+  if (inicio === hoy) return `${hasta.dia} ${hasta.mes} ${hasta.anio}`;
+  if (desde.anio !== hasta.anio) {
+    return `${desde.dia} ${desde.mes} ${desde.anio} – ${hasta.dia} ${hasta.mes} ${hasta.anio}`;
+  }
+  return `${desde.dia} ${desde.mes} – ${hasta.dia} ${hasta.mes} ${hasta.anio}`;
+}
+
 /** Texto corto del arranque del periodo: "Desde el 30/11/2026" o "Todo el historial". */
 export function describirInicioPeriodoReportes(
   periodo: PeriodoReportes,
