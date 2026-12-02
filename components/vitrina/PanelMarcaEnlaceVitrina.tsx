@@ -1,15 +1,29 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Upload } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  Info,
+  LayoutGrid,
+  Loader2,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
 import {
-  PRESETS_COLOR_PRIMARIO_VELI,
   esColorMarcaProhibido,
   esSlugOrganizacionValido,
   guardarBrandSettingsOrganizacion,
+  marcaSegura,
   normalizarHexVelvet,
   normalizarSlugOrganizacion,
+  obtenerPresetsColorPorVertical,
   sincronizarIdentidadEstudioCliente,
   verificarDisponibilidadSlugOrganizacion,
   VELI_DEFAULT_ACCENT_COLOR,
@@ -29,10 +43,8 @@ import {
   type ItemCatalogoPublicoVitrina,
   type OrganizacionPanelResumen,
 } from '@/lib/vitrina';
-import InterruptorEstudioPop from './InterruptorEstudioPop';
 
-const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const HEX_6_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 export interface EstadoInicialMarcaVitrina {
   displayName: string;
@@ -92,14 +104,56 @@ export default function PanelMarcaEnlaceVitrina({
   const [guardando, setGuardando] = useState(false);
   const [vistaPreviaMovilAbierta, setVistaPreviaMovilAbierta] = useState(true);
 
-  const colorSalonVivo = useMemo(
-    () => resolverColorAcentoVitrinaPublica(primaryColor),
-    [primaryColor]
+  const presetsOrdenados = useMemo(
+    () => obtenerPresetsColorPorVertical(org.vertical),
+    [org.vertical]
+  );
+
+  const hexEntradaValida = useMemo(() => {
+    const limpio = primaryColor.trim().toUpperCase();
+    if (HEX_6_REGEX.test(limpio) && !esColorMarcaProhibido(limpio)) {
+      return limpio;
+    }
+    return resolverColorAcentoVitrinaPublica(primaryColor);
+  }, [primaryColor]);
+
+  const marcaViva = useMemo(
+    () => marcaSegura(hexEntradaValida),
+    [hexEntradaValida]
+  );
+
+  const ajusteZonaMuerta = useMemo(() => {
+    const limpio = primaryColor.trim().toUpperCase();
+    if (!HEX_6_REGEX.test(limpio) || esColorMarcaProhibido(limpio)) return null;
+    if (marcaViva.relleno !== limpio) {
+      return {
+        original: limpio,
+        ajustado: marcaViva.relleno,
+      };
+    }
+    return null;
+  }, [primaryColor, marcaViva.relleno]);
+
+  const claseBordeMarcaViva = marcaViva.bordeVisible
+    ? 'border border-marca-trazo'
+    : '';
+  const claseRellenoMarcaViva =
+    `bg-marca text-marca-texto ${claseBordeMarcaViva}`.trim();
+
+  const estiloVariablesMarcaViva = useMemo(
+    () =>
+      ({
+        '--marca-estudio': marcaViva.relleno,
+        '--marca-estudio-texto': marcaViva.texto,
+        '--marca-estudio-trazo': marcaViva.trazo,
+      }) as React.CSSProperties,
+    [marcaViva.relleno, marcaViva.texto, marcaViva.trazo]
   );
 
   const nombreVivo = displayName.trim() || org.name || 'Tu estudio';
   const inicialMonograma = (nombreVivo.charAt(0) || 'V').toUpperCase();
-  const esloganVivo = publicTagline.trim() || 'Agenda en línea y atención personalizada';
+  const esloganVivo =
+    publicTagline.trim() || 'Agenda en línea y atención personalizada';
   const ciudadViva = org.city?.trim() || 'Colombia';
 
   const servicioMuestra = useMemo(() => {
@@ -124,14 +178,14 @@ export default function PanelMarcaEnlaceVitrina({
       if (vistas.size >= 2) break;
     }
     const lista = [...vistas];
-    return lista.length > 0 ? lista : ['Servicios', 'Tienda'];
+    return lista.length > 0 ? lista : ['Corte', 'Color'];
   }, [itemsCatalogo]);
 
   const aplicarColorPrimario = (raw: string) => {
     if (esColorMarcaProhibido(raw)) {
       setPrimaryColor(COLOR_RESPALDO_VITRINA_PUBLICA);
       setAvisoColor(
-        `Ese color no está disponible; se aplicó Obsidiana (${COLOR_RESPALDO_VITRINA_PUBLICA}).`
+        `Ese color no está disponible; se aplicó Tinta (${COLOR_RESPALDO_VITRINA_PUBLICA}).`
       );
       return;
     }
@@ -206,7 +260,7 @@ export default function PanelMarcaEnlaceVitrina({
 
       setLogoUrl(payload.url);
       setLogoError(false);
-      showToast('Logotipo cargado. Pulsa Guardar marca para publicarlo.', 'success');
+      showToast('Logotipo cargado. Pulsa Guardar cambios para publicarlo.', 'success');
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'No se pudo subir el logotipo',
@@ -240,7 +294,7 @@ export default function PanelMarcaEnlaceVitrina({
     try {
       const supabase = createClient();
       const colorPrimarioSeguro = normalizarHexVelvet(
-        primaryColor,
+        marcaViva.relleno,
         COLOR_RESPALDO_VITRINA_PUBLICA
       );
       const colorAcentoSeguro = normalizarHexVelvet(
@@ -312,149 +366,218 @@ export default function PanelMarcaEnlaceVitrina({
     }
   };
 
+  const guardadoDeshabilitado = estadoSlug.tipo === 'error';
+
+  const chipVisibilidad = vitrinaVisible ? (
+    <span className="h-6 px-2.5 rounded-full bg-exito-50 text-exito text-etiqueta inline-flex items-center gap-1.5 shrink-0">
+      <CircleCheck size={14} aria-hidden="true" />
+      <span>En vivo</span>
+    </span>
+  ) : (
+    <span className="h-6 px-2.5 rounded-full bg-aviso-50 text-aviso text-etiqueta inline-flex items-center gap-1.5 shrink-0">
+      <Clock size={14} aria-hidden="true" />
+      <span>Pausada</span>
+    </span>
+  );
+
+  const renderMuestraMarcaSegura = () => (
+    <div style={estiloVariablesMarcaViva} className="space-y-4">
+      {/* Cabecera de la vitrina simulada */}
+      <div className="flex items-center gap-3">
+        {logoUrl && !logoError ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt=""
+            onError={() => setLogoError(true)}
+            className="w-10 h-10 rounded-control object-cover border border-borde shrink-0"
+          />
+        ) : (
+          <div className="w-10 h-10 rounded-control bg-tinta text-lienzo text-etiqueta flex items-center justify-center shrink-0 select-none">
+            {inicialMonograma}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="m-0 text-subtitulo text-tinta truncate">{nombreVivo}</p>
+          <p className="m-0 text-leyenda text-tinta-2 truncate">
+            {ciudadViva} · {esloganVivo}
+          </p>
+        </div>
+      </div>
+
+      {/* Cápsula de búsqueda con botón circular en marcaSegura */}
+      <div className="h-14 pl-4 pr-1.5 rounded-full bg-lienzo border border-borde shadow-suave flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <span className="block text-leyenda font-semibold text-tinta">Servicio</span>
+          <span className="block text-secundario text-tinta-2 truncate">
+            ¿Qué te quieres hacer?
+          </span>
+        </div>
+        <span
+          aria-label="Botón circular de búsqueda"
+          className={`w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 ${claseRellenoMarcaViva}`}
+        >
+          <Search size={18} aria-hidden="true" />
+        </span>
+      </div>
+
+      {/* Chip activo en marcaSegura + chips secundarios */}
+      <div className="flex items-center gap-2 overflow-hidden">
+        <span
+          className={`h-11 px-4 rounded-full inline-flex items-center gap-1.5 text-secundario font-semibold shrink-0 ${claseRellenoMarcaViva}`}
+        >
+          <LayoutGrid size={16} aria-hidden="true" />
+          <span>Todo</span>
+        </span>
+        {categoriasMuestra.map((cat) => (
+          <span
+            key={cat}
+            className="h-11 px-3.5 rounded-full bg-lienzo border border-borde-control inline-flex items-center text-secundario text-tinta shrink-0"
+          >
+            {cat}
+          </span>
+        ))}
+      </div>
+
+      {/* Tarjeta de muestra sin marco + único botón Reservar en marcaSegura */}
+      <div className="pt-2 border-t border-borde flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-14 h-14 rounded-foto bg-neutro flex items-center justify-center shrink-0">
+            <Sparkles size={22} className="text-tinta-2" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="m-0 text-titulo-tarjeta text-tinta truncate">
+              {servicioMuestra.nombre}
+            </p>
+            <p className="m-0 text-secundario text-tinta-2 tabular-nums">
+              {servicioMuestra.etiquetaChip}
+              {servicioMuestra.duracionMinutos
+                ? ` · ${servicioMuestra.duracionMinutos} min`
+                : ''}
+            </p>
+            <p className="m-0 text-titulo-tarjeta text-tinta tabular-nums">
+              {formatearPrecioCop(servicioMuestra.precioCop)}
+            </p>
+          </div>
+        </div>
+
+        <span
+          className={`h-12 px-5 rounded-control text-boton inline-flex items-center justify-center shrink-0 select-none ${claseRellenoMarcaViva}`}
+        >
+          Reservar
+        </span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-6 items-start">
-      {/* ── Vista previa compacta en móvil (< 1024px) ───────────────────── */}
+      {/* ── Vista previa desplegable en móvil (< 1024px) ── */}
       <section
         aria-label="Vista previa móvil compacta"
-        className="lg:hidden rounded-bento border-[1.5px] border-border p-4 space-y-3"
-        style={{ backgroundColor: '#EFECE6' }}
+        className="lg:hidden bg-bento rounded-bento border border-borde p-4 space-y-3"
       >
-        <button
-          type="button"
-          onClick={() => setVistaPreviaMovilAbierta((prev) => !prev)}
-          aria-expanded={vistaPreviaMovilAbierta}
-          className={`w-full flex items-center justify-between gap-2 bg-transparent border-0 p-0 text-left cursor-pointer ${FOCO_VISIBLE}`}
-        >
-          <span className="font-sans text-xs font-semibold text-ink">
-            Vista previa en vivo
-          </span>
-          <span className="inline-flex items-center gap-2 text-ink-muted">
-            <span className="text-[11px] font-bold text-ink">
-              {vitrinaVisible ? 'En vivo' : 'Pausada'}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setVistaPreviaMovilAbierta((prev) => !prev)}
+            aria-expanded={vistaPreviaMovilAbierta}
+            className="min-h-[44px] flex-1 flex items-center justify-between gap-2 bg-transparent border-0 p-0 text-left cursor-pointer"
+          >
+            <span className="text-subtitulo text-tinta">Vista previa en vivo</span>
+            <span className="inline-flex items-center gap-2 text-tinta-2">
+              {vistaPreviaMovilAbierta ? (
+                <ChevronUp size={18} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={18} aria-hidden="true" />
+              )}
             </span>
-            {vistaPreviaMovilAbierta ? (
-              <ChevronUp size={16} aria-hidden />
-            ) : (
-              <ChevronDown size={16} aria-hidden />
-            )}
-          </span>
-        </button>
+          </button>
+          {chipVisibilidad}
+        </div>
 
         {vistaPreviaMovilAbierta && (
-          <div className="bg-surface rounded-[16px] border border-border p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2.5">
-              {logoUrl && !logoError ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={logoUrl}
-                  alt=""
-                  onError={() => setLogoError(true)}
-                  className="w-9 h-9 rounded-control object-cover border border-border shrink-0"
-                />
-              ) : (
-                <div
-                  className="w-9 h-9 rounded-control flex items-center justify-center font-display text-lg font-extrabold text-white shrink-0"
-                  style={{ backgroundColor: colorSalonVivo }}
-                >
-                  {inicialMonograma}
-                </div>
-              )}
-              <div className="min-w-0">
-                <p className="m-0 font-display text-lg font-extrabold leading-tight text-ink truncate">
-                  {nombreVivo}
-                </p>
-                <p className="m-0 text-[11px] font-medium text-ink-muted truncate">
-                  {esloganVivo}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 overflow-hidden">
-              <span
-                className="h-7 px-3 rounded-full inline-flex items-center text-[10px] font-semibold text-white shrink-0"
-                style={{ backgroundColor: colorSalonVivo }}
-              >
-                Todas
-              </span>
-              {categoriasMuestra.map((cat) => (
-                <span
-                  key={cat}
-                  className="h-7 px-3 rounded-full bg-surface border border-border inline-flex items-center text-[10px] font-semibold text-ink-muted shrink-0"
-                >
-                  {cat}
-                </span>
-              ))}
-            </div>
-
-            <div
-              className="h-9 rounded-full flex items-center justify-center font-sans text-xs font-bold text-white"
-              style={{ backgroundColor: colorSalonVivo }}
-            >
-              Agendar cita
-            </div>
+          <div className="bg-lienzo rounded-tarjeta border border-borde p-4">
+            {renderMuestraMarcaSegura()}
           </div>
         )}
       </section>
 
-      {/* ── Columna izquierda (60%): Bloques Bento del formulario ───────── */}
-      <form onSubmit={guardarMarca} className="space-y-4">
-        {/* Bloque 1 · Identidad visual */}
-        <section className="bg-surface rounded-bento border-[1.5px] border-border p-5 space-y-4">
-          <h3 className="m-0 font-sans text-lg font-semibold text-ink">
-            Identidad visual
-          </h3>
+      {/* ── Columna izquierda: bloques bento del formulario ── */}
+      <form onSubmit={guardarMarca} className="space-y-5">
+        {/* Bloque 1 · Identidad visual y Color del estudio */}
+        <section className="bg-bento rounded-bento border border-borde p-4 lg:p-6 space-y-5">
+          <div className="space-y-1">
+            <h3 className="m-0 text-titulo-seccion text-tinta">Identidad visual</h3>
+            <p className="m-0 text-secundario text-tinta-2">
+              Elige el logotipo y el color del estudio. Veli ajusta el contraste automáticamente para que los botones siempre se lean.
+            </p>
+          </div>
 
-          <div className="flex items-center gap-4">
+          {/* Logotipo */}
+          <div className="bg-lienzo rounded-tarjeta border border-borde p-4 flex flex-wrap items-center gap-4">
             {logoUrl && !logoError ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={logoUrl}
                 alt={`Logo de ${nombreVivo}`}
                 onError={() => setLogoError(true)}
-                className="w-16 h-16 rounded-control object-cover border border-border shrink-0 bg-canvas"
+                className="w-16 h-16 rounded-control object-cover border border-borde shrink-0 bg-neutro"
               />
             ) : (
-              <div
-                className="w-16 h-16 rounded-control flex items-center justify-center font-display text-[28px] font-extrabold text-white shrink-0 select-none"
-                style={{ backgroundColor: colorSalonVivo }}
-              >
+              <div className="w-16 h-16 rounded-control bg-tinta text-lienzo text-titulo-seccion flex items-center justify-center shrink-0 select-none">
                 {inicialMonograma}
               </div>
             )}
 
-            <div className="flex-1 min-w-0 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-sans text-xs font-semibold text-ink truncate">
-                  Logo de {nombreVivo}
-                </span>
-                {logoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLogoUrl(null);
-                      setLogoError(false);
-                    }}
-                    className={`bg-transparent border-0 p-0 text-[11px] font-semibold text-ink-muted hover:text-carmesi cursor-pointer ${FOCO_VISIBLE}`}
-                  >
-                    Eliminar
-                  </button>
-                )}
-              </div>
+            <div className="flex-1 min-w-[200px] space-y-2">
+              <p className="m-0 text-secundario text-tinta truncate">
+                Logo de {nombreVivo}
+              </p>
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={subiendoLogo || guardando}
+                  aria-disabled={subiendoLogo || guardando}
                   onClick={() => inputLogoRef.current?.click()}
-                  className={`h-8 px-3 rounded-full bg-canvas hover:bg-surface-subtle border border-border text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${FOCO_VISIBLE}`}
+                  className={`min-h-[44px] h-11 px-3.5 rounded-control text-secundario font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 ${
+                    subiendoLogo || guardando
+                      ? 'bg-bento text-tinta-2 border border-borde cursor-not-allowed'
+                      : 'bg-lienzo hover:bg-bento border border-borde-control text-tinta cursor-pointer'
+                  }`}
                 >
-                  <Upload size={13} aria-hidden />
-                  <span>{subiendoLogo ? 'Subiendo…' : logoUrl ? 'Cambiar logo' : 'Subir logo'}</span>
+                  <Upload size={16} aria-hidden="true" />
+                  <span>
+                    {subiendoLogo
+                      ? 'Subiendo…'
+                      : logoUrl
+                        ? 'Cambiar logo'
+                        : 'Subir logo'}
+                  </span>
                 </button>
-                <span className="text-[11px] font-medium text-ink-muted">
-                  Máx. 3 MB
-                </span>
+
+                {logoUrl && (
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    aria-disabled={guardando}
+                    onClick={() => {
+                      setLogoUrl(null);
+                      setLogoError(false);
+                    }}
+                    className={`min-h-[44px] h-11 px-3.5 rounded-control text-secundario font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 ${
+                      guardando
+                        ? 'bg-bento text-tinta-2 border border-borde cursor-not-allowed'
+                        : 'bg-lienzo hover:bg-error-50 border border-error text-error cursor-pointer'
+                    }`}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    <span>Eliminar</span>
+                  </button>
+                )}
+
+                <span className="text-leyenda text-tinta-2">Máx. 3 MB</span>
               </div>
 
               <input
@@ -467,149 +590,209 @@ export default function PanelMarcaEnlaceVitrina({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="vitrina-color-hex"
-              className="block font-sans text-[11px] font-semibold text-ink-muted"
-            >
-              Color de acento del estudio
-            </label>
-
-            <div className="flex items-center h-11 rounded-[12px] border-[1.5px] border-border bg-surface overflow-hidden p-1 gap-2">
-              <input
-                type="color"
-                aria-label="Elegir el color de acento del estudio en la paleta"
-                value={colorSalonVivo.toLowerCase()}
-                onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}
-                className="w-9 h-9 shrink-0 p-0 border-0 rounded-[8px] bg-transparent cursor-pointer"
-              />
-              <input
-                id="vitrina-color-hex"
-                type="text"
-                maxLength={7}
-                value={primaryColor}
-                onChange={(e) => aplicarColorPrimario(e.target.value)}
-                placeholder={COLOR_RESPALDO_VITRINA_PUBLICA}
-                className="flex-1 min-w-0 h-full px-2 bg-transparent border-0 outline-none v-mono text-[13px] font-semibold text-ink"
-              />
+          {/* Color del estudio: 8 presets en grilla 4 × 2 + selector libre 16px */}
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <span className="block text-subtitulo text-tinta">Color del estudio</span>
+              <span className="block text-secundario text-tinta-2">
+                Sugeridos primero según tu especialidad visual; los 8 presets cumplen contraste reforzado.
+              </span>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {[
-                { hex: COLOR_RESPALDO_VITRINA_PUBLICA, label: 'Obsidiana' },
-                ...PRESETS_COLOR_PRIMARIO_VELI.filter((p) => p.hex !== '#111111'),
-              ].map((preset) => {
-                const activo = colorSalonVivo === preset.hex;
+            <div
+              role="radiogroup"
+              aria-label="Presets de color"
+              className="grid grid-cols-4 gap-3 max-w-md"
+            >
+              {presetsOrdenados.map((preset) => {
+                const activo = hexEntradaValida === preset.hex;
                 return (
                   <button
-                    key={preset.hex}
+                    key={preset.id}
                     type="button"
+                    role="radio"
+                    aria-checked={activo}
                     onClick={() => aplicarColorPrimario(preset.hex)}
-                    className={`h-7 px-2.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCO_VISIBLE} ${
+                    className={`min-h-[44px] p-2 rounded-control bg-lienzo flex flex-col items-center gap-1.5 cursor-pointer transition-colors duration-150 ${
                       activo
-                        ? 'bg-cielo border-cielo-borde text-cielo-ink'
-                        : 'bg-surface border-border text-ink-muted hover:text-ink'
+                        ? 'border-2 border-tinta'
+                        : 'border border-borde-control hover:bg-neutro'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className="w-3 h-3 rounded-full border border-border"
+                      className="w-11 h-11 rounded-full border border-borde shrink-0"
                       style={{ backgroundColor: preset.hex }}
                     />
-                    <span>{preset.label}</span>
+                    <span className="text-leyenda text-tinta">{preset.label}</span>
                   </button>
                 );
               })}
             </div>
 
+            {/* Otro color + input hexadecimal a 16px (text-cuerpo font-mono) */}
+            <div className="flex flex-wrap items-end gap-3 pt-1">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vitrina-color-hex"
+                  className="block text-secundario text-tinta"
+                >
+                  Otro color
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="color"
+                    aria-label="Elegir el color de acento del estudio en la paleta"
+                    value={marcaViva.relleno.toLowerCase()}
+                    onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}
+                    className="w-12 h-12 p-1 shrink-0 rounded-control bg-lienzo border border-borde-control cursor-pointer"
+                  />
+                  <input
+                    id="vitrina-color-hex"
+                    type="text"
+                    maxLength={7}
+                    value={primaryColor}
+                    onChange={(e) => aplicarColorPrimario(e.target.value)}
+                    placeholder={COLOR_RESPALDO_VITRINA_PUBLICA}
+                    aria-label="Código hexadecimal"
+                    className="w-36 h-12 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo font-mono text-tinta placeholder:text-tinta-2"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {ajusteZonaMuerta && (
+              <div
+                role="status"
+                className="rounded-tarjeta bg-aviso-50 border border-aviso p-3 flex items-center gap-2.5 text-secundario text-aviso"
+              >
+                <Info size={16} className="text-aviso shrink-0" aria-hidden="true" />
+                <span>
+                  Ajustamos tu color ({ajusteZonaMuerta.original} →{' '}
+                  {ajusteZonaMuerta.ajustado}) para que el texto se lea con claridad.
+                </span>
+              </div>
+            )}
+
             {avisoColor && (
-              <p className="m-0 text-[11px] font-medium text-ink">
-                {avisoColor}
-              </p>
+              <div
+                role="status"
+                className="rounded-tarjeta bg-aviso-50 border border-aviso p-3 flex items-center gap-2.5 text-secundario text-aviso"
+              >
+                <Info size={16} className="text-aviso shrink-0" aria-hidden="true" />
+                <span>{avisoColor}</span>
+              </div>
             )}
           </div>
         </section>
 
         {/* Bloque 2 · Información pública */}
-        <section className="bg-surface rounded-bento border-[1.5px] border-border p-5 space-y-4">
-          <h3 className="m-0 font-sans text-lg font-semibold text-ink">
-            Información pública
-          </h3>
+        <section className="bg-bento rounded-bento border border-borde p-4 lg:p-6 space-y-4">
+          <h3 className="m-0 text-titulo-seccion text-tinta">Información pública</h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="block space-y-1.5">
-              <span className="block font-sans text-[11px] font-semibold text-ink-muted">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vitrina-nombre-comercial"
+                className="block text-secundario text-tinta"
+              >
                 Nombre comercial
-              </span>
+              </label>
               <input
+                id="vitrina-nombre-comercial"
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Ej. Olfatto"
-                className="w-full h-10 px-3 rounded-[12px] border-[1.5px] border-border bg-surface font-sans text-xs font-medium text-ink"
+                placeholder="Ej. Casa Nativa"
+                className="w-full h-12 sm:h-11 px-3.5 rounded-control border border-borde-control bg-lienzo text-cuerpo text-tinta placeholder:text-tinta-2"
               />
-            </label>
+            </div>
 
-            <label className="block space-y-1.5">
-              <span className="block font-sans text-[11px] font-semibold text-ink-muted">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vitrina-eslogan"
+                className="block text-secundario text-tinta"
+              >
                 Eslogan
-              </span>
+              </label>
               <input
+                id="vitrina-eslogan"
                 type="text"
                 maxLength={180}
                 value={publicTagline}
                 onChange={(e) => setPublicTagline(e.target.value)}
                 placeholder="Ej. Agenda en línea y atención personalizada"
-                className="w-full h-10 px-3 rounded-[12px] border-[1.5px] border-border bg-surface font-sans text-xs font-medium text-ink"
+                className="w-full h-12 sm:h-11 px-3.5 rounded-control border border-borde-control bg-lienzo text-cuerpo text-tinta placeholder:text-tinta-2"
               />
-            </label>
+            </div>
 
-            <label className="block space-y-1.5">
-              <span className="block font-sans text-[11px] font-semibold text-ink-muted">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vitrina-whatsapp-publico"
+                className="block text-secundario text-tinta"
+              >
                 WhatsApp público
-              </span>
+              </label>
               <input
+                id="vitrina-whatsapp-publico"
                 type="tel"
                 value={whatsappPhone}
                 onChange={(e) => setWhatsappPhone(e.target.value)}
                 placeholder="+57 300 000 0000"
-                className="w-full h-10 px-3 rounded-[12px] border-[1.5px] border-border bg-surface v-mono text-xs font-medium text-ink"
+                className="w-full h-12 sm:h-11 px-3.5 rounded-control border border-borde-control bg-lienzo text-cuerpo text-tinta tabular-nums placeholder:text-tinta-2"
               />
-            </label>
+            </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="vitrina-slug-input"
-                className="block font-sans text-[11px] font-semibold text-ink-muted"
+                className="block text-secundario text-tinta"
               >
                 Enlace personalizado
               </label>
-              <div className="flex items-center h-10 rounded-[12px] border-[1.5px] border-border bg-surface overflow-hidden">
-                <span className="px-2.5 text-xs v-mono text-ink-muted border-r border-border shrink-0">
+              <div
+                className={`flex items-center h-12 sm:h-11 rounded-control bg-lienzo overflow-hidden ${
+                  estadoSlug.tipo === 'error'
+                    ? 'border border-error shadow-[inset_0_0_0_1px_var(--color-error)]'
+                    : 'border border-borde-control'
+                }`}
+              >
+                <span className="px-3 text-cuerpo font-mono text-tinta-2 border-r border-borde shrink-0">
                   /s/
                 </span>
                 <input
                   id="vitrina-slug-input"
                   type="text"
                   value={slug}
+                  aria-invalid={estadoSlug.tipo === 'error'}
+                  aria-describedby={
+                    estadoSlug.mensaje ? 'vitrina-slug-feedback' : undefined
+                  }
                   onChange={(e) => {
                     void validarSlugEnVivo(e.target.value);
                   }}
                   placeholder="tu-estudio"
-                  className="flex-1 min-w-0 h-full px-2.5 bg-transparent border-0 outline-none v-mono text-xs font-semibold text-ink"
+                  className="flex-1 min-w-0 h-full px-3 bg-transparent border-0 outline-none text-cuerpo font-mono text-tinta placeholder:text-tinta-2"
                 />
               </div>
               {estadoSlug.mensaje && (
                 <p
-                  className={`m-0 text-[11px] font-medium ${
+                  id="vitrina-slug-feedback"
+                  className={`m-0 text-secundario inline-flex items-center gap-1.5 ${
                     estadoSlug.tipo === 'error'
-                      ? 'text-carmesi'
+                      ? 'text-error'
                       : estadoSlug.tipo === 'ok'
-                        ? 'text-menta'
-                        : 'text-ink-muted'
+                        ? 'text-exito'
+                        : 'text-tinta-2'
                   }`}
                 >
-                  {estadoSlug.mensaje}
+                  {estadoSlug.tipo === 'error' && (
+                    <CircleAlert size={15} className="shrink-0" aria-hidden="true" />
+                  )}
+                  {estadoSlug.tipo === 'ok' && (
+                    <CircleCheck size={15} className="shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{estadoSlug.mensaje}</span>
                 </p>
               )}
             </div>
@@ -617,172 +800,134 @@ export default function PanelMarcaEnlaceVitrina({
         </section>
 
         {/* Bloque 3 · Pie legal y visibilidad */}
-        <section className="bg-surface rounded-bento border-[1.5px] border-border p-5 space-y-4">
-          <h3 className="m-0 font-sans text-lg font-semibold text-ink">
+        <section className="bg-bento rounded-bento border border-borde p-4 lg:p-6 space-y-4">
+          <h3 className="m-0 text-titulo-seccion text-tinta">
             Pie legal y visibilidad
           </h3>
 
-          <label className="block space-y-1.5">
-            <span className="block font-sans text-[11px] font-semibold text-ink-muted">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="vitrina-pie-legal"
+              className="block text-secundario text-tinta"
+            >
               Pie legal
-            </span>
+            </label>
             <input
+              id="vitrina-pie-legal"
               type="text"
               maxLength={280}
               value={legalFooter}
               onChange={(e) => setLegalFooter(e.target.value)}
               placeholder="Razón social y NIT (opcional)"
-              className="w-full h-10 px-3 rounded-[12px] border-[1.5px] border-border bg-surface font-sans text-xs font-medium text-ink"
+              className="w-full h-12 sm:h-11 px-3.5 rounded-control border border-borde-control bg-lienzo text-cuerpo text-tinta placeholder:text-tinta-2"
             />
-          </label>
+          </div>
 
-          <div className="pt-1 flex items-center justify-between gap-3">
+          <div className="bg-lienzo rounded-tarjeta border border-borde p-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="m-0 font-sans text-[13px] font-semibold text-ink">
+              <p className="m-0 text-cuerpo font-medium text-tinta">
                 Vitrina visible al público
               </p>
-              <p className="m-0 mt-0.5 text-[11px] font-medium text-ink-muted">
+              <p className="m-0 mt-0.5 text-secundario text-tinta-2">
                 {vitrinaVisible
                   ? 'Tus clientes pueden abrir tu enlace y enviar solicitudes.'
                   : 'Tu enlace está pausado temporalmente para el público.'}
               </p>
             </div>
-            <InterruptorEstudioPop
-              activo={vitrinaVisible}
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={vitrinaVisible}
+              aria-label="Vitrina visible al público"
               disabled={guardandoVisibilidad}
-              etiquetaAria="Vitrina visible al público"
-              onCambiar={onCambiarVisibilidad}
-            />
+              aria-disabled={guardandoVisibilidad}
+              onClick={() => onCambiarVisibilidad(!vitrinaVisible)}
+              className={`min-h-[44px] px-1 inline-flex items-center bg-transparent border-0 ${
+                guardandoVisibilidad ? 'cursor-not-allowed' : 'cursor-pointer'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition-colors duration-150 ${
+                  guardandoVisibilidad
+                    ? 'bg-bento border-borde'
+                    : vitrinaVisible
+                      ? 'bg-tinta border-tinta'
+                      : 'bg-lienzo border-borde-control'
+                }`}
+              >
+                <span
+                  className={`block h-5 w-5 rounded-full transition-transform duration-150 ${
+                    vitrinaVisible
+                      ? 'translate-x-5 bg-lienzo'
+                      : 'translate-x-0 bg-borde-control'
+                  }`}
+                />
+              </span>
+            </button>
           </div>
         </section>
 
-        {/* Acciones de guardado */}
-        <div className="flex items-center justify-end gap-3 pt-1">
+        {/* Acciones de guardado: una sola acción coral en toda la vista */}
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
           <button
             type="button"
             disabled={guardando}
+            aria-disabled={guardando}
             onClick={cancelarCambios}
-            className={`h-11 px-6 rounded-full bg-surface hover:bg-surface-subtle border-[1.5px] border-border font-sans text-[13px] font-semibold text-ink cursor-pointer transition-colors disabled:opacity-50 ${FOCO_VISIBLE}`}
+            className={`h-11 px-5 rounded-control text-boton transition-colors duration-150 ${
+              guardando
+                ? 'bg-bento text-tinta-2 border border-borde cursor-not-allowed'
+                : 'bg-lienzo hover:bg-bento border border-borde-control text-tinta cursor-pointer'
+            }`}
           >
             Cancelar
           </button>
           <button
             type="submit"
-            disabled={guardando || estadoSlug.tipo === 'error'}
-            className={`tactil h-11 px-7 rounded-full bg-primary hover:bg-primary-hover border-primary-lip font-sans text-[13px] font-bold text-primary-fg cursor-pointer disabled:opacity-60 ${FOCO_VISIBLE}`}
+            disabled={guardando || guardadoDeshabilitado}
+            aria-disabled={guardando || guardadoDeshabilitado}
+            className={`h-11 px-6 rounded-control text-boton inline-flex items-center justify-center gap-2 transition-colors duration-150 ${
+              guardadoDeshabilitado
+                ? 'bg-bento text-tinta-2 border border-borde cursor-not-allowed'
+                : 'bg-coral-600 hover:bg-coral-700 text-white border-0 cursor-pointer'
+            }`}
           >
-            {guardando ? 'Guardando…' : 'Guardar marca'}
+            {guardando ? (
+              <>
+                <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                <span>Guardando…</span>
+              </>
+            ) : (
+              <span>Guardar cambios</span>
+            )}
           </button>
         </div>
       </form>
 
-      {/* ── Columna derecha (40%): Vista previa sticky en escritorio ───── */}
+      {/* ── Columna derecha: Vista previa en vivo sticky en escritorio ── */}
       <aside
         aria-label="Vista previa en vivo de la página pública"
-        className="hidden lg:flex lg:sticky lg:top-24 rounded-bento border-[1.5px] border-border p-6 flex-col gap-4"
-        style={{ backgroundColor: '#EFECE6' }}
+        className="hidden lg:flex lg:sticky lg:top-24 bg-lienzo rounded-tarjeta border border-borde p-5 flex-col gap-4"
       >
         <div className="flex items-center justify-between gap-2 w-full">
-          <h3 className="m-0 font-sans text-base font-semibold text-ink">
-            Vista previa en vivo
-          </h3>
-          <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-              vitrinaVisible
-                ? 'bg-menta-suave text-ink'
-                : 'bg-mantequilla-suave text-ink'
-            }`}
-          >
-            {vitrinaVisible ? 'En vivo' : 'Pausada'}
-          </span>
-        </div>
-
-        {/* Marco limpio de teléfono */}
-        <div className="mx-auto w-full max-w-[332px] bg-surface rounded-[30px] border-[1.5px] border-border p-5 flex flex-col items-center gap-3.5">
-          <div className="h-4 flex items-start justify-center w-full" aria-hidden="true">
-            <span className="block w-[52px] h-1 rounded-full bg-border" />
-          </div>
-
-          {logoUrl && !logoError ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={logoUrl}
-              alt=""
-              onError={() => setLogoError(true)}
-              className="w-12 h-12 rounded-control object-cover border border-border shrink-0"
-            />
-          ) : (
-            <div
-              className="w-12 h-12 rounded-control flex items-center justify-center font-display text-[26px] font-extrabold text-white shrink-0 select-none"
-              style={{ backgroundColor: colorSalonVivo }}
-            >
-              {inicialMonograma}
-            </div>
-          )}
-
-          <div className="text-center space-y-1 w-full">
-            <p className="m-0 font-display text-[24px] font-extrabold leading-tight text-ink truncate">
-              {nombreVivo}
-            </p>
-            <p className="m-0 font-sans text-xs font-medium text-ink-muted line-clamp-2">
-              {esloganVivo}
-            </p>
-            <p className="m-0 font-sans text-[10px] font-semibold text-ink-muted">
-              {ciudadViva}
-            </p>
-          </div>
-
-          <div className="w-full h-9 px-3 rounded-[12px] bg-canvas flex items-center text-xs font-medium text-ink-muted">
-            Buscar servicio…
-          </div>
-
-          <div className="w-full flex items-center gap-2 overflow-hidden">
-            <span
-              className="h-7 px-3.5 rounded-full inline-flex items-center text-[10px] font-semibold text-white shrink-0"
-              style={{ backgroundColor: colorSalonVivo }}
-            >
-              Todas
+          <div>
+            <h3 className="m-0 text-subtitulo text-tinta">Vista previa en vivo</h3>
+            <span className="text-leyenda text-tinta-2">
+              Calculado con marcaSegura
             </span>
-            {categoriasMuestra.map((cat) => (
-              <span
-                key={cat}
-                className="h-7 px-3.5 rounded-full bg-surface border border-border inline-flex items-center text-[10px] font-semibold text-ink-muted shrink-0"
-              >
-                {cat}
-              </span>
-            ))}
           </div>
-
-          <div className="w-full rounded-bento border-[1.5px] border-border bg-surface p-4 space-y-2 text-left">
-            <p className="m-0 text-[10px] font-semibold text-ink-muted">
-              {servicioMuestra.etiquetaChip}
-              {servicioMuestra.duracionMinutos
-                ? ` · ${servicioMuestra.duracionMinutos} min`
-                : ''}
-            </p>
-            <p className="m-0 font-sans text-[15px] font-semibold leading-snug text-ink line-clamp-2">
-              {servicioMuestra.nombre}
-            </p>
-            <p className="m-0 font-display text-xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">
-              {formatearPrecioCop(servicioMuestra.precioCop)} COP
-            </p>
-            <div
-              className="h-10 w-full rounded-full flex items-center justify-center font-sans text-xs font-bold text-white"
-              style={{ backgroundColor: colorSalonVivo }}
-            >
-              Agendar cita
-            </div>
-          </div>
-
-          <p
-            className="m-0 pt-1 text-[11px] font-semibold"
-            style={{ color: colorSalonVivo }}
-          >
-            Escríbenos por WhatsApp
-          </p>
+          {chipVisibilidad}
         </div>
 
-        <p className="m-0 text-xs font-medium leading-relaxed text-ink-muted">
+        <div className="bg-bento rounded-bento border border-borde p-4">
+          <div className="bg-lienzo rounded-tarjeta border border-borde p-4">
+            {renderMuestraMarcaSegura()}
+          </div>
+        </div>
+
+        <p className="m-0 text-leyenda text-tinta-2">
           El acento del salón se aplica a su página pública, no a la interfaz de Veli.
         </p>
       </aside>

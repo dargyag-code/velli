@@ -777,9 +777,11 @@ describe('Paso 2 · /s/[slug]: categorías con mayúscula inicial y sin recorte'
     expect(etiquetas.has('Pestañas')).toBe(true);
   });
 
-  it('las píldoras bajan de línea en escritorio y las etiquetas no se fuerzan a mayúsculas', () => {
+  it('las categorías usan navegación Aire con ícono/chips y las etiquetas no se fuerzan a mayúsculas', () => {
     const fuente = leer('components/vitrina/VitrinaPublicaClient.tsx');
-    expect(fuente).toMatch(/aria-label="Categorías"\s*className="flex flex-wrap gap-2 mt-3"/);
+    expect(fuente).toContain('aria-label="Categorías de la vitrina"');
+    expect(fuente).toContain('aria-label="Categorías"');
+    expect(fuente).toContain('border-marca-trazo');
     expect(fuente).not.toContain('v-noscroll flex gap-2 mt-3 overflow-x-auto');
     expect(fuente).not.toMatch(/uppercase[^"]*">\s*\{etiquetaCategoriaServicio\(srv\)\}/);
     expect(fuente).not.toMatch(/uppercase[^"]*">\s*\{prod\.category\}/);

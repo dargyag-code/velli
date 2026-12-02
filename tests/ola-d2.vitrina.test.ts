@@ -43,6 +43,7 @@ import EstadoVacioPedidosVitrina from '@/components/vitrina/EstadoVacioPedidosVi
 import InterruptorEstudioPop from '@/components/vitrina/InterruptorEstudioPop';
 import PanelMarcaEnlaceVitrina from '@/components/vitrina/PanelMarcaEnlaceVitrina';
 import PestanasVitrina from '@/components/vitrina/PestanasVitrina';
+import VitrinaPublicaClient from '@/components/vitrina/VitrinaPublicaClient';
 import type { PlantillaPrecio, ServicioSalon } from '@/lib/cotizador';
 import {
   COLOR_RESPALDO_VITRINA_PUBLICA,
@@ -57,10 +58,12 @@ import {
   filtrarItemsCatalogoPublico,
   filtrarPedidosVitrina,
   formatearFechaHoraBogotaPedido,
+  obtenerIconoCategoriaVitrina,
   resolverColorAcentoVitrinaPublica,
   resolverPestanaVitrina,
   type CatalogProduct,
   type PublicOrder,
+  type PublicStorefrontData,
 } from '@/lib/vitrina';
 import { resolverPuentePedido, type PuentePedido, type VinculoCitaPedido } from '@/lib/vitrina/puente';
 
@@ -557,14 +560,222 @@ describe('Ola D2 · Bloque 2 · Marca y enlace, vista previa y visibilidad globa
     );
 
     expect(html).toContain('Identidad visual');
+    expect(html).toContain('Color del estudio');
     expect(html).toContain('Información pública');
     expect(html).toContain('Pie legal y visibilidad');
     expect(html).toContain('Vitrina visible al público');
     expect(html).toContain('Vista previa en vivo');
+    expect(html).toContain('Calculado con marcaSegura');
     expect(html).toContain('El acento del salón se aplica a su página pública, no a la interfaz de Veli.');
-    // Contenedor piedra suave (#EFECE6) y acento propio del estudio (#667044 / rgb(102, 112, 68))
-    expect(html).toMatch(/#EFECE6|rgb\(239,\s*236,\s*230\)/i);
-    expect(html).toMatch(/#667044|rgb\(102,\s*112,\s*68\)/i);
+    // Tokens de «Aire» (bg-bento / bg-lienzo) y variables CSS de marcaSegura para #667044
+    expect(html).toContain('bg-bento');
+    expect(html).toContain('--marca-estudio:#667044');
+    expect(html).toContain('--marca-estudio-texto:#FFFFFF');
+    expect(html).toContain('Reservar');
+  });
+
+  it('PanelMarcaEnlaceVitrina no duplica #191919, ordena los 8 presets por vertical, usa hex a 16px y avisa en zona muerta', () => {
+    const baseOrg = {
+      id: UUID_ORG,
+      organizationId: UUID_ORG,
+      slug: 'casa-nativa',
+      name: 'Casa Nativa',
+      vertical: 'hair_studio' as const,
+      verticalesActivas: ['hair_studio' as const],
+      featureFlags: {},
+      city: 'Bogotá',
+      whatsappPhone: '+57 300 000 0000',
+      role: 'owner' as const,
+    };
+
+    const htmlPresetClaro = renderToStaticMarkup(
+      createElement(PanelMarcaEnlaceVitrina, {
+        org: baseOrg,
+        inicial: {
+          displayName: 'Casa Nativa',
+          primaryColor: '#8EC3E6',
+          accentColor: '#F4F4F5',
+          publicTagline: 'Color y diseño',
+          legalFooter: '',
+          whatsappPhone: '+57 300 000 0000',
+          slug: 'casa-nativa',
+          logoUrl: null,
+        },
+        vitrinaVisible: true,
+        guardandoVisibilidad: false,
+        onCambiarVisibilidad: () => {},
+        onMarcaGuardada: () => {},
+        itemsCatalogo: [],
+      })
+    );
+
+    // No existe la inyección heredada de «Obsidiana» y #191919 aparece una sola vez en el radiogroup (Tinta)
+    expect(htmlPresetClaro).not.toContain('Obsidiana');
+    const swatchesTinta = htmlPresetClaro.match(/background-color:#191919/gi) ?? [];
+    expect(swatchesTinta).toHaveLength(1);
+    const radiosPresets = htmlPresetClaro.match(/role="radio"/g) ?? [];
+    expect(radiosPresets).toHaveLength(8);
+
+    // Orden sugerido de hair_studio: Bosque, Chicle, Cielo, Tinta primero
+    const idxBosque = htmlPresetClaro.indexOf('>Bosque<');
+    const idxChicle = htmlPresetClaro.indexOf('>Chicle<');
+    const idxCielo = htmlPresetClaro.indexOf('>Cielo<');
+    const idxTinta = htmlPresetClaro.indexOf('>Tinta<');
+    expect(idxBosque).toBeGreaterThan(-1);
+    expect(idxBosque).toBeLessThan(idxChicle);
+    expect(idxChicle).toBeLessThan(idxCielo);
+    expect(idxCielo).toBeLessThan(idxTinta);
+
+    // Con Cielo (#8EC3E6), marcaSegura aplica texto oscuro #191919 y borde #669ABC sin aviso de zona muerta
+    expect(htmlPresetClaro).toContain('--marca-estudio:#8EC3E6');
+    expect(htmlPresetClaro).toContain('--marca-estudio-texto:#191919');
+    expect(htmlPresetClaro).toContain('--marca-estudio-trazo:#669ABC');
+    expect(htmlPresetClaro).toContain('border-marca-trazo');
+    expect(htmlPresetClaro).not.toContain('Ajustamos tu color');
+
+    // Con color libre en zona muerta (#D9488F -> #CE3E86), muestra aviso bg-aviso-50 text-aviso
+    const htmlZonaMuerta = renderToStaticMarkup(
+      createElement(PanelMarcaEnlaceVitrina, {
+        org: baseOrg,
+        inicial: {
+          displayName: 'Casa Nativa',
+          primaryColor: '#D9488F',
+          accentColor: '#F4F4F5',
+          publicTagline: '',
+          legalFooter: '',
+          whatsappPhone: '+57 300 000 0000',
+          slug: 'casa-nativa',
+          logoUrl: null,
+        },
+        vitrinaVisible: true,
+        guardandoVisibilidad: false,
+        onCambiarVisibilidad: () => {},
+        onMarcaGuardada: () => {},
+        itemsCatalogo: [],
+      })
+    );
+    expect(htmlZonaMuerta).toContain('bg-aviso-50');
+    expect(htmlZonaMuerta).toContain('text-aviso');
+    expect(htmlZonaMuerta).toContain('#D9488F');
+    expect(htmlZonaMuerta).toContain('#CE3E86');
+    expect(htmlZonaMuerta).toContain('--marca-estudio:#CE3E86');
+
+    // Input hex a 16px (text-cuerpo font-mono) y una sola acción coral en el componente
+    const fuentePanel = leer('components/vitrina/PanelMarcaEnlaceVitrina.tsx');
+    expect(fuentePanel).toContain('text-cuerpo font-mono');
+    expect(fuentePanel.match(/bg-coral-600/g) ?? []).toHaveLength(1);
+  });
+
+  it('VitrinaPublicaClient aplica marcaSegura (texto oscuro y bordeVisible en colores claros, sin text-white fijo, opacidad, coral ni mascota)', () => {
+    const baseStorefront: PublicStorefrontData = {
+      organization: {
+        id: UUID_ORG,
+        slug: 'casa-nativa',
+        name: 'Casa Nativa',
+        city: 'Bogotá',
+        vertical: 'hair_studio',
+        conMarcaVelli: true,
+      },
+      brand: {
+        organizationId: UUID_ORG,
+        displayName: 'Casa Nativa',
+        logoUrl: null,
+        primaryColor: '#F7C6D9',
+        accentColor: '#F4F4F5',
+        publicTagline: 'Color y diseño capilar',
+        legalFooter: 'Casa Nativa NIT 900.000.000-1',
+      },
+      services: [
+        {
+          id: 'srv-1',
+          name: 'Balayage',
+          category: 'decoloracion',
+          durationMinutes: 180,
+          priceCop: 380_000,
+          esPrecioDesde: true,
+          sortOrder: 0,
+        },
+        {
+          id: 'srv-2',
+          name: 'Corte y diseño',
+          category: 'corte',
+          durationMinutes: 60,
+          priceCop: 60_000,
+          sortOrder: 1,
+        },
+      ],
+      products: [
+        {
+          id: 'prod-1',
+          name: 'Mascarilla nutritiva',
+          slug: 'mascarilla-nutritiva',
+          category: 'Tratamiento',
+          description: 'Hidratación profunda',
+          priceCop: 85_000,
+          variants: [],
+          imageUrl: null,
+          inStock: true,
+          sortOrder: 0,
+        },
+      ],
+    };
+
+    // Caso 1: Color claro (#F7C6D9) -> texto oscuro #191919 y bordeVisible === true (#B5889A)
+    const htmlClaro = renderToStaticMarkup(
+      createElement(VitrinaPublicaClient, {
+        data: baseStorefront,
+        appHost: 'veli.co',
+      })
+    );
+    expect(htmlClaro).toContain('--marca-estudio:#F7C6D9');
+    expect(htmlClaro).toContain('--marca-estudio-texto:#191919');
+    expect(htmlClaro).toContain('--marca-estudio-trazo:#B5889A');
+    expect(htmlClaro).toContain('bg-marca text-marca-texto border border-marca-trazo');
+    expect(htmlClaro).toContain('Desde $380.000');
+    expect(htmlClaro).toContain('Reservas con Veli');
+    expect(htmlClaro).not.toContain('>Reservar<');
+
+    // Caso 2: Color oscuro (#191919) y marca blanca -> texto blanco #FFFFFF y bordeVisible === false
+    const htmlOscuro = renderToStaticMarkup(
+      createElement(VitrinaPublicaClient, {
+        data: {
+          ...baseStorefront,
+          organization: { ...baseStorefront.organization, conMarcaVelli: false },
+          brand: { ...baseStorefront.brand, primaryColor: '#191919' },
+        },
+        appHost: 'veli.co',
+      })
+    );
+    expect(htmlOscuro).toContain('--marca-estudio:#191919');
+    expect(htmlOscuro).toContain('--marca-estudio-texto:#FFFFFF');
+    expect(htmlOscuro).toContain('--marca-estudio-trazo:#191919');
+    expect(htmlOscuro).not.toContain('bg-marca text-marca-texto border border-marca-trazo');
+    expect(htmlOscuro).toContain('bg-marca text-marca-texto');
+    expect(htmlOscuro).not.toContain('Reservas con Veli');
+
+    // Invariantes estáticos de código en VitrinaPublicaClient y /s/[slug]
+    const fuenteVitrina = leer('components/vitrina/VitrinaPublicaClient.tsx');
+    const fuenteRutaSlug = leer('app/s/[slug]/page.tsx');
+    expect(fuenteRutaSlug).toContain('marcaSegura(');
+    expect(fuenteVitrina).not.toContain('text-white');
+    expect(fuenteVitrina).not.toMatch(/hover:opacity-|disabled:opacity-/);
+    expect(fuenteVitrina).not.toMatch(
+      /(?:bg|text|border|ring)-coral|#D94E2A|#CF4520|#C2380F|#FFEEEA|veli-gato|ring-serie-/i
+    );
+    expect(fuenteVitrina).not.toMatch(/Popular|Favorito del estudio|Guardados/);
+    expect(fuenteVitrina).toContain('pb-[env(safe-area-inset-bottom)]');
+    expect(fuenteVitrina).toContain('max-w-[1760px]');
+    expect(fuenteVitrina).not.toMatch(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<button\b/);
+    expect(htmlClaro).not.toMatch(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<button\b/);
+
+    // Mapeo de íconos por vertical (DESIGN.md §6.2)
+    expect(obtenerIconoCategoriaVitrina('todas', 'hair_studio')).toBe('LayoutGrid');
+    expect(obtenerIconoCategoriaVitrina('Corte y diseño', 'hair_studio')).toBe('Scissors');
+    expect(obtenerIconoCategoriaVitrina('Coloración', 'hair_studio')).toBe('Palette');
+    expect(obtenerIconoCategoriaVitrina('Barba y afeitado', 'barber_studio')).toBe('Brush');
+    expect(obtenerIconoCategoriaVitrina('Sistemas artificiales', 'nail_bar')).toBe('Gem');
+    expect(obtenerIconoCategoriaVitrina('Masajes y bienestar', 'spa_estetica')).toBe('Leaf');
+    expect(obtenerIconoCategoriaVitrina('Cejas y pestañas', 'beauty_lounge')).toBe('Eye');
   });
 
   it('PATCH /api/vitrina/visibilidad exige owner/manager y conserva los demás feature_flags', async () => {

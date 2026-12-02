@@ -5,9 +5,11 @@ import { unstable_noStore as noStore } from 'next/cache';
 import { checkRateLimit, vitrinaPublicaLimiter } from '@/lib/api/rateLimit';
 import { extraerIpDesdeHeaders } from '@/lib/cotizador/whatsapp';
 import { APP_HOST } from '@/lib/sitio';
+import { marcaSegura } from '@/lib/organizations/marcaSegura';
 import VitrinaPublicaClient from '@/components/vitrina/VitrinaPublicaClient';
 import { construirMetadataVitrinaPublica } from '@/lib/vitrina/metadata';
 import { esSlugVitrinaValido } from '@/lib/vitrina/motor';
+import { resolverColorAcentoVitrinaPublica } from '@/lib/vitrina/panel';
 import { cargarVitrinaServidorPorSlug } from '@/lib/vitrina/servidor';
 import type { PublicStorefrontData } from '@/lib/vitrina/tipos';
 
@@ -77,12 +79,12 @@ export default async function StorefrontPublicPage({
 
   if (estado === 'rate_limited') {
     return (
-      <main className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
-        <section className="w-full max-w-md mx-auto bg-white rounded-xl border border-[#E4E4E7] p-7 text-center">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#111111] mb-2">
+      <main className="min-h-screen bg-lienzo text-tinta flex items-center justify-center p-4">
+        <section className="w-full max-w-md mx-auto bg-lienzo rounded-tarjeta border border-borde p-6 text-center space-y-2">
+          <h1 className="m-0 text-titulo-seccion text-tinta">
             Demasiadas consultas
           </h1>
-          <p className="font-sans text-sm text-[#52525B]">
+          <p className="m-0 text-secundario text-tinta-2">
             Por favor espera unos minutos antes de volver a abrir esta vitrina.
           </p>
         </section>
@@ -92,12 +94,12 @@ export default async function StorefrontPublicPage({
 
   if (!storefront) {
     return (
-      <main className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
-        <section className="w-full max-w-md mx-auto bg-white rounded-xl border border-[#E4E4E7] p-7 text-center">
-          <h1 className="font-sans text-xl font-bold tracking-tight text-[#111111] mb-2">
+      <main className="min-h-screen bg-lienzo text-tinta flex items-center justify-center p-4">
+        <section className="w-full max-w-md mx-auto bg-lienzo rounded-tarjeta border border-borde p-6 text-center space-y-2">
+          <h1 className="m-0 text-titulo-seccion text-tinta">
             Página pública no encontrada
           </h1>
-          <p className="font-sans text-sm text-[#52525B]">
+          <p className="m-0 text-secundario text-tinta-2">
             Verifica que el enlace compartido por el estudio esté bien escrito o solicita uno actualizado.
           </p>
         </section>
@@ -105,5 +107,9 @@ export default async function StorefrontPublicPage({
     );
   }
 
-  return <VitrinaPublicaClient data={storefront} appHost={APP_HOST} />;
+  const m = marcaSegura(
+    resolverColorAcentoVitrinaPublica(storefront.brand.primaryColor ?? '#191919')
+  );
+
+  return <VitrinaPublicaClient data={storefront} appHost={APP_HOST} marca={m} />;
 }
