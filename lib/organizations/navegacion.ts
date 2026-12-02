@@ -118,9 +118,9 @@ export function obtenerEtiquetaWorkspace(
     : obtenerEtiquetaWorkspacePorVertical(vertical);
 }
 
-// Orden del sidebar: Operación (Atención, Agenda, Clientes, Vitrina y pedidos)
-// y Gestión (Catálogo y equipo, Finanzas). Las rutas no cambian: «Finanzas»
-// es /reportes y «Catálogo y equipo» es /configuracion/precios.
+// Orden del sidebar (Figma): Operación (Atención, Agenda, Clientes) y Gestión
+// (Vitrina y pedidos, Finanzas, Catálogo y equipo). Las rutas no cambian:
+// «Finanzas» es /reportes y «Catálogo y equipo» es /configuracion/precios.
 export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
   {
     key: 'workspace',
@@ -151,14 +151,6 @@ export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
     href: '/vitrina',
     label: 'Vitrina y pedidos',
     shortLabel: 'Vitrina',
-    grupo: 'operacion',
-    allowedRoles: ['owner', 'manager'],
-  },
-  {
-    key: 'calibracion',
-    href: '/configuracion/precios',
-    label: 'Catálogo y equipo',
-    shortLabel: 'Catálogo',
     grupo: 'gestion',
     allowedRoles: ['owner', 'manager'],
   },
@@ -167,6 +159,14 @@ export const MAIN_NAV_TABS: readonly MainNavTabItem[] = [
     href: '/reportes',
     label: 'Finanzas',
     shortLabel: 'Finanzas',
+    grupo: 'gestion',
+    allowedRoles: ['owner', 'manager'],
+  },
+  {
+    key: 'calibracion',
+    href: '/configuracion/precios',
+    label: 'Catálogo y equipo',
+    shortLabel: 'Catálogo',
     grupo: 'gestion',
     allowedRoles: ['owner', 'manager'],
   },

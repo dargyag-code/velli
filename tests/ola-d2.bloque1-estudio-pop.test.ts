@@ -153,18 +153,18 @@ describe('Ola D2 · Bloque 1 · navegación del Shell', () => {
       label: 'Catálogo y equipo',
       grupo: 'gestion',
     });
-    expect(porClave.vitrina).toMatchObject({ href: '/vitrina', label: 'Vitrina y pedidos', grupo: 'operacion' });
+    expect(porClave.vitrina).toMatchObject({ href: '/vitrina', label: 'Vitrina y pedidos', grupo: 'gestion' });
     expect(JSON.stringify(MAIN_NAV_TABS)).not.toMatch(/Reportes y nómina|Servicios y tarifas/);
   });
 
-  it('agrupa Operación (Atención, Agenda, Clientes, Vitrina) y Gestión (Catálogo y equipo, Finanzas)', () => {
+  it('agrupa Operación (Atención, Agenda, Clientes) y Gestión (Vitrina y pedidos, Finanzas, Catálogo y equipo)', () => {
     expect(ETIQUETAS_GRUPO_NAVEGACION).toEqual({ operacion: 'Operación', gestion: 'Gestión' });
 
     for (const rol of ['owner', 'manager', null] as const) {
       const grupos = agruparTabsNavegacion(obtenerTabsNavegacionPorRol(rol, 'hair_studio'));
       expect(grupos.map((g) => [g.etiqueta, g.tabs.map((t) => t.label)])).toEqual([
-        ['Operación', ['Atención en silla', 'Agenda', 'Clientes', 'Vitrina y pedidos']],
-        ['Gestión', ['Catálogo y equipo', 'Finanzas']],
+        ['Operación', ['Atención en silla', 'Agenda', 'Clientes']],
+        ['Gestión', ['Vitrina y pedidos', 'Finanzas', 'Catálogo y equipo']],
       ]);
     }
 
@@ -243,7 +243,7 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
 
     const sidebarHtml = seccion(html, 'aria-label="Menú lateral"', '</aside>');
     expect(texto(sidebarHtml)).toMatch(
-      /Olfatto Villavicencio Operación Atención en silla Agenda Clientes Vitrina y pedidos Gestión Catálogo y equipo Finanzas Configuración Recoger menú/
+      /Olfatto Villavicencio Operación Atención en silla Agenda Clientes Gestión Vitrina y pedidos Finanzas Catálogo y equipo Configuración Recoger menú/
     );
     // Planes se abre desde Configuración: ya no hay enlace propio en el sidebar.
     expect(html).not.toContain('href="/planes"');
@@ -265,9 +265,10 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
       expect(cta.split(/\s+/), clase).toContain(clase);
     }
 
-    // Wordmark accesible con la cápsula Cobalto.
+    // Wordmark accesible con el punto Cobalto circular (se lee «Veli», no «Velí»).
     expect(html).toContain('role="img" aria-label="Veli"');
-    expect(html).toContain('data-veli-capsula=""');
+    expect(html).toContain('data-veli-punto=""');
+    expect(html).not.toContain('rotate(');
   });
 
   it('nunca pone texto que no sea blanco sobre Cobalto en enlaces y botones', async () => {

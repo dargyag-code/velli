@@ -1,11 +1,12 @@
 import React from 'react';
 
 // ══════════════════════════════════════════════════════════════════════════
-// Wordmark de Veli · Estudio Pop: «Veli» en Fredoka Bold Obsidiana y, en
-// lugar del punto de la «i», una cápsula Cobalto inclinada. La «i» se pinta
-// con la ı sin punto (U+0131, incluida en el subset latino) para que la
-// cápsula no se monte sobre el punto de la fuente; lectores de pantalla y
-// buscadores leen «Veli» desde `aria-label`.
+// Wordmark de Veli · Estudio Pop: «Veli» en Fredoka Bold Obsidiana con el
+// punto de la «i» en Cobalto: un círculo limpio, centrado y sin inclinar, para
+// que se lea «Veli» y no «Velí». La «i» se pinta con la ı sin punto (U+0131,
+// incluida en el subset latino) para que el punto Cobalto no se monte sobre el
+// de la fuente; lectores de pantalla y buscadores leen «Veli» desde
+// `aria-label`.
 // ══════════════════════════════════════════════════════════════════════════
 
 export interface VeliWordmarkProps {
@@ -26,14 +27,9 @@ export function VeliWordmark({ size = 32, className = '' }: VeliWordmarkProps) {
       <span aria-hidden="true" className="relative inline-block">
         {'ı'}
         <span
-          data-veli-capsula=""
-          className="absolute left-1/2 rounded-full bg-primary"
-          style={{
-            top: '0.02em',
-            width: '0.15em',
-            height: '0.27em',
-            transform: 'translateX(-50%) rotate(24deg)',
-          }}
+          data-veli-punto=""
+          className="absolute left-1/2 -translate-x-1/2 rounded-full bg-primary"
+          style={{ top: '0.1em', width: '0.19em', height: '0.19em' }}
         />
       </span>
     </span>
