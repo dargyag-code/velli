@@ -508,13 +508,13 @@ describe('Ola D2 · Bloque 2 · Catálogo público híbrido y visibilidad por í
 // ══════════════════════════════════════════════════════════════════════════
 
 describe('Ola D2 · Bloque 2 · Marca y enlace, vista previa y visibilidad global', () => {
-  it('resuelve Obsidiana #151828 cuando el estudio aún no elige color o intenta un color prohibido', () => {
-    expect(COLOR_RESPALDO_VITRINA_PUBLICA).toBe('#151828');
-    expect(resolverColorAcentoVitrinaPublica(undefined)).toBe('#151828');
-    expect(resolverColorAcentoVitrinaPublica('')).toBe('#151828');
-    expect(resolverColorAcentoVitrinaPublica('#111111')).toBe('#151828');
-    expect(resolverColorAcentoVitrinaPublica('#3B0D1E')).toBe('#151828');
-    expect(resolverColorAcentoVitrinaPublica('#7C3AED')).toBe('#151828');
+  it('resuelve Tinta #191919 cuando el estudio aún no elige color o intenta un color prohibido', () => {
+    expect(COLOR_RESPALDO_VITRINA_PUBLICA).toBe('#191919');
+    expect(resolverColorAcentoVitrinaPublica(undefined)).toBe('#191919');
+    expect(resolverColorAcentoVitrinaPublica('')).toBe('#191919');
+    expect(resolverColorAcentoVitrinaPublica('#111111')).toBe('#191919');
+    expect(resolverColorAcentoVitrinaPublica('#3B0D1E')).toBe('#191919');
+    expect(resolverColorAcentoVitrinaPublica('#7C3AED')).toBe('#191919');
     expect(resolverColorAcentoVitrinaPublica('#667044')).toBe('#667044');
     expect(resolverColorAcentoVitrinaPublica('#0f4c5c')).toBe('#0F4C5C');
 

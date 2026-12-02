@@ -1,40 +1,27 @@
 import type { Metadata, Viewport } from 'next';
-import { Bricolage_Grotesque, Fredoka, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import ServiceWorkerRegistrar from '@/components/ServiceWorkerRegistrar';
 import ToastHost from '@/components/ui/ToastHost';
 import { APP_URL } from '@/lib/sitio';
 import './globals.css';
 
-// Veli · Estudio Pop. Las cuatro familias son fuentes variables en Google
-// Fonts: se omite `weight` para pedir el eje completo en un solo archivo
-// estático por subset. Con pesos sueltos Google responde URLs dinámicas
-// (`/l/font?kit=…`) que rompen el parser de Turbopack en Next.js 16. El eje
-// completo ya cubre los pesos del sistema:
-//   - Fredoka 700 → wordmark `Veli` y micro-stickers (eje 300–700).
-//   - Bricolage Grotesque 700/800 → títulos y cifras KPI en COP (eje 200–800).
-//   - Plus Jakarta Sans 400–700 → interfaz, tablas y botones (eje 200–800).
-const fredoka = Fredoka({
+// Veli · Dirección «Aire» (DESIGN.md §3.1 y §10.4).
+// Ambas familias son fuentes variables en Google Fonts: se omite `weight` para
+// pedir el eje completo en un archivo estático por subset (con pesos sueltos
+// Google responde URLs dinámicas `/l/font?kit=…` que rompen Turbopack en Next 16).
+//   - Inter (`opsz` 14–32, `wght` 100–900) → títulos, interfaz, tablas, cifras y horas.
+//   - JetBrains Mono (`--font-jetbrains`, expuesta en `@theme inline` como `--font-mono`
+//     sin referencia circular) → solo códigos y fórmulas químicas.
+const inter = Inter({
   subsets: ['latin'],
-  variable: '--font-brand',
+  axes: ['opsz'],
+  variable: '--font-inter',
   display: 'swap',
 });
 
-const bricolageGrotesque = Bricolage_Grotesque({
-  subsets: ['latin'],
-  variable: '--font-display',
-  display: 'swap',
-});
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-// Complementaria: solo gramos, mililitros, horarios y códigos técnicos.
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
-  variable: '--font-mono',
+  variable: '--font-jetbrains',
   display: 'swap',
 });
 
@@ -87,13 +74,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="es"
-      className={`${fredoka.variable} ${bricolageGrotesque.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
       </head>
-      <body className="font-sans bg-canvas text-ink min-h-screen antialiased">
+      <body className="font-sans bg-lienzo text-tinta min-h-screen antialiased">
         {children}
         <ToastHost />
         <ServiceWorkerRegistrar />

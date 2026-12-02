@@ -7,7 +7,7 @@
 //   y cero doble conteo (`puente.ts`).
 // - Catálogo público unificado (servicios por especialidad híbrida + tienda)
 //   y visibilidad por ítem en `/s/[slug]`.
-// - Visibilidad global de la vitrina y color de respaldo Obsidiana `#151828`.
+// - Visibilidad global de la vitrina y color de respaldo Tinta `#191919`.
 // ══════════════════════════════════════════════════════════════════════════
 
 import { formatearFechaBogotaYmd, formatearHoraBogotaHm } from '@/lib/agenda/disponibilidad';
@@ -49,13 +49,13 @@ export function resolverPestanaVitrina(valor?: string | null): PestanaVitrina {
   return 'pedidos';
 }
 
-/** Color de respaldo por defecto de la vitrina pública cuando el estudio aún no elige color. */
-export const COLOR_RESPALDO_VITRINA_PUBLICA = '#151828';
+/** Color de respaldo por defecto de la vitrina pública cuando el estudio aún no elige color (Tinta `#191919`, DESIGN.md §2.5). */
+export const COLOR_RESPALDO_VITRINA_PUBLICA = '#191919';
 
 /**
  * Resuelve el color de marca para `/s/[slug]` y la vista previa en vivo:
  * si el estudio aún no eligió un color propio (vacío o el default `#111111`),
- * usa Obsidiana `#151828`; si eligió uno válido, lo conserva normalizado.
+ * usa Tinta `#191919`; si eligió uno válido, lo conserva normalizado.
  */
 export function resolverColorAcentoVitrinaPublica(
   colorRaw?: string | null

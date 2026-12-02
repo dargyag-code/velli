@@ -1,23 +1,26 @@
 // ══════════════════════════════════════════════════════════════════════════
-// Brand Settings · Base Neutra Veli (`public.brand_settings`)
+// Brand Settings · Veli · Dirección «Aire» (`public.brand_settings`)
 //
 // Parametriza identidad pública por organización (nombre comercial, logotipo,
 // color primario/acento, dominio personalizado, tagline, pie legal y slug)
-// usando `#111111` / `#F4F4F5` como fallback seguro y rechazando colores
-// heredados prohibidos (`#3B0D1E`, `#FAF7F5`, `#7C3AED`, `#000000`, `#2D5A27`).
+// con los 8 presets calibrados (>= 7:1, DESIGN.md §2.5), sugerencia por
+// vertical sin sesgo de género y rechazo de colores heredados prohibidos.
 // ══════════════════════════════════════════════════════════════════════════
+
+import { esVerticalSalon, type VerticalSalon } from '@/lib/flags/verticales';
 
 export const VELVET_DEFAULT_PRIMARY_COLOR = '#111111';
 export const VELVET_DEFAULT_ACCENT_COLOR = '#F4F4F5';
 export const VELI_DEFAULT_PRIMARY_COLOR = VELVET_DEFAULT_PRIMARY_COLOR;
 export const VELI_DEFAULT_ACCENT_COLOR = VELVET_DEFAULT_ACCENT_COLOR;
+export const COLOR_MARCA_POR_DEFECTO_AIRE = '#191919';
 
 const HEX_6_REGEX = /^#[0-9A-Fa-f]{6}$/;
 const SLUG_ORG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DOMINIO_SEGURO_REGEX =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/i;
 
-// Colores heredados o prohibidos por el sistema de diseño Base Neutra Veli (`AGENTS.md` §2)
+// Colores heredados o prohibidos por el sistema de diseño Veli (`AGENTS.md` §2)
 export const COLORES_MARCA_PROHIBIDOS = new Set([
   '#000000',
   '#2D5A27',
@@ -27,17 +30,71 @@ export const COLORES_MARCA_PROHIBIDOS = new Set([
   '#6E4F5D',
 ]);
 
-export const PRESETS_COLOR_PRIMARIO_VELI: ReadonlyArray<{
-  hex: string;
-  label: string;
-}> = [
-  { hex: '#111111', label: 'Carbón Veli' },
-  { hex: '#27272A', label: 'Grafito' },
-  { hex: '#1E293B', label: 'Pizarra' },
-  { hex: '#0F4C5C', label: 'Petróleo' },
-  { hex: '#14532D', label: 'Bosque' },
-  { hex: '#44403C', label: 'Piedra' },
+export type PresetColorMarcaId =
+  | 'tinta'
+  | 'cacao'
+  | 'cobalto'
+  | 'bosque'
+  | 'chicle'
+  | 'oro'
+  | 'cielo'
+  | 'salvia';
+
+export interface PresetColorMarcaVeli {
+  readonly id: PresetColorMarcaId;
+  readonly hex: string;
+  readonly label: string;
+}
+
+export const PRESETS_COLOR_PRIMARIO_VELI: ReadonlyArray<PresetColorMarcaVeli> = [
+  { id: 'tinta', hex: '#191919', label: 'Tinta' },
+  { id: 'cacao', hex: '#4A3428', label: 'Cacao' },
+  { id: 'cobalto', hex: '#2348D1', label: 'Cobalto' },
+  { id: 'bosque', hex: '#1F4D3A', label: 'Bosque' },
+  { id: 'chicle', hex: '#EF86AC', label: 'Chicle' },
+  { id: 'oro', hex: '#E9B949', label: 'Oro' },
+  { id: 'cielo', hex: '#8EC3E6', label: 'Cielo' },
+  { id: 'salvia', hex: '#A9C2A1', label: 'Salvia' },
 ] as const;
+
+export const SUGERENCIAS_PRESETS_POR_VERTICAL: Readonly<
+  Record<
+    VerticalSalon,
+    readonly [
+      PresetColorMarcaId,
+      PresetColorMarcaId,
+      PresetColorMarcaId,
+      PresetColorMarcaId,
+    ]
+  >
+> = {
+  hair_studio: ['bosque', 'chicle', 'cielo', 'tinta'],
+  barber_studio: ['tinta', 'cobalto', 'oro', 'cacao'],
+  nail_bar: ['cobalto', 'chicle', 'salvia', 'tinta'],
+  spa_estetica: ['salvia', 'bosque', 'cielo', 'cacao'],
+  beauty_lounge: ['cacao', 'oro', 'chicle', 'tinta'],
+} as const;
+
+/**
+ * Devuelve los 8 presets de marca ordenando primero los 4 sugeridos según el
+ * contexto visual de la vertical (sin sesgo de género, DESIGN.md §2.5) y el
+ * resto en orden canónico.
+ */
+export function obtenerPresetsColorPorVertical(
+  vertical?: VerticalSalon | string | null
+): PresetColorMarcaVeli[] {
+  if (!esVerticalSalon(vertical)) {
+    return [...PRESETS_COLOR_PRIMARIO_VELI];
+  }
+  const porId = new Map(PRESETS_COLOR_PRIMARIO_VELI.map((p) => [p.id, p]));
+  const primerosIds = SUGERENCIAS_PRESETS_POR_VERTICAL[vertical];
+  const vistos = new Set<PresetColorMarcaId>(primerosIds);
+  const primeros = primerosIds
+    .map((id) => porId.get(id))
+    .filter((p): p is PresetColorMarcaVeli => Boolean(p));
+  const resto = PRESETS_COLOR_PRIMARIO_VELI.filter((p) => !vistos.has(p.id));
+  return [...primeros, ...resto];
+}
 
 export const PRESETS_COLOR_ACENTO_VELI: ReadonlyArray<{
   hex: string;

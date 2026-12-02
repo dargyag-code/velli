@@ -7,7 +7,7 @@ Este documento define las reglas innegociables de arquitectura, calidad, diseño
 ## Mapa rápido del repositorio actual
 
 - **`proxy.ts`**: Punto de intercepción de sesión en **Next.js 16** (`@supabase/ssr`). Refresca cookies de sesión, protege rutas privadas redirigiendo a `/auth/login` y declara explícitamente las rutas públicas (`/auth/*`, `/legal/*`, `/icon*`, `/c`, `/c/*`, `/s`, `/s/*`, `/unirse` y `/unirse/*`), respetando `/auth/reset-password` en recuperación.
-- **`app/layout.tsx` y `app/globals.css`**: Configuración global del sistema **Veli · Estudio Pop** en Tailwind CSS v4 (`@import "tailwindcss"` + `@theme`), carga de fuentes variables (`Fredoka`, `Bricolage_Grotesque`, `Plus_Jakarta_Sans`, `JetBrains_Mono`) sin arreglo `weight` para compatibilidad con Turbopack en Next.js 16, metadatos centralizados con `APP_URL`, lienzo Papel Piedra `#F7F6F2` y utilidades táctiles `tactil` / `tactil-ficha`.
+- **`app/layout.tsx`, `app/globals.css` y `DESIGN.md`**: Configuración global del sistema de diseño **Veli · Dirección «Aire»** (`DESIGN.md`) en Tailwind CSS v4 (`@import "tailwindcss"` + `@theme` + `@theme inline`), carga de fuentes variables (`Inter` con `axes: ['opsz']` y `JetBrains_Mono`) sin arreglo `weight` para compatibilidad con Turbopack en Next.js 16, metadatos centralizados con `APP_URL`, lienzo blanco `#FFFFFF` y bloques bento `#F7F7F5`.
 - **Shell autenticado** (`components/v2/VelvetTopHeader.tsx`, `components/v2/VeliWordmark.tsx`, `components/v2/DrawerMas.tsx`, `components/v2/InsigniaPlanEstudio.tsx`): sidebar de escritorio, cabecera, barra inferior móvil y Drawer «Más». Las pestañas, grupos y ranuras por rol salen de `lib/organizations/navegacion.ts`.
 - **Finanzas** (`app/reportes/page.tsx` + `components/finanzas/`): 4 pestañas (*Resumen*, *Servicios y tienda*, *Equipo y nómina*, *Insumos y rentabilidad*) sobre los mismos cálculos de cobros, comisiones y liquidación; `lib/reportes/finanzas.ts` reparte los cobros del periodo en tramos en hora Bogotá (la suma de los tramos es siempre el total) y arma el top de ventas.
 - **`lib/`**:
@@ -35,38 +35,43 @@ Este documento define las reglas innegociables de arquitectura, calidad, diseño
 
 ---
 
-## 2. Sistema de diseño · Veli · Estudio Pop (Pop-Bento táctil)
+## 2. Sistema de diseño · Veli · Dirección «Aire»
 
-La interfaz interna de **Veli** usa el sistema oficial **«Veli · Estudio Pop»**: lienzo cálido, superficies blancas tipo Bento, un color firma Cobalto y swatches funcionales que siempre significan algo. La fuente de verdad visual es la colección de variables de Figma *Veli · Estudio Pop · Oficial*, replicada en `app/globals.css` (`:root` para CSS y estilos en línea, `@theme` para las utilidades de Tailwind).
+La única fuente de verdad visual de **Veli** es [`DESIGN.md`](./DESIGN.md) (**Dirección «Aire»**), implementada en `app/globals.css` (`@theme`, `@theme inline` y `@layer base`). Combina tres pilares bajo la **regla 90/10** (≥ 90% neutro; el color solo vive en la acción, el estado y el dato): **A · App operativa → Notion** (`#FFFFFF` + bento `#F7F7F5`, bordes de `1px`, cero sombras en contenido), **B · Vitrina pública `/s/[slug]` y reservas → Airbnb** (fotos `1:1` sin marco y color del estudio pasado por `marcaSegura`) y **C · Toques de color → Headspace** (calidez con propósito).
 
-- **Tokens semánticos obligatorios**:
-  - **Color firma**: Cobalto Estudio `#2457FF` (`--color-primary`) para CTA, pestaña activa y tarjeta hero. Labio táctil inferior de `3px` y hover: `#1438B8` (`--color-primary-lip`, `--color-primary-hover`). Sobre Cobalto el texto es **siempre blanco `#FFFFFF`** (`--color-primary-fg`), nunca negro.
-  - **Lienzo**: Papel Piedra `#F7F6F2` (`--color-canvas`).
-  - **Superficies**: `#FFFFFF` (`--color-surface`) con borde `1.5px #E5E2DC` (`--color-border`); fondo neutro secundario `#F0EFEA` (`--color-surface-subtle`) para hover, inactivos y carriles.
-  - **Tinta**: Obsidiana `#151828` (`--color-ink`) para texto principal y montos COP; secundario `#5C6075` (`--color-ink-muted`, también `--color-ink-subtle`).
-  - **Ítem activo suave**: Cielo Cobalto `#EBF0FF` (`--color-cielo`) con texto e ícono `#1B44D6` (`--color-cielo-ink`).
-  - **Swatches funcionales (cero gradientes, nunca decoración)**:
-    - Lima `#D2FA64` (`--color-lima`), siempre con texto `#151828`.
-    - Rosa Esmalte `#FF6699` (`--color-rosa`), suave `#FFF0F5` (`--color-rosa-suave`).
-    - Menta Viva `#12A16B` (`--color-menta`, `--color-ok`), suave `#E4F9F0`: cobrado, confirmado, en vivo.
-    - Mantequilla `#FFE57F` (`--color-mantequilla`, `--color-alert`), suave `#FFF9DB`: pendiente, prueba, por liquidar; el texto va en tinta.
-    - Carmesí `#D92D4B` (`--color-carmesi`, `--color-error`), suave `#FDECEE`: **solo** errores y cancelaciones.
+- **Neutros y superficies (el 90%)**:
+  - **Lienzo y bloques**: blanco `#FFFFFF` (`--color-lienzo`) para página, tarjetas internas y campos; bento `#F7F7F5` (`--color-bento`, **siempre con borde de `1px`**); neutro `#EFEEEA` (`--color-neutro`) para hover, ítem activo, chip neutro, pista de medidor y foto faltante.
+  - **Bordes (`1px`)**: `#E6E5E0` (`--color-borde`) exclusivamente decorativo (tarjetas, bento, filas y divisores); `#86857F` (`--color-borde-control`, ≥ 3:1) obligatorio en todo control tocable (inputs, checkbox, radio, toggle apagado, botón secundario, segmentado y chips tocables); `#C2C1BB` (`--color-eje`) para línea base de gráficos.
+  - **Tinta**: `#191919` (`--color-tinta`) para texto principal, montos COP, horas, estados, nombres de cliente, íconos y foco; secundario `#61605B` (`--color-tinta-2`) para metadatos y placeholder (nunca lleva datos críticos; no existe tercer gris de texto).
+- **Color firma Veli (Coral Terracota, sin labio táctil)**:
+  - **Botón primario con texto blanco**: relleno `#CF4520` (`--color-coral-600`) y hover/presionado `#C2380F` (`--color-coral-700`), siempre con texto `#FFFFFF` de ≥ `14px` y peso ≥ `600` (estándar `16px/600`).
+  - **Marcas no textuales**: `#D94E2A` (`--color-coral`) para línea/punto «Ahora», ícono activo, subrayado de pestaña activa, anillo de progreso y collar de mascota. Superficie de acento: `#FFEEEA` (`--color-coral-50`, nunca chip, texto en tinta).
+  - **Cinco usos exclusivos**: 1 acción principal por vista, el «Ahora» en agenda/atención, navegación activa, progreso con Veli y marca. Nunca en datos del negocio, estados, toggles/checkbox ni vitrina pública; nunca como texto de lectura ni con texto tinta encima.
+- **Estados semánticos y series de datos**:
+  - **Chips y estados** (paso oscuro ≥ 7:1 para texto/ícono/borde + tinte suave, siempre con ícono y etiqueta, nunca solo color ni opacidad):
+    - **Éxito**: `#005E42` sobre `#E1F9ED` (`--color-exito` / `--color-exito-50`) → *Completada*, *Cobrada*.
+    - **Info**: `#174DAA` sobre `#ECF3FF` (`--color-info` / `--color-info-50`) → *Confirmada*, *Enviada*.
+    - **Aviso**: `#7D4401` sobre `#FFF1E5` (`--color-aviso` / `--color-aviso-50`) → *Por confirmar*, advertencias operativas.
+    - **Error**: `#9C1E34` sobre `#FFEEEE` (`--color-error` / `--color-error-50`) → **solo** errores reales y *No asistió* (`no_show`). Botón destructivo: contorno en reposo; relleno `#9C1E34` con texto blanco únicamente dentro del diálogo de confirmación.
+    - **Neutro**: `#EFEEEA` con texto `#191919` o `#61605B` → *Borrador*, *Cancelada* y *Anulada* (cancelar o anular es una decisión, no un error).
+    - **En atención** (`in_chair`): píldora en tinta `#191919` con texto blanco y punto coral `#D94E2A` de `8px`.
+  - **Paleta categórica y color de equipo** (8 series en orden fijo sobre blanco, siempre con leyenda y «Ver tabla»): `#1D63DC`, `#C26D00`, `#83391E`, `#819808`, `#DF5DB5`, `#B91C3C`, `#369DD1`, `#0F7B58` (`--color-serie-1`..`--color-serie-8`).
 - **Tipografías obligatorias** (`next/font/google` en `app/layout.tsx`, fuentes variables sin arreglo `weight`):
-  - **`Fredoka`** (700 · `--font-brand` / `font-brand`): exclusiva del wordmark `Veli` y de micro-stickers.
-  - **`Bricolage Grotesque`** (700–800 · `--font-display` / `font-display`): títulos de pantalla y cifras KPI en COP con **`tabular-nums`**.
-  - **`Plus Jakarta Sans`** (400–700 · `--font-sans` / `font-sans`): interfaz, navegación, tablas, etiquetas y botones.
-  - **`JetBrains Mono`** (`--font-mono` / `.v-mono`): complementaria, **solo** para gramos (`g`), mililitros (`ml`), horarios y códigos técnicos.
-  - Los estilos por defecto de `h1`–`h6` viven en `@layer base`: las utilidades (`font-display`, `font-extrabold`, `tracking-*`) siempre mandan sobre ellos.
-- **Reglas táctiles, geometría y elevación**:
-  - Botones primarios: Cobalto en píldora con borde inferior sólido de `3px` `#1438B8`. La utilidad `tactil` aplica `border-b-[3px] active:translate-y-[1px] active:border-b-[2px]`.
-  - Fichas clicables: labio inferior sutil de `3px` `#DDD9D0` con `tactil-ficha`.
-  - Radios: módulos Bento de `20px–22px` (`rounded-bento`), ítems activos y cajas de ícono de `14px` (`rounded-control`), insignias y botones en píldora (`rounded-full`).
-  - Cero gradientes de IA, cero tarjetas KPI negras, cero morado y cero sombras pesadas (`shadow-xl` / `shadow-2xl`).
-  - Los radios heredados (`rounded-lg` / `rounded-xl` = `12px`) siguen en `:root` para las pantallas que aún no se migran.
-- **Shell**: sidebar de escritorio de `240px` (grupos *Operación* y *Gestión*, `Configuración` al pie), cabecera con `Mi vitrina ↗` y CTA `Abrir atención`, barra inferior móvil de 5 ranuras para `owner`/`manager` (`Atención`, `Agenda`, `Clientes`, `Finanzas`, `Más`) o 4 para `specialist` (`Cuenta` en lugar de `Finanzas` y `Más`) y Drawer «Más» en bottom sheet con grilla Bento `2×2`.
-- **Vistas públicas**: `/s/[slug]` y `/c/[token]` adoptan la marca del estudio vía `brand_settings.primary_color`, con `#111111` como fallback seguro.
+  - **`Inter`** (`axes: ['opsz']`, `--font-inter` → `--font-sans`): única familia para títulos (`700`–`800`, tracking `-0.025em` a `-0.03em`), interfaz, navegación, tablas, botones, **cifras COP y horas siempre con `tabular-nums`**.
+  - **`JetBrains Mono`** (`--font-jetbrains` → `--font-mono`): exclusiva para códigos (reservas, cupones) y fórmulas químicas (`g`, `ml`, volúmenes, proporciones); las horas van en Inter tabular, nunca en mono.
+  - Se retiran `Fredoka`, `Bricolage Grotesque` y `Plus Jakarta Sans`.
+- **Geometría, elevación, foco y tacto**:
+  - **Radios semánticos**: controles `8px` (`rounded-control`), tarjeta interna `12px` (`rounded-tarjeta`), bloque bento `16px` (`rounded-bento`), foto `1:1` `16px` (`rounded-foto`), hoja inferior `16px` (`rounded-t-hoja`) y cápsulas (`rounded-full`). Prohibido definir `--spacing-*`, redefinir `--radius-full` o usar `--color-*: initial` en Tailwind CSS v4.
+  - **Elevación y tacto**: cero sombras en contenido de la app; `shadow-suave` y `shadow-flotante` solo para elementos flotantes. Se retiran cantos 3D y labios táctiles (`tactil`, `tactil-ficha` y radios heredados en `:root` permanecen solo temporalmente hasta completar la migración de pantallas).
+  - **Foco y área táctil**: `:focus-visible` con anillo de `2px` sólido en `#191919` (`var(--color-tinta)`) y `2px` de separación; objetivo táctil ≥ `44×44px`.
+  - **Prohibiciones estrictas**: cero gradientes de IA, cero tarjetas KPI negras, cero morado (`#7C3AED`), cero sombras pesadas (`shadow-xl` / `shadow-2xl`).
+- **Shell**:
+  - Escritorio: sidebar de `240px` en bento `#F7F7F5` con borde derecho de `1px` (grupos *Operación* y *Gestión*, `Configuración` al pie; ítem activo en neutro `#EFEEEA`, texto tinta `600` e ícono coral `#D94E2A`), cabecera blanca de `56px` con `Mi vitrina ↗` y CTA `Abrir atención` (una sola acción coral por vista).
+  - Móvil: barra inferior blanca de `56px` + área segura con `5` ranuras para `owner`/`manager` (`Atención`, `Agenda`, `Clientes`, `Finanzas`, `Más`) o `4` para `specialist` (`Cuenta` en lugar de `Finanzas` y `Más`), y Drawer «Más» en hoja inferior (`rounded-t-hoja`, `shadow-flotante`) con filas de `56px` estilo menú de Notion.
+- **Vistas públicas (`/s/[slug]` y `/c/[token]`)**:
+  - Adoptan el color del estudio pasado siempre por `marcaSegura()` (`lib/organizations/marcaSegura.ts`), con preset **Tinta `#191919`** por defecto (`COLOR_RESPALDO_VITRINA_PUBLICA`) y 8 presets calibrados (≥ 7:1): Tinta `#191919`, Cacao `#4A3428`, Cobalto `#2348D1`, Bosque `#1F4D3A`, Chicle `#EF86AC`, Oro `#E9B949`, Cielo `#8EC3E6` y Salvia `#A9C2A1` (sugeridos por vertical según contexto visual, sin sesgo de género).
 - **Prohibiciones visuales y de copy**:
-  - **PROHIBIDO** usar colores heredados de sistemas retirados (`#3B0D1E`, `#FAF7F5`, `Fraunces`, `Comfortaa`), violetas o gradientes de estética IA (`#7C3AED`) y texto negro sobre Cobalto.
+  - **PROHIBIDO** usar colores o tipografías de sistemas retirados (`#3B0D1E`, `#FAF7F5`, `Fraunces`, `Comfortaa`, `#2457FF`, `#1438B8`, `#F7F6F2`, `Fredoka`, `Bricolage Grotesque`, `Plus Jakarta Sans` en vistas migradas), violetas o gradientes de estética IA (`#7C3AED`), opacidad para estados y texto blanco fijo sin `marcaSegura` sobre el color del estudio.
   - **Copy neutro en género** en la interfaz (*Cliente*, *Especialista*, *Estudio*).
 
 ---

@@ -64,48 +64,51 @@ afterEach(() => {
 // 1. Tokens, tipografías y utilidades táctiles
 // ══════════════════════════════════════════════════════════════════════════
 
-describe('Ola D2 · Bloque 1 · tokens Veli · Estudio Pop', () => {
+describe('Ola D2 · Bloque 1 · tokens «Aire» y compatibilidad temporal', () => {
   const css = leer('app/globals.css');
 
-  it('replica las variables de Figma «Veli · Estudio Pop · Oficial»', () => {
+  it('declara los tokens de «Aire» (DESIGN.md §10.2) sin prohibidos de Tailwind 4.2.2 y preserva compatibilidad temporal', () => {
     for (const token of [
+      '--color-lienzo: #FFFFFF',
+      '--color-bento: #F7F7F5',
+      '--color-neutro: #EFEEEA',
+      '--color-borde: #E6E5E0',
+      '--color-borde-control: #86857F',
+      '--color-eje: #C2C1BB',
+      '--color-tinta: #191919',
+      '--color-tinta-2: #61605B',
+      '--color-coral: #D94E2A',
+      '--color-coral-600: #CF4520',
+      '--color-coral-700: #C2380F',
+      '--color-coral-50: #FFEEEA',
+      '--color-exito: #005E42',
+      '--color-info: #174DAA',
+      '--color-aviso: #7D4401',
+      '--color-error: #9C1E34',
+      '--radius-control: 8px',
+      '--radius-tarjeta: 12px',
+      '--radius-bento: 16px',
+      '--radius-foto: 16px',
+      '--radius-hoja: 16px',
+      ':focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }',
       '--color-canvas: #F7F6F2',
-      '--color-surface: #FFFFFF',
-      '--color-border: #E5E2DC',
-      '--color-ink: #151828',
-      '--color-ink-muted: #5C6075',
       '--color-primary: #2457FF',
-      '--color-primary-hover: #1438B8',
-      '--color-primary-lip: #1438B8',
-      '--color-primary-fg: #FFFFFF',
-      '--color-cielo: #EBF0FF',
-      '--color-cielo-ink: #1B44D6',
-      '--color-lima: #D2FA64',
-      '--color-rosa: #FF6699',
-      '--color-rosa-suave: #FFF0F5',
-      '--color-menta: #12A16B',
-      '--color-menta-suave: #E4F9F0',
-      '--color-mantequilla: #FFE57F',
-      '--color-mantequilla-suave: #FFF9DB',
-      '--color-carmesi: #D92D4B',
-      '--color-carmesi-suave: #FDECEE',
       '--color-labio: #DDD9D0',
-      '--radius-bento: 22px',
-      '--radius-control: 14px',
     ]) {
       expect(css, token).toContain(token);
     }
-    // Cada color existe para CSS (:root) y para Tailwind (@theme).
-    expect(css.split('--color-primary: #2457FF').length - 1).toBe(2);
+    expect(css).not.toMatch(/^\s*--spacing-[\w-]+\s*:/m);
+    expect(css).not.toMatch(/^\s*--radius-full\s*:/m);
+    expect(css).not.toMatch(/^\s*--color-\*\s*:\s*initial/m);
     expect(css).not.toMatch(/#7C3AED|#3B0D1E|#FAF7F5|Fraunces|Comfortaa/i);
   });
 
-  it('declara las familias de marca, títulos e interfaz sin pisar las variables de next/font', () => {
-    expect(css).toContain("--font-brand: 'Fredoka'");
-    expect(css).toContain("--font-display: 'Bricolage Grotesque'");
-    expect(css).toContain("--font-sans: 'Plus Jakarta Sans'");
-    // Un :root sin capa ganaría a next/font y dejaría los títulos en Jakarta.
-    expect(css).not.toContain('--font-display: var(--font-sans)');
+  it('declara @theme inline para Inter, JetBrains Mono y variables dinámicas de marca del estudio', () => {
+    expect(css).toContain('--font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;');
+    expect(css).toContain('--font-mono: var(--font-jetbrains), ui-monospace, monospace;');
+    expect(css).toContain('--color-marca: var(--marca-estudio, #191919);');
+    expect(css).toContain('--color-marca-texto: var(--marca-estudio-texto, #FFFFFF);');
+    expect(css).toContain('--color-marca-trazo: var(--marca-estudio-trazo, #191919);');
   });
 
   it('ofrece el botón táctil presionable y el labio de las fichas como utilidades', () => {
@@ -125,18 +128,16 @@ describe('Ola D2 · Bloque 1 · tokens Veli · Estudio Pop', () => {
     expect(css).toContain('--radius-lg: 12px');
   });
 
-  it('layout carga Fredoka, Bricolage Grotesque y Plus Jakarta Sans como fuentes variables', () => {
+  it('layout carga Inter (opsz) y JetBrains Mono (--font-jetbrains) sin arreglo weight', () => {
     const layout = leer('app/layout.tsx');
-    expect(layout).toContain(
-      "import { Bricolage_Grotesque, Fredoka, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';"
-    );
-    expect(layout).toMatch(/Fredoka\(\{[^}]*variable: '--font-brand'/);
-    expect(layout).toMatch(/Bricolage_Grotesque\(\{[^}]*variable: '--font-display'/);
-    expect(layout).toMatch(/Plus_Jakarta_Sans\(\{[^}]*variable: '--font-sans'/);
+    expect(layout).toContain("import { Inter, JetBrains_Mono } from 'next/font/google';");
+    expect(layout).toMatch(/Inter\(\{[\s\S]*?axes:\s*\['opsz'\][\s\S]*?variable:\s*'--font-inter'/);
+    expect(layout).toMatch(/JetBrains_Mono\(\{[\s\S]*?variable:\s*'--font-jetbrains'/);
     // Pesos sueltos generan URLs `/l/font?kit=` que rompen Turbopack.
     expect(layout).not.toMatch(/\bweight\s*:/);
-    expect(layout).toContain('${fredoka.variable} ${bricolageGrotesque.variable}');
-    expect(layout).toContain('className="font-sans bg-canvas text-ink min-h-screen antialiased"');
+    expect(layout).toContain('${inter.variable} ${jetbrainsMono.variable}');
+    expect(layout).toContain('maximumScale: 1');
+    expect(layout).toContain('className="font-sans bg-lienzo text-tinta min-h-screen antialiased"');
   });
 });
 
@@ -395,38 +396,35 @@ describe('Ola D2 · Bloque 1 · Configuración y documentación', () => {
     expect(fuente).toContain('<VeliLogoMark');
   });
 
-  it('AGENTS.md reemplaza la Base Neutra por Veli · Estudio Pop', () => {
+  it('AGENTS.md y DESIGN.md establecen «Aire» como única fuente de verdad de diseño aprobada', () => {
+    const design = leer('DESIGN.md');
+    expect(design).toMatch(/>\s*\*\*Estado:\*\*\s*aprobado/i);
+
     const agents = leer('AGENTS.md');
-    expect(agents).toContain('## 2. Sistema de diseño · Veli · Estudio Pop (Pop-Bento táctil)');
+    expect(agents).toContain('## 2. Sistema de diseño · Veli · Dirección «Aire»');
     for (const valor of [
-      '#2457FF',
-      '#1438B8',
-      '#F7F6F2',
-      '1.5px #E5E2DC',
-      '#151828',
-      '#5C6075',
-      '#EBF0FF',
-      '#1B44D6',
-      '#D2FA64',
-      '#FF6699',
-      '#FFF0F5',
-      '#12A16B',
-      '#E4F9F0',
-      '#FFE57F',
-      '#FFF9DB',
-      '#D92D4B',
-      '#FDECEE',
-      '`Fredoka`',
-      '`Bricolage Grotesque`',
-      '`Plus Jakarta Sans`',
-      '--font-brand',
-      '`tactil`',
+      '#CF4520',
+      '#C2380F',
+      '#D94E2A',
+      '#FFFFFF',
+      '#F7F7F5',
+      '#86857F',
+      '#191919',
+      '#61605B',
+      '#005E42',
+      '#174DAA',
+      '#7D4401',
+      '#9C1E34',
+      '*Confirmada*',
+      '*Cancelada*',
+      '`Inter`',
+      '`JetBrains Mono`',
+      'marcaSegura',
       'cero tarjetas KPI negras',
-      'texto negro sobre Cobalto',
     ]) {
       expect(agents, valor).toContain(valor);
     }
+    expect(agents).not.toContain('## 2. Sistema de diseño · Veli · Estudio Pop (Pop-Bento táctil)');
     expect(agents).not.toContain('Base Neutra Veli (100% blanca y neutra)');
-    expect(agents).not.toContain('`--color-canvas: #FAFAFA`');
   });
 });

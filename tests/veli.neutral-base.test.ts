@@ -13,8 +13,14 @@ describe('Veli · Estudio Pop · Tokens semánticos, limpieza y marca Veli', () 
     expect(proxy).not.toContain('design-lab');
   });
 
-  it('define los tokens de Estudio Pop en globals.css sin violeta IA ni tipografías retiradas', () => {
+  it('define los tokens de «Aire» y la compatibilidad temporal en globals.css sin violeta IA ni tipografías retiradas', () => {
     const css = readFileSync(path.join(ROOT, 'app/globals.css'), 'utf8');
+    expect(css).toContain('--color-lienzo: #FFFFFF');
+    expect(css).toContain('--color-bento: #F7F7F5');
+    expect(css).toContain('--color-tinta: #191919');
+    expect(css).toContain('--color-coral-600: #CF4520');
+    expect(css).toContain('--color-error: #9C1E34');
+    // Compatibilidad temporal para vistas pendientes de migrar hasta Bloque 4.
     expect(css).toContain('--color-canvas: #F7F6F2');
     expect(css).toContain('--color-surface: #FFFFFF');
     expect(css).toContain('--color-surface-subtle: #F0EFEA');
@@ -25,7 +31,7 @@ describe('Veli · Estudio Pop · Tokens semánticos, limpieza y marca Veli', () 
     expect(css).toContain('--color-primary: #2457FF');
     expect(css).toContain('--color-ok: #12A16B');
     expect(css).toContain('--color-alert: #FFE57F');
-    expect(css).toContain('--color-error: #D92D4B');
+    expect(css).toContain('--color-carmesi: #D92D4B');
     // Sin restos de la Base Neutra monocromática.
     expect(css).not.toContain('--color-canvas: #FAFAFA');
     expect(css).not.toContain('--color-primary: #111111');

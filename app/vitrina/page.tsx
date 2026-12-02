@@ -1290,7 +1290,7 @@ export default function VitrinaPanelPage() {
             )}
 
             <p className="m-0 font-sans text-xs font-medium text-ink-muted">
-              Los cambios de visibilidad se aplican a tu menú público ({COLOR_RESPALDO_VITRINA_PUBLICA === '#151828' ? textoEnlacePublico : ''}).
+              Los cambios de visibilidad se aplican a tu menú público ({COLOR_RESPALDO_VITRINA_PUBLICA === '#191919' ? textoEnlacePublico : ''}).
             </p>
           </div>
         ) : (

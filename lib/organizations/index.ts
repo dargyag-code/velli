@@ -20,6 +20,7 @@ import {
 
 export * from './rbac';
 export * from './brand';
+export * from './marcaSegura';
 export * from './navegacion';
 
 function esTablaInexistenteOrg(error: { code?: string } | null): boolean {
