@@ -3,21 +3,20 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  TrendingUp,
-  FlaskConical,
-  Package,
-  UserCheck,
-  Sparkles,
-  CheckCircle2,
-  SlidersHorizontal,
-  Award,
-  Settings,
+  ArrowRight,
   ArrowUpRight,
-  MessageCircle,
+  BarChart3,
+  CheckCircle2,
+  ChevronDown,
   Copy,
-  ShoppingBag,
+  FlaskConical,
+  LayoutGrid,
+  MessageCircle,
+  Package,
+  Sparkles,
+  Users,
 } from 'lucide-react';
-import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
+import VelvetTopHeader, { obtenerIconoWorkspacePorVertical } from '@/components/v2/VelvetTopHeader';
 import { getProfile } from '@/lib/profile';
 import { enlaceWhatsApp } from '@/lib/whatsapp';
 import { showToast } from '@/lib/toast';
@@ -60,21 +59,44 @@ import {
 import { especialidadDeServicio, tieneEspecialidad } from '@/lib/especialidades';
 import {
   calcularMadurezDatosNegocio,
+  resumirInsumosVerificados,
   type ClienteMadurezSnapshot,
+  type ProductoMadurezSnapshot,
 } from '@/lib/datos/madurezDatos';
 import TarjetaMadurezDatos from '@/components/datos/TarjetaMadurezDatos';
 import TarjetaDuracionReal from '@/components/reportes/TarjetaDuracionReal';
+import PestanasFinanzas, {
+  idPanelFinanzas,
+  idPestanaFinanzas,
+} from '@/components/finanzas/PestanasFinanzas';
+import SelectorPeriodoFinanzas from '@/components/finanzas/SelectorPeriodoFinanzas';
+import TarjetaIngresosHero from '@/components/finanzas/TarjetaIngresosHero';
+import GraficaEvolucionIngresos from '@/components/finanzas/GraficaEvolucionIngresos';
+import ListaTopVentas from '@/components/finanzas/ListaTopVentas';
 import { resumirDuracionEstimadaVsReal } from '@/lib/medicion/consumo';
-import { contarConPlural, todayISO } from '@/lib/utils';
+import { contarConPlural, formatDateShort, todayISO } from '@/lib/utils';
 import {
   OPCIONES_PERIODO_REPORTES as OPCIONES_PERIODO,
-  describirInicioPeriodoReportes,
+  describirRangoPeriodoReportes,
   estaEnPeriodoReportes,
   inicioPeriodoReportes,
   type PeriodoReportes as PeriodoFiltro,
 } from '@/lib/reportes/periodos';
 import { listarPedidosTiendaCompletados } from '@/lib/reportes/cliente';
-import { resumirVentasTienda, type PedidoTiendaReporte } from '@/lib/reportes/tienda';
+import {
+  pedidosTiendaDelPeriodo,
+  resumirVentasTienda,
+  type PedidoTiendaReporte,
+} from '@/lib/reportes/tienda';
+import {
+  construirEvolucionIngresos,
+  construirTopVentas,
+  formatearFechaCorta,
+  inicialesNombre,
+  liquidacionesDelPeriodo,
+  resolverPestanaFinanzas,
+  type PestanaFinanzas,
+} from '@/lib/reportes/finanzas';
 
 interface ResumenServicio {
   servicioNombre: string;
@@ -89,8 +111,38 @@ interface ResumenServicio {
   gramosReales: number;
 }
 
+type FiltroMovimientos = 'todos' | 'servicio' | 'tienda';
+
+interface MovimientoFinanciero {
+  id: string;
+  tipo: 'servicio' | 'tienda';
+  fechaIso: string;
+  cliente: string;
+  responsable: string;
+  detalle: string;
+  montoCop: number;
+  costoInsumosCop: number | null;
+  margenPct: number | null;
+}
+
+const FILTROS_MOVIMIENTOS: ReadonlyArray<{ key: FiltroMovimientos; label: string }> = [
+  { key: 'todos', label: 'Todos' },
+  { key: 'servicio', label: 'Servicios cobrados' },
+  { key: 'tienda', label: 'Ventas de tienda' },
+];
+
+const MOVIMIENTOS_POR_PAGINA = 25;
+const LIQUIDACIONES_VISIBLES = 8;
+
+const FOCO_VISIBLE =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
 export default function ReportesBIPage() {
   const [periodo, setPeriodo] = useState<PeriodoFiltro>('mes_actual');
+  const [pestana, setPestana] = useState<PestanaFinanzas>('resumen');
+  const [filtroMovimientos, setFiltroMovimientos] = useState<FiltroMovimientos>('todos');
+  const [limiteMovimientos, setLimiteMovimientos] = useState(MOVIMIENTOS_POR_PAGINA);
+  const [liquidacionesAbiertas, setLiquidacionesAbiertas] = useState(true);
   const [cargando, setCargando] = useState(true);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [rolOrg, setRolOrg] = useState<OrgRole | null>(null);
@@ -119,6 +171,8 @@ export default function ReportesBIPage() {
   const [clientesMadurez, setClientesMadurez] = useState<ClienteMadurezSnapshot[]>([]);
   const [citasCompletadasRecientes, setCitasCompletadasRecientes] = useState<number>(0);
   const [pedidosTienda, setPedidosTienda] = useState<PedidoTiendaReporte[]>([]);
+  // Nombres de los clientes de la tabla de movimientos, por id (#Finanzas).
+  const [nombresClientes, setNombresClientes] = useState<Record<string, string>>({});
 
   const cargarDashboard = useCallback(async () => {
     setCargando(true);
@@ -238,6 +292,29 @@ export default function ReportesBIPage() {
     cargarDashboard();
   }, [cargarDashboard]);
 
+  // ── Pestaña en la URL (?pestana=equipo) para enlazar y recargar ──
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get('pestana');
+    if (pedida) setPestana(resolverPestanaFinanzas(pedida));
+  }, []);
+
+  const cambiarPestana = (siguiente: PestanaFinanzas) => {
+    setPestana(siguiente);
+    try {
+      const url = new URL(window.location.href);
+      if (siguiente === 'resumen') url.searchParams.delete('pestana');
+      else url.searchParams.set('pestana', siguiente);
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch {
+      // Sin History API: la pestaña sigue funcionando en memoria.
+    }
+  };
+
+  const cambiarPeriodo = (siguiente: PeriodoFiltro) => {
+    setPeriodo(siguiente);
+    setLimiteMovimientos(MOVIMIENTOS_POR_PAGINA);
+  };
+
   // ── Filtrado por periodo (00:00 de Bogotá; el mismo corte para servicios y tienda) ──
   const inicioPeriodo = useMemo(() => inicioPeriodoReportes(periodo), [periodo]);
 
@@ -262,6 +339,11 @@ export default function ReportesBIPage() {
   // Solo informan ingresos: no entran a la liquidación de comisiones.
   const ventasTienda = useMemo(
     () => resumirVentasTienda(pedidosTienda, inicioPeriodo),
+    [pedidosTienda, inicioPeriodo]
+  );
+  // Los mismos pedidos uno por uno (tabla y evolución): suman `ventasTienda.totalCop`.
+  const pedidosTiendaPeriodo = useMemo(
+    () => pedidosTiendaDelPeriodo(pedidosTienda, inicioPeriodo),
     [pedidosTienda, inicioPeriodo]
   );
 
@@ -431,6 +513,136 @@ export default function ReportesBIPage() {
       .sort((a, b) => b.utilidadNetaTotal - a.utilidadNetaTotal);
   }, [cobradasPeriodo, ajustesCotizaciones]);
 
+  // ── Finanzas · Resumen: evolución de ingresos y top de ventas ──
+  // Reparten los mismos cobros del periodo: la suma de los tramos es
+  // `ingresosTotales` y cada servicio aporta su cobro neto (con ajustes).
+  const evolucionIngresos = useMemo(
+    () =>
+      construirEvolucionIngresos(periodo, [
+        ...cobradasPeriodo.map((c) => ({
+          fechaIso: c.cobradoAt || c.createdAt,
+          montoCop: calcularTotalesNetosCotizacionConAjustes(c, ajustesCotizaciones).precioCobradoNeto,
+        })),
+        ...pedidosTiendaPeriodo.map((p) => ({ fechaIso: p.fechaIso, montoCop: p.totalCop })),
+      ]),
+    [periodo, cobradasPeriodo, ajustesCotizaciones, pedidosTiendaPeriodo]
+  );
+
+  const topVentas = useMemo(
+    () => construirTopVentas(rankingServicios, ventasTienda.productos),
+    [rankingServicios, ventasTienda.productos]
+  );
+
+  // ── Comisiones pendientes del periodo (las mismas de Equipo y nómina) ──
+  const comisionesPorLiquidar = useMemo(() => {
+    const conPendiente = liquidacionEspecialistas.filter(
+      (item) => item.estilistaId && item.comisionPendientePagar > 0
+    );
+    return {
+      totalCop: conPendiente.reduce((suma, item) => suma + item.comisionPendientePagar, 0),
+      especialistas: conPendiente.length,
+    };
+  }, [liquidacionEspecialistas]);
+
+  const liquidacionesPeriodo = useMemo(
+    () => liquidacionesDelPeriodo(liquidacionesNomina, estilistasLista, inicioPeriodo),
+    [liquidacionesNomina, estilistasLista, inicioPeriodo]
+  );
+
+  // ── Servicios y tienda: cada cobro y cada pedido del periodo ──
+  const movimientos = useMemo((): MovimientoFinanciero[] => {
+    const nombresEstilistas = new Map(estilistasLista.map((e) => [e.id, e.nombre]));
+    const filas: MovimientoFinanciero[] = cobradasPeriodo.map((c) => {
+      const netos = calcularTotalesNetosCotizacionConAjustes(c, ajustesCotizaciones);
+      return {
+        id: c.id,
+        tipo: 'servicio',
+        fechaIso: c.cobradoAt || c.createdAt,
+        cliente: c.clientaId ? nombresClientes[c.clientaId] || 'Cliente' : 'Cliente sin ficha',
+        responsable:
+          c.estilistaNombre?.trim() ||
+          (c.estilistaId ? nombresEstilistas.get(c.estilistaId)?.trim() : undefined) ||
+          'Estudio',
+        detalle: c.servicioNombre.trim() || 'Servicio del estudio',
+        montoCop: netos.precioCobradoNeto,
+        costoInsumosCop: netos.costoInsumos,
+        margenPct:
+          netos.precioCobradoNeto > 0
+            ? Math.round((netos.utilidadNeta / netos.precioCobradoNeto) * 100)
+            : null,
+      };
+    });
+    for (const pedido of pedidosTiendaPeriodo) {
+      filas.push({
+        id: pedido.id,
+        tipo: 'tienda',
+        fechaIso: pedido.fechaIso,
+        // Los pedidos de tienda no leen datos del cliente final: se nombran por su código.
+        cliente: `Pedido ${pedido.orderCode}`,
+        responsable: 'Vitrina',
+        detalle: pedido.productos.join(', '),
+        montoCop: pedido.totalCop,
+        costoInsumosCop: null,
+        margenPct: null,
+      });
+    }
+    const instante = (fila: MovimientoFinanciero) => {
+      const ms = new Date(fila.fechaIso).getTime();
+      return Number.isNaN(ms) ? 0 : ms;
+    };
+    return filas.sort((a, b) => instante(b) - instante(a));
+  }, [cobradasPeriodo, ajustesCotizaciones, estilistasLista, nombresClientes, pedidosTiendaPeriodo]);
+
+  const movimientosFiltrados = useMemo(
+    () =>
+      filtroMovimientos === 'todos'
+        ? movimientos
+        : movimientos.filter((m) => m.tipo === filtroMovimientos),
+    [movimientos, filtroMovimientos]
+  );
+
+  // Nombres de los clientes del periodo: consulta acotada por id (RLS del estudio).
+  useEffect(() => {
+    const faltantes = [
+      ...new Set(
+        cobradasPeriodo
+          .map((c) => c.clientaId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      ),
+    ]
+      .filter((id) => !(id in nombresClientes))
+      .slice(0, 400);
+    if (faltantes.length === 0) return;
+    let cancelado = false;
+    (async () => {
+      const supabase = createClient();
+      const encontrados: Record<string, string> = {};
+      for (let i = 0; i < faltantes.length; i += 100) {
+        const { data } = await supabase
+          .from('clientas')
+          .select('id, nombre, apellido')
+          .in('id', faltantes.slice(i, i + 100));
+        for (const fila of (data ?? []) as Array<Record<string, unknown>>) {
+          const nombre = [fila.nombre, fila.apellido]
+            .filter((parte): parte is string => typeof parte === 'string' && parte.trim().length > 0)
+            .join(' ')
+            .trim();
+          encontrados[String(fila.id)] = nombre;
+        }
+      }
+      if (cancelado) return;
+      setNombresClientes((previos) => {
+        const siguientes = { ...previos, ...encontrados };
+        // Los que no llegaron quedan vacíos para no volver a pedirlos.
+        for (const id of faltantes) if (!(id in siguientes)) siguientes[id] = '';
+        return siguientes;
+      });
+    })().catch((err) => console.warn('[reportes.clientes]', err));
+    return () => {
+      cancelado = true;
+    };
+  }, [cobradasPeriodo, nombresClientes]);
+
   const puedeRegistrarPagoNomina =
     rolOrg === 'owner' || rolOrg === 'manager' || rolOrg === null;
 
@@ -501,6 +713,32 @@ export default function ReportesBIPage() {
     );
   }, [serviciosConGramos.length, plantillasSalon, serviciosSalon, verticalOrg]);
 
+  // Insumos del estudio vistos por la madurez de datos: los mismos alimentan
+  // «Costos de insumos verificados».
+  const productosMadurez = useMemo(
+    (): ProductoMadurezSnapshot[] =>
+      productosSalon.map((p) => ({
+        id: p.id,
+        activo: p.activo,
+        precioCompraCop: p.precioCompra,
+        presentacionCantidad: p.presentacionCantidad,
+        precioActualizadoAt: p.precioActualizadoAt,
+        esSemillaSinRevisar: Boolean(
+          p.perfilExtendido?.['codigo'] && p.precioActualizadoAt === p.createdAt
+        ),
+        esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {
+          vertical: verticalOrg,
+          verticalesActivas: verticalesOrg,
+        }),
+      })),
+    [productosSalon, verticalOrg, verticalesOrg]
+  );
+
+  const insumosVerificados = useMemo(
+    () => resumirInsumosVerificados(productosMadurez),
+    [productosMadurez]
+  );
+
   const madurezDatos = useMemo(() => {
     const plantMap = new Map<string, PlantillaPrecio>();
     for (const p of plantillasSalon) {
@@ -525,20 +763,7 @@ export default function ReportesBIPage() {
           ),
         };
       }),
-      productos: productosSalon.map((p) => ({
-        id: p.id,
-        activo: p.activo,
-        precioCompraCop: p.precioCompra,
-        presentacionCantidad: p.presentacionCantidad,
-        precioActualizadoAt: p.precioActualizadoAt,
-        esSemillaSinRevisar: Boolean(
-          p.perfilExtendido?.['codigo'] && p.precioActualizadoAt === p.createdAt
-        ),
-        esSemillaDeOtraEspecialidad: esInsumoSemillaDeOtraEspecialidad(p, {
-          vertical: verticalOrg,
-          verticalesActivas: verticalesOrg,
-        }),
-      })),
+      productos: productosMadurez,
       cotizacionesCobradas: cotizaciones
         .filter((c) => c.estado === 'cobrada')
         .map((c) => ({
@@ -559,7 +784,7 @@ export default function ReportesBIPage() {
   }, [
     serviciosSalon,
     plantillasSalon,
-    productosSalon,
+    productosMadurez,
     cotizaciones,
     citasCompletadasRecientes,
     clientesMadurez,
@@ -574,451 +799,375 @@ export default function ReportesBIPage() {
     tieneEspecialidad({ vertical: verticalOrg, verticalesActivas: verticalesOrg }, 'hair_studio')
       ? FlaskConical
       : Package;
+  // Ícono de Atención según la especialidad; neutro en híbridos y mientras carga.
+  const IconoAtencion =
+    cargandoVertical || verticalesOrg.length > 1
+      ? LayoutGrid
+      : obtenerIconoWorkspacePorVertical(verticalOrg);
+
+  const sinMovimientosEnPeriodo =
+    !cargando && cobradasPeriodo.length === 0 && ventasTienda.cantidadPedidos === 0;
+  const etiquetaPeriodoActual = OPCIONES_PERIODO.find((p) => p.key === periodo)?.label ?? 'Este mes';
+  const textoDesvioDuracion =
+    duracionReal.diferenciaMin === 0
+      ? 'Igual al estimado'
+      : `${duracionReal.diferenciaMin > 0 ? '+' : ''}${duracionReal.diferenciaMin} min vs. est.`;
+  const movimientosVisibles = movimientosFiltrados.slice(0, limiteMovimientos);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-32 lg:pb-12">
+    <div className="min-h-screen bg-canvas text-ink pb-10">
       <VelvetTopHeader
         nombreSalon={nombreSalon}
         ciudadSalon={ciudadSalon}
         verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
         verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesOrg}
       />
-      {/* ── Sub-header Reportes y liquidación ─────────────────────────── */}
-      <div className="border-b border-[#E4E4E7]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3">
-          <div>
-            <h1 className="font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111]">
-              Reportes y liquidación · {nombreSalon}
+
+      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        {/* ── Cabecera de Finanzas: título, pestañas y periodo ───────────── */}
+        <div className="space-y-4">
+          <div className="flex items-end justify-between gap-3">
+            <h1 className="m-0 font-display text-[28px] lg:text-[32px] font-extrabold leading-none tracking-[-0.02em] text-ink">
+              Finanzas
             </h1>
-          </div>
-
-          <Link
-            href="/configuracion/precios"
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] font-sans text-xs font-bold text-[#111111] no-underline transition-colors shrink-0"
-          >
-            <Settings size={14} />
-            <span className="hidden sm:inline">Editar tarifas y comisiones</span>
-            <span className="sm:hidden">Tarifas</span>
-          </Link>
-        </div>
-      </div>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
-        {/* ── Barra de Periodo (Segmented Control) + Acceso a Por Cobrar ── */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
-              {OPCIONES_PERIODO.map((op) => {
-                const activo = periodo === op.key;
-                return (
-                  <button
-                    key={op.key}
-                    type="button"
-                    onClick={() => setPeriodo(op.key)}
-                    aria-pressed={activo}
-                    className={`min-h-[44px] px-4 py-2 rounded-lg font-sans text-xs font-bold transition-all cursor-pointer ${
-                      activo
-                        ? 'bg-[#111111] text-white'
-                        : 'text-[#52525B] hover:text-[#111111]'
-                    }`}
-                  >
-                    {op.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="font-sans text-xs text-[#71717A] tabular-nums">
-              {describirInicioPeriodoReportes(periodo)} · hora Bogotá
-            </span>
-          </div>
-
-          {kpis.cantidadPorCobrar > 0 && (
             <Link
-              href="/?tab=cierre"
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#111111] text-[#111111] hover:text-white font-sans text-xs font-bold no-underline transition-colors tabular-nums"
+              href="/configuracion/precios"
+              className={`inline-flex items-center gap-1 rounded-[8px] text-xs font-medium text-ink-muted hover:text-ink no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
             >
-              <CheckCircle2 size={14} />
-              {kpis.cantidadPorCobrar} por cobrar ({formatearPrecioCop(kpis.montoPorCobrar)})
-              <ArrowUpRight size={13} />
+              <span className="hidden sm:inline">Editar tarifas y comisiones</span>
+              <span className="sm:hidden">Tarifas y comisiones</span>
+              <ArrowUpRight size={13} aria-hidden />
             </Link>
-          )}
+          </div>
+
+          <PestanasFinanzas activa={pestana} onCambiar={cambiarPestana} />
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <SelectorPeriodoFinanzas periodo={periodo} onCambiar={cambiarPeriodo} />
+            <span className="text-xs text-ink-muted tabular-nums">
+              {describirRangoPeriodoReportes(periodo)} · Hora Bogotá
+            </span>
+            {kpis.cantidadPorCobrar > 0 && (
+              <Link
+                href="/?tab=cierre"
+                className={`sm:ml-auto h-8 px-3 inline-flex items-center gap-1.5 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-xs font-semibold text-ink no-underline transition-colors tabular-nums ${FOCO_VISIBLE}`}
+              >
+                <CheckCircle2 size={14} aria-hidden />
+                {kpis.cantidadPorCobrar} por cobrar ({formatearPrecioCop(kpis.montoPorCobrar)})
+                <ArrowUpRight size={13} aria-hidden />
+              </Link>
+            )}
+          </div>
         </div>
 
-        {/* ── 1. Resumen Financiero Superior (3 Tarjetas Base Neutra blanca) ── */}
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Tarjeta 1: Ingresos cobrados (servicios + tienda) */}
-          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between">
-              <span className="font-sans text-xs font-semibold text-[#52525B]">
-                Ingresos cobrados
-              </span>
-              <span className="w-9 h-9 rounded-lg bg-[#F0FDF4] text-[#15803D] flex items-center justify-center">
-                <TrendingUp size={18} />
-              </span>
-            </div>
+        {/* ── Pestaña 1 · Resumen (grilla Bento de 12 columnas) ─────────── */}
+        {pestana === 'resumen' && (
+          <section
+            role="tabpanel"
+            id={idPanelFinanzas('resumen')}
+            aria-labelledby={idPestanaFinanzas('resumen')}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-4"
+          >
+            <TarjetaIngresosHero
+              className="lg:col-span-7"
+              totalCop={ingresosTotales}
+              serviciosCop={kpis.ingresosCobrados}
+              tiendaCop={ventasTienda.totalCop}
+              cargando={cargando}
+            />
 
-            <div>
-              <div className="font-sans text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
-                {cargando ? '…' : formatearPrecioCop(ingresosTotales)}
-              </div>
-
-              <div className="mt-3 pt-3 border-t border-[#E4E4E7] grid grid-cols-2 gap-2 text-xs tabular-nums">
-                <div>
-                  <span className="text-[11px] text-[#52525B] block">
-                    Servicios · {contarConPlural(kpis.cantidadCerrados, 'cobrado', 'cobrados')}
-                  </span>
-                  <span className="font-bold text-[#111111]">
-                    {formatearPrecioCop(kpis.ingresosCobrados)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-[#52525B] block">
-                    Tienda · {contarConPlural(ventasTienda.cantidadPedidos, 'pedido', 'pedidos')}
-                  </span>
-                  <span className="font-bold text-[#111111]">
-                    {formatearPrecioCop(ventasTienda.totalCop)}
-                  </span>
-                </div>
-              </div>
-
-              <p className="font-sans text-xs text-[#71717A] mt-2 tabular-nums">
-                {contarConPlural(kpis.cantidadPorCobrar, 'servicio pendiente', 'servicios pendientes')} en caja
-              </p>
-            </div>
-          </article>
-
-          {/* Tarjeta 2: Insumos y nómina */}
-          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between">
-              <span className="font-sans text-xs font-semibold text-[#52525B]">
-                {tieneServiciosSinBascula ? 'Insumos químicos y nómina' : 'Insumos y nómina'}
-              </span>
-              <span className="w-9 h-9 rounded-lg bg-[#F4F4F5] text-[#111111] flex items-center justify-center">
-                <IconoInsumos size={18} />
-              </span>
-            </div>
-
-            <div>
-              <div className="font-sans text-2xl md:text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
-                {cargando ? '…' : formatearPrecioCop(kpis.costoQuimicoMasNomina)}
-              </div>
-
-              <div className="mt-3 pt-3 border-t border-[#E4E4E7] grid grid-cols-2 gap-2 text-xs tabular-nums">
-                <div>
-                  <span className="text-[11px] text-[#52525B] block">
-                    {tieneServiciosSinBascula ? 'Química' : 'Insumos'} ({kpis.pctQuimicaSobreVentas}%)
-                  </span>
-                  <span className="font-bold text-[#111111]">
-                    {formatearPrecioCop(kpis.inversionQuimica)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-[#52525B] block">Comisiones equipo</span>
-                  <span className="font-bold text-[#111111]">
-                    {formatearPrecioCop(kpis.comisionesEspecialistas)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          {/* Tarjeta 3: Utilidad neta del estudio (Base Neutra blanca) */}
-          <article className="bg-white rounded-xl p-6 border border-[#E4E4E7] text-[#111111] flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-sans text-xs font-semibold text-[#52525B]">
-                Utilidad neta del estudio
-              </span>
-              {!kpis.tieneVentas ? (
-                <span className="px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] font-mono text-xs font-semibold text-[#52525B] tabular-nums">
-                  Sin ventas
-                </span>
-              ) : (
-                <span
-                  className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums ${
-                    kpis.esOptimo
-                      ? 'bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D]'
-                      : 'bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309]'
-                  }`}
-                >
-                  {kpis.margenPromedioPct}% margen
-                </span>
-              )}
-            </div>
-
-            <div>
-              <div className="font-sans text-3xl md:text-4xl font-bold tabular-nums tracking-tight text-[#111111]">
-                {cargando ? '…' : formatearPrecioCop(kpis.utilidadNetaSalon)}
-              </div>
-              <p className="font-sans text-xs text-[#52525B] mt-2 leading-relaxed">
-                Dinero que queda para el estudio después de descontar insumos y comisiones (meta sugerida: 30 % o más).
-                {ventasTienda.totalCop > 0 &&
-                  ' Calculada sobre los servicios: los productos de tienda aún no tienen costo de compra registrado.'}
-              </p>
-            </div>
-          </article>
-        </section>
-
-        {/* ── Ventas de tienda: pedidos `product_cart` completados en el periodo ── */}
-        {!cargando && ventasTienda.cantidadPedidos > 0 && (
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-lg bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0">
-                  <ShoppingBag size={18} />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                    Ventas de tienda
+            <div className="lg:col-span-5 grid grid-cols-2 gap-4">
+              <article className="col-span-2 rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-3 min-w-0">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="m-0 text-base font-bold leading-tight text-ink">
+                    Utilidad neta de servicios
                   </h2>
-                  <p className="font-sans text-xs text-[#52525B] tabular-nums">
-                    {contarConPlural(
-                      ventasTienda.cantidadPedidos,
-                      'pedido completado',
-                      'pedidos completados'
-                    )}{' '}
-                    · {contarConPlural(ventasTienda.unidades, 'unidad', 'unidades')} · ticket
-                    promedio {formatearPrecioCop(ventasTienda.ticketPromedioCop)}
-                  </p>
+                  <span className="w-9 h-9 rounded-control bg-cielo text-cielo-ink flex items-center justify-center shrink-0">
+                    <BarChart3 size={18} aria-hidden />
+                  </span>
                 </div>
-              </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display text-[28px] font-extrabold leading-none tracking-[-0.02em] tabular-nums">
+                    {cargando ? '…' : formatearPrecioCop(kpis.utilidadNetaSalon)}
+                  </span>
+                  {!kpis.tieneVentas ? (
+                    <span className="px-3 py-1 rounded-full bg-surface-subtle text-xs font-semibold text-ink-muted">
+                      Sin ventas
+                    </span>
+                  ) : (
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-bold tabular-nums ${
+                        kpis.esOptimo ? 'bg-menta-suave text-menta' : 'bg-mantequilla-suave text-ink'
+                      }`}
+                    >
+                      Margen estudio: {kpis.margenPromedioPct}%
+                    </span>
+                  )}
+                </div>
+                <p className="m-0 text-xs text-ink-muted tabular-nums leading-relaxed">
+                  Solo servicios · {tieneServiciosSinBascula ? 'Química' : 'Insumos'}{' '}
+                  {formatearPrecioCop(kpis.inversionQuimica)} ({kpis.pctQuimicaSobreVentas}%) ·
+                  Comisiones {formatearPrecioCop(kpis.comisionesEspecialistas)}
+                </p>
+              </article>
 
-              <div className="flex items-center gap-3">
-                <span className="font-sans text-xl font-bold tabular-nums tracking-tight text-[#111111]">
-                  {formatearPrecioCop(ventasTienda.totalCop)}
+              <article className="rounded-bento border-[1.5px] border-mantequilla-borde bg-mantequilla-suave p-4 sm:p-5 flex flex-col gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="m-0 text-[13px] font-semibold leading-tight text-ink">
+                    Comisiones por liquidar
+                  </h2>
+                  <Users size={18} className="text-ink shrink-0" aria-hidden />
+                </div>
+                <span className="font-display text-2xl font-extrabold leading-none tabular-nums truncate">
+                  {cargando ? '…' : formatearPrecioCop(comisionesPorLiquidar.totalCop)}
                 </span>
-                <Link
-                  href="/vitrina"
-                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#F4F4F5] font-sans text-xs font-bold text-[#111111] no-underline transition-colors"
-                >
-                  Ver pedidos
-                  <ArrowUpRight size={13} />
-                </Link>
-              </div>
+                <span className="self-start px-2.5 py-1 rounded-full bg-mantequilla text-ink text-[11px] font-bold tabular-nums">
+                  {comisionesPorLiquidar.especialistas > 0
+                    ? contarConPlural(comisionesPorLiquidar.especialistas, 'pendiente', 'pendientes')
+                    : 'Al día'}
+                </span>
+              </article>
+
+              <article className="rounded-bento border-[1.5px] border-cielo-borde bg-cielo p-4 sm:p-5 flex flex-col gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="m-0 text-[13px] font-semibold leading-tight text-ink">
+                    Atenciones cobradas
+                  </h2>
+                  <IconoAtencion size={18} className="text-primary shrink-0" />
+                </div>
+                <span className="font-display text-2xl font-extrabold leading-none tabular-nums">
+                  {cargando ? '…' : kpis.cantidadCerrados.toLocaleString('es-CO')}
+                </span>
+                {duracionReal.atencionesMedidas > 0 && (
+                  <span className="self-start text-[11px] font-bold text-cielo-ink tabular-nums">
+                    {textoDesvioDuracion}
+                  </span>
+                )}
+              </article>
             </div>
 
-            <ul className="m-0 p-0 list-none rounded-xl border border-[#E4E4E7] overflow-hidden divide-y divide-[#E4E4E7]">
-              {ventasTienda.productos.slice(0, 5).map((producto) => (
-                <li
-                  key={producto.nombre}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#FAFAFA]"
-                >
-                  <span className="min-w-0 truncate font-sans text-sm font-semibold text-[#111111]">
-                    {producto.nombre}
-                  </span>
-                  <span className="shrink-0 font-sans text-xs text-[#52525B] tabular-nums">
-                    {contarConPlural(producto.unidades, 'unidad', 'unidades')} ·{' '}
-                    <strong className="text-[#111111]">
-                      {formatearPrecioCop(producto.totalCop)}
-                    </strong>
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            <p className="m-0 font-sans text-xs text-[#71717A] leading-relaxed tabular-nums">
-              {ventasTienda.productos.length > 5 &&
-                `Y ${contarConPlural(ventasTienda.productos.length - 5, 'producto más', 'productos más')}. `}
-              Las ventas de tienda no generan comisiones de nómina.
-              {ventasTienda.serviciosExcluidosCop > 0 &&
-                ` Los servicios pedidos junto con productos (${formatearPrecioCop(
-                  ventasTienda.serviciosExcluidosCop
-                )}) no se suman aquí: se cobran al atenderlos.`}
-            </p>
+            {sinMovimientosEnPeriodo ? (
+              <section className="lg:col-span-12 rounded-bento border-[1.5px] border-border bg-surface p-8 sm:p-10 text-center">
+                <div className="w-12 h-12 rounded-control bg-cielo text-cielo-ink mx-auto flex items-center justify-center mb-4">
+                  <Sparkles size={22} aria-hidden />
+                </div>
+                <h2 className="m-0 font-display text-xl font-extrabold tracking-tight text-ink">
+                  Aún no hay servicios cerrados en este periodo
+                </h2>
+                <p className="m-0 mt-2 text-sm text-ink-muted max-w-md mx-auto">
+                  Cuando confirmes un cobro desde «Por cobrar», aquí verás tus ingresos, costos de insumos, liquidación por especialista y ganancia neta.
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-3">
+                  <Link
+                    href="/"
+                    className={`tactil min-h-[44px] inline-flex items-center px-6 rounded-full bg-primary border-primary-lip hover:bg-primary-hover text-primary-fg text-[13px] font-bold no-underline ${FOCO_VISIBLE}`}
+                  >
+                    Ir a {etiquetaWorkspace.label}
+                  </Link>
+                  {kpis.cantidadPorCobrar > 0 && (
+                    <Link
+                      href="/?tab=cierre"
+                      className={`min-h-[44px] inline-flex items-center px-6 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-ink text-[13px] font-bold no-underline transition-colors tabular-nums ${FOCO_VISIBLE}`}
+                    >
+                      Cerrar {contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')}
+                    </Link>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <>
+                <GraficaEvolucionIngresos
+                  className="lg:col-span-8"
+                  evolucion={evolucionIngresos}
+                  cargando={cargando}
+                />
+                <ListaTopVentas className="lg:col-span-4" items={topVentas} />
+              </>
+            )}
           </section>
         )}
 
-        {/* ── Madurez de Datos del Negocio (exclusivo owner/manager) ─── */}
-        {!cargando && (
-          <TarjetaMadurezDatos resultado={madurezDatos} vertical={verticalOrg} />
-        )}
-
-        {/* ── Duración estimada vs. real (#26): solo con atenciones medidas ─── */}
-        {!cargando && <TarjetaDuracionReal resumen={duracionReal} />}
-
-        {cargando ? (
-          <div className="space-y-5" aria-busy="true">
-            {[0, 1].map((i) => (
-              <div key={i} className="skeleton-shimmer h-40 rounded-xl" />
-            ))}
-          </div>
-        ) : cobradasPeriodo.length === 0 ? (
-          <section className="bg-white rounded-xl p-10 border border-[#E4E4E7] text-center ">
-            <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
-              <Sparkles size={22} />
+        {/* ── Pestaña 2 · Servicios y tienda ─────────────────────────────── */}
+        {pestana === 'servicios' && (
+          <section
+            role="tabpanel"
+            id={idPanelFinanzas('servicios')}
+            aria-labelledby={idPestanaFinanzas('servicios')}
+            className="space-y-4"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <ModuloCifra
+                tono="cielo"
+                titulo="Servicios cobrados"
+                valor={cargando ? '…' : formatearPrecioCop(kpis.ingresosCobrados)}
+                pie={contarConPlural(kpis.cantidadCerrados, 'atención', 'atenciones')}
+              />
+              <ModuloCifra
+                tono="rosa"
+                titulo="Ventas de tienda"
+                valor={cargando ? '…' : formatearPrecioCop(ventasTienda.totalCop)}
+                pie={`${contarConPlural(ventasTienda.cantidadPedidos, 'pedido', 'pedidos')} · solo ventas efectivas`}
+              />
+              <ModuloCifra
+                tono="menta"
+                titulo="Margen promedio"
+                valor={cargando ? '…' : kpis.tieneVentas ? `${kpis.margenPromedioPct} %` : '—'}
+                pie="Solo servicios"
+              />
             </div>
-            <h2 className="font-sans text-xl font-bold tracking-tight text-[#111111]">
-              Aún no hay servicios cerrados en este periodo
-            </h2>
-            <p className="font-sans text-sm text-[#52525B] mt-2 max-w-md mx-auto">
-              Cuando confirmes un cobro desde «Por cobrar», aquí verás tus ingresos, costos de insumos, liquidación por especialista y ganancia neta.
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <Link
-                href="/"
-                className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold no-underline transition-colors"
-              >
-                Ir a {etiquetaWorkspace.label}
-              </Link>
-              {kpis.cantidadPorCobrar > 0 && (
-                <Link
-                  href="/?tab=cierre"
-                  className="min-h-[46px] inline-flex items-center px-6 py-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold no-underline hover:bg-[#F4F4F5] transition-colors tabular-nums"
-                >
-                  Cerrar {contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')}
-                </Link>
-              )}
-            </div>
-          </section>
-        ) : (
-          <>
-            {/* ── 2. Consumo estimado frente a consumo registrado ── */}
-            {(hairClinical.packActivo || tieneServiciosSinBascula) && (
-              <section className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                    Consumo estimado frente a consumo registrado
-                  </h2>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-3 py-1 rounded-full font-mono text-xs font-semibold tabular-nums ${
-                      kpis.desvioGramos > 0
-                        ? 'bg-[#FFFBEB] border border-[#B45309]/40 text-[#B45309]'
-                        : 'bg-[#F0FDF4] border border-[#15803D]/30 text-[#15803D]'
-                    }`}
-                  >
-                    <SlidersHorizontal size={12} className="inline mr-1" />
-                    {kpis.desvioGramos === 0
-                      ? 'Consumo 100% calibrado'
-                      : kpis.desvioGramos > 0
-                        ? `Desvío +${kpis.desvioGramos}g en silla`
-                        : `Ahorro ${kpis.desvioGramos}g en silla`}
-                  </span>
-
-                  <span
-                    className={`px-3 py-1 rounded-full font-sans text-xs font-bold tabular-nums ${
-                      kpis.ajusteNetoEnSilla < 0
-                        ? 'bg-[#FFFBEB] text-[#B45309]'
-                        : 'bg-[#F4F4F5] text-[#111111]'
-                    }`}
-                  >
-                    Caja vs. cotizado:{' '}
-                    {kpis.ajusteNetoEnSilla > 0 ? '+' : ''}
-                    {formatearPrecioCop(kpis.ajusteNetoEnSilla)}
-                  </span>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label="Tipo de movimiento" className="flex flex-wrap gap-2">
+                {FILTROS_MOVIMIENTOS.map((filtro) => {
+                  const activo = filtroMovimientos === filtro.key;
+                  return (
+                    <button
+                      key={filtro.key}
+                      type="button"
+                      aria-pressed={activo}
+                      onClick={() => {
+                        setFiltroMovimientos(filtro.key);
+                        setLimiteMovimientos(MOVIMIENTOS_POR_PAGINA);
+                      }}
+                      className={`h-9 px-4 rounded-full text-[13px] leading-none cursor-pointer transition-colors ${FOCO_VISIBLE} ${
+                        activo
+                          ? 'tactil bg-primary border-primary-lip text-primary-fg font-semibold hover:bg-primary-hover'
+                          : 'bg-surface border-[1.5px] border-border text-ink-muted font-medium hover:text-ink'
+                      }`}
+                    >
+                      {filtro.label}
+                    </button>
+                  );
+                })}
               </div>
+              <span className="text-xs text-ink-muted tabular-nums">
+                {contarConPlural(movimientosFiltrados.length, 'movimiento', 'movimientos')} · COP
+              </span>
+            </div>
 
-              {serviciosConGramos.length === 0 ? (
-                <p className="font-sans text-xs text-[#52525B]">
-                  Los servicios cerrados en este periodo no registraron fórmula de color en gramos.
+            <div className="rounded-bento border-[1.5px] border-border bg-surface overflow-hidden">
+              {cargando ? (
+                <div className="p-5 space-y-3" aria-busy="true">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="skeleton-shimmer h-10" />
+                  ))}
+                </div>
+              ) : movimientosFiltrados.length === 0 ? (
+                <p className="m-0 p-8 text-center text-sm text-ink-muted">
+                  Sin movimientos en este periodo.
                 </p>
               ) : (
-                <div className="space-y-4">
-                  {serviciosConGramos.map((srv) => {
-                    const maxG = Math.max(srv.gramosTeoricos, srv.gramosReales, 1);
-                    const pctTeorico = Math.max(6, Math.round((srv.gramosTeoricos / maxG) * 100));
-                    const pctReal = Math.max(6, Math.round((srv.gramosReales / maxG) * 100));
-                    const diffG = srv.gramosReales - srv.gramosTeoricos;
-                    const tieneSobreconsumo = diffG > 0;
-
-                    return (
-                      <div
-                        key={`cal-${srv.servicioNombre}`}
-                        className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h3 className="font-sans text-sm font-bold text-[#111111]">
-                              {srv.servicioNombre}
-                            </h3>
-                            <span className="font-sans text-[11px] text-[#52525B] tabular-nums">
-                              {srv.serviciosCerrados}{' '}
-                              {srv.serviciosCerrados === 1 ? 'aplicación' : 'aplicaciones'}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[780px] border-collapse text-left">
+                    <thead>
+                      <tr className="text-[11px] text-ink-muted">
+                        <th scope="col" className="px-5 py-3 font-semibold">Fecha</th>
+                        <th scope="col" className="px-3 py-3 font-semibold">Cliente</th>
+                        <th scope="col" className="px-3 py-3 font-semibold">Especialista / Canal</th>
+                        <th scope="col" className="px-3 py-3 font-semibold">Tipo</th>
+                        <th scope="col" className="px-3 py-3 font-semibold">Monto</th>
+                        <th scope="col" className="px-3 py-3 font-semibold">Costo insumos</th>
+                        <th scope="col" className="px-5 py-3 font-semibold">Margen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {movimientosVisibles.map((mov) => (
+                        <tr key={`${mov.tipo}-${mov.id}`} className="h-[52px] border-t border-surface-subtle">
+                          <td className="px-5 text-[13px] text-ink tabular-nums whitespace-nowrap">
+                            {formatDateShort(mov.fechaIso)}
+                          </td>
+                          <td className="px-3 text-[13px] text-ink">
+                            <span className="block max-w-[180px] truncate">{mov.cliente}</span>
+                          </td>
+                          <td className="px-3 py-2">
+                            <span className="block text-[13px] leading-tight text-ink">{mov.responsable}</span>
+                            <span className="block max-w-[240px] truncate text-[11px] leading-tight text-ink-muted">
+                              {mov.detalle}
                             </span>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
-                              Teórico: {srv.gramosTeoricos}g
-                            </span>
+                          </td>
+                          <td className="px-3">
                             <span
-                              className={`px-2.5 py-1 rounded-lg border font-mono text-xs font-semibold tabular-nums ${
-                                tieneSobreconsumo
-                                  ? 'bg-[#FFFBEB] border-[#B45309] text-[#B45309]'
-                                  : 'bg-[#F0FDF4] border-[#15803D]/40 text-[#15803D]'
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                                mov.tipo === 'servicio' ? 'bg-cielo text-cielo-ink' : 'bg-rosa-suave text-ink'
                               }`}
                             >
-                              Real: {srv.gramosReales}g
-                              {diffG !== 0
-                                ? ` (${diffG > 0 ? `+${diffG}g` : `${diffG}g`})`
-                                : ''}
+                              {mov.tipo === 'servicio' ? 'Servicio' : 'Tienda'}
                             </span>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-3">
-                            <span className="w-16 font-sans text-[11px] font-semibold text-[#52525B] shrink-0">
-                              Teórico
-                            </span>
-                            <div className="flex-1 h-2.5 rounded-full bg-[#E4E4E7] overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-[#111111]"
-                                style={{ width: `${pctTeorico}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-3">
-                            <span className="w-16 font-sans text-[11px] font-semibold text-[#52525B] shrink-0">
-                              Real silla
-                            </span>
-                            <div className="flex-1 h-2.5 rounded-full bg-[#E4E4E7] overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  tieneSobreconsumo ? 'bg-[#B45309]' : 'bg-[#15803D]'
-                                }`}
-                                style={{ width: `${pctReal}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                          </td>
+                          <td className="px-3 text-[13px] font-bold text-ink tabular-nums whitespace-nowrap">
+                            {formatearPrecioCop(mov.montoCop)}
+                          </td>
+                          <td className="px-3 text-[13px] text-ink tabular-nums whitespace-nowrap">
+                            {mov.costoInsumosCop === null ? '—' : formatearPrecioCop(mov.costoInsumosCop)}
+                          </td>
+                          <td
+                            className={`px-5 text-[13px] font-bold tabular-nums whitespace-nowrap ${
+                              mov.margenPct !== null && mov.margenPct < 0 ? 'text-carmesi' : 'text-cielo-ink'
+                            }`}
+                          >
+                            {mov.margenPct === null ? '—' : `${mov.margenPct} %`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
-            </section>
-            )}
+              {!cargando && movimientosFiltrados.length > movimientosVisibles.length && (
+                <button
+                  type="button"
+                  onClick={() => setLimiteMovimientos((limite) => limite + MOVIMIENTOS_POR_PAGINA)}
+                  className={`w-full h-11 border-0 border-t-[1.5px] border-border bg-surface hover:bg-canvas text-[13px] font-semibold text-primary cursor-pointer transition-colors ${FOCO_VISIBLE}`}
+                >
+                  Ver más ({movimientosFiltrados.length - movimientosVisibles.length})
+                </button>
+              )}
+            </div>
 
-            {/* ── 3. Liquidación por especialista ─── */}
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                    Liquidación por especialista
-                  </h2>
-                </div>
-                <span className="font-sans text-xs text-[#52525B]">
-                  Calculado sobre servicios efectivamente cobrados
-                </span>
+            <p className="m-0 text-xs text-ink-muted leading-relaxed tabular-nums">
+              Las ventas de tienda no generan comisiones de nómina.
+              {ventasTienda.serviciosExcluidosCop > 0 &&
+                ` Carrito mixto: los servicios del carrito (${formatearPrecioCop(
+                  ventasTienda.serviciosExcluidosCop
+                )}) se facturan en Atención. No se vuelven a sumar como ventas de tienda.`}
+            </p>
+          </section>
+        )}
+
+        {/* ── Pestaña 3 · Equipo y nómina ─────────────────────────────────── */}
+        {pestana === 'equipo' && (
+          <section
+            role="tabpanel"
+            id={idPanelFinanzas('equipo')}
+            aria-labelledby={idPestanaFinanzas('equipo')}
+            className="space-y-4"
+          >
+            {cargando ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" aria-busy="true">
+                {[0, 1].map((i) => (
+                  <div key={i} className="skeleton-shimmer h-56" />
+                ))}
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {liquidacionEspecialistas.map((item) => {
+            ) : liquidacionEspecialistas.length === 0 ? (
+              <section className="rounded-bento border-[1.5px] border-border bg-surface p-8 text-center">
+                <h2 className="m-0 font-display text-xl font-extrabold tracking-tight text-ink">
+                  Sin atenciones cobradas en este periodo
+                </h2>
+                <p className="m-0 mt-2 text-sm text-ink-muted max-w-md mx-auto">
+                  La liquidación por especialista aparece cuando el equipo cobra servicios en Atención.
+                </p>
+              </section>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {liquidacionEspecialistas.map((item, indice) => {
                   const optimo = item.margenPct >= 30;
-                  const etiquetaPeriodo =
-                    OPCIONES_PERIODO.find((p) => p.key === periodo)?.label ?? 'Este mes';
                   const telNormalizado = item.telefono ? numeroWhatsApp(item.telefono) : null;
                   const liquidandoEste = liquidandoEstilistaId === item.estilistaId;
                   const esSinEspecialistaAsignado = !item.estilistaId;
                   const todoPagado = item.serviciosPendientes === 0 && item.serviciosPagados > 0;
 
                   const textoColilla = [
-                    `*${nombreSalon}* · Resumen de liquidación (${etiquetaPeriodo})`,
+                    `*${nombreSalon}* · Resumen de liquidación (${etiquetaPeriodoActual})`,
                     ``,
                     `Especialista: *${item.nombre}*`,
                     `Servicios cerrados en periodo: ${item.serviciosCerrados}`,
@@ -1033,7 +1182,7 @@ export default function ReportesBIPage() {
                   const enviarColillaWA = () => {
                     if (!telNormalizado) {
                       showToast(
-                        `Registra primero el WhatsApp de ${item.nombre} en Servicios y tarifas → Equipo y comisiones`,
+                        `Registra primero el WhatsApp de ${item.nombre} en Catálogo y equipo → Equipo y comisiones`,
                         'error'
                       );
                       return;
@@ -1057,125 +1206,93 @@ export default function ReportesBIPage() {
                   return (
                     <article
                       key={item.clave}
-                      className="bg-white rounded-xl p-6 border border-[#E4E4E7] flex flex-col justify-between gap-5"
+                      className="rounded-bento border-[1.5px] border-border bg-surface p-5 flex flex-col gap-4 min-w-0"
                     >
-                      <div className="space-y-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-xl bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0">
-                              <UserCheck size={20} />
-                            </div>
-                            <div>
-                              <h3 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                                {item.nombre}
-                              </h3>
-                              <span className="font-sans text-xs text-[#52525B] tabular-nums">
-                                {item.serviciosCerrados}{' '}
-                                {item.serviciosCerrados === 1
-                                  ? 'servicio cerrado'
-                                  : 'servicios cerrados'}
-                                {esSinEspecialistaAsignado
-                                  ? ' · Atención directa del estudio'
-                                  : item.telefono
-                                    ? ` · ${item.telefono}`
-                                    : ' · Sin WhatsApp'}
-                              </span>
-                            </div>
-                          </div>
-
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums ${
-                              optimo
-                                ? 'bg-[#F0FDF4] text-[#15803D]'
-                                : 'bg-[#FFFBEB] text-[#B45309]'
+                            aria-hidden="true"
+                            className={`w-[38px] h-[38px] rounded-full flex items-center justify-center text-[13px] font-bold shrink-0 ${
+                              indice % 2 === 0 ? 'bg-cielo text-cielo-ink' : 'bg-mantequilla-suave text-ink'
                             }`}
                           >
-                            Margen estudio: {item.margenPct}%
+                            {inicialesNombre(item.nombre)}
                           </span>
-                        </div>
-
-                        {/* Saldo Pendiente vs. Ya Pagado (A12 · sin doble conteo) */}
-                        <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] p-4 space-y-2.5">
-                          <div className="flex items-center justify-between gap-3">
-                            <div>
-                              <span className="font-sans text-xs font-semibold text-[#52525B] block">
-                                {esSinEspecialistaAsignado
-                                  ? 'Retención directa del estudio'
-                                  : 'Pendiente por pagar'}
-                              </span>
-                              <span className="font-sans text-xs text-[#71717A] tabular-nums">
-                                {esSinEspecialistaAsignado
-                                  ? 'Servicios cobrados sin especialista comisionable asignado'
-                                  : todoPagado
-                                    ? 'Liquidación al día en este corte'
-                                    : `${contarConPlural(
-                                        item.serviciosPendientes,
-                                        'pendiente',
-                                        'pendientes'
-                                      )} de pago`}
-                              </span>
-                            </div>
-                            <div
-                              className={`font-sans text-2xl font-bold tabular-nums tracking-tight ${
-                                esSinEspecialistaAsignado || todoPagado
-                                  ? 'text-[#15803D]'
-                                  : 'text-[#111111]'
-                              }`}
-                            >
-                              {formatearPrecioCop(
-                                esSinEspecialistaAsignado ? 0 : item.comisionPendientePagar
-                              )}
-                            </div>
-                          </div>
-
-                          {item.serviciosPagados > 0 && (
-                            <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between text-xs tabular-nums">
-                              <span className="font-semibold text-[#15803D] inline-flex items-center gap-1">
-                                <CheckCircle2 size={13} />
-                                Ya liquidado y pagado ({item.serviciosPagados})
-                              </span>
-                              <span className="font-bold text-[#15803D]">
-                                {formatearPrecioCop(item.comisionYaPagada)}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Desglose secundario */}
-                        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-                          <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                            <span className="text-[11px] font-medium text-[#52525B] block">
-                              Facturado
-                            </span>
-                            <span className="font-bold text-[#111111] mt-0.5 block">
-                              {formatearPrecioCop(item.totalFacturado)}
-                            </span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-[#F4F4F5]/60 border border-[#E4E4E7]">
-                            <span className="text-[11px] font-medium text-[#111111] block">
-                              {tieneServiciosSinBascula ? 'Química' : 'Insumos'}
-                            </span>
-                            <span className="font-bold text-[#111111] mt-0.5 block">
-                              {formatearPrecioCop(item.quimicaUtilizada)}
-                            </span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-[#F0FDF4]/70 border border-[#15803D]/20">
-                            <span className="text-[11px] font-medium text-[#15803D] block">
-                              Ganancia del estudio
-                            </span>
-                            <span
-                              className={`font-bold mt-0.5 block ${
-                                optimo ? 'text-[#15803D]' : 'text-[#B45309]'
-                              }`}
-                            >
-                              {formatearPrecioCop(item.utilidadSalon)}
+                          <div className="min-w-0">
+                            <h3 className="m-0 text-base font-bold leading-tight text-ink truncate">
+                              {item.nombre}
+                            </h3>
+                            <span className="block text-xs text-ink-muted tabular-nums truncate">
+                              {esSinEspecialistaAsignado
+                                ? 'Atención directa del estudio'
+                                : item.telefono
+                                  ? `Especialista · ${item.telefono}`
+                                  : 'Especialista · Sin WhatsApp'}
                             </span>
                           </div>
                         </div>
+
+                        <span
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums ${
+                            optimo ? 'bg-menta-suave text-menta' : 'bg-mantequilla-suave text-ink'
+                          }`}
+                        >
+                          Margen estudio: {item.margenPct}%
+                        </span>
                       </div>
 
-                      {/* Acciones de pago de nómina y envío por WhatsApp */}
-                      <div className="space-y-2 pt-1">
+                      <dl className="m-0 grid grid-cols-3 gap-3">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-medium text-ink-muted">Atenciones</dt>
+                          <dd className="m-0 mt-1 font-display text-xl font-extrabold leading-none tabular-nums">
+                            {item.serviciosCerrados.toLocaleString('es-CO')}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-medium text-ink-muted">Ventas generadas</dt>
+                          <dd className="m-0 mt-1 font-display text-xl font-extrabold leading-none tabular-nums truncate">
+                            {formatearPrecioCop(item.totalFacturado)}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-medium text-ink-muted">Comisión acumulada</dt>
+                          <dd className="m-0 mt-1 font-display text-xl font-extrabold leading-none tabular-nums truncate">
+                            {formatearPrecioCop(item.comisionTotalPeriodo)}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      {/* Saldo pendiente vs. ya pagado (A12 · sin doble conteo) */}
+                      <div className="rounded-control bg-mantequilla-suave px-4 py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="block text-xs font-semibold text-ink">
+                            {esSinEspecialistaAsignado ? 'Retención directa del estudio' : 'Pendiente por liquidar'}
+                          </span>
+                          <span className="block text-[11px] text-ink-muted tabular-nums">
+                            {esSinEspecialistaAsignado
+                              ? 'Servicios cobrados sin especialista comisionable asignado'
+                              : todoPagado
+                                ? 'Liquidación al día en este corte'
+                                : `${contarConPlural(item.serviciosPendientes, 'servicio', 'servicios')} por liquidar`}
+                          </span>
+                        </div>
+                        <span className="font-display text-lg font-extrabold tabular-nums text-ink shrink-0">
+                          {formatearPrecioCop(esSinEspecialistaAsignado ? 0 : item.comisionPendientePagar)}
+                        </span>
+                      </div>
+
+                      {item.serviciosPagados > 0 && (
+                        <div className="flex items-center justify-between gap-3 text-xs tabular-nums">
+                          <span className="inline-flex items-center gap-1 font-semibold text-menta">
+                            <CheckCircle2 size={13} aria-hidden />
+                            Ya liquidado ({item.serviciosPagados})
+                          </span>
+                          <span className="font-bold text-menta">{formatearPrecioCop(item.comisionYaPagada)}</span>
+                        </div>
+                      )}
+
+                      {/* Liquidación y comprobante por WhatsApp */}
+                      <div className="flex flex-wrap items-center gap-2">
                         {puedeRegistrarPagoNomina &&
                           item.estilistaId &&
                           item.cotizacionesPendientesIds.length > 0 && (
@@ -1183,133 +1300,369 @@ export default function ReportesBIPage() {
                               type="button"
                               disabled={liquidandoEste}
                               onClick={() => handleRegistrarPagoLiquidacion(item)}
-                              className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#15803D] hover:opacity-95 text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-opacity cursor-pointer disabled:opacity-60 border-none tabular-nums"
+                              title={`Registra el pago de ${formatearPrecioCop(item.comisionPendientePagar)} a ${item.nombre}`}
+                              className={`tactil min-h-[40px] px-4 rounded-full bg-primary border-primary-lip hover:bg-primary-hover text-primary-fg text-[13px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait ${FOCO_VISIBLE}`}
                             >
-                              <CheckCircle2 size={15} />
-                              <span>
-                                {liquidandoEste
-                                  ? 'Registrando pago…'
-                                  : `Registrar pago de comisión (${formatearPrecioCop(item.comisionPendientePagar)})`}
-                              </span>
+                              {liquidandoEste ? 'Registrando liquidación…' : 'Registrar liquidación'}
                             </button>
                           )}
 
-                        {!esSinEspecialistaAsignado && (
-                          <div className="flex items-center gap-2.5">
-                            {telNormalizado ? (
-                              <button
-                                type="button"
-                                onClick={enviarColillaWA}
-                                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border-none"
-                              >
-                                <MessageCircle size={15} />
-                                <span>Enviar por WhatsApp</span>
-                              </button>
-                            ) : (
-                              // Sin WhatsApp no hay acción principal: enlace neutro para registrarlo.
-                              <Link
-                                href="/configuracion/precios?pestana=comisiones"
-                                title={`Registra el WhatsApp de ${item.nombre} en Equipo y comisiones`}
-                                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-sans text-xs font-semibold inline-flex items-center justify-center gap-2 no-underline transition-colors"
-                              >
-                                <MessageCircle size={15} className="text-[#71717A]" />
-                                <span>Sin WhatsApp · agregarlo en Equipo</span>
-                              </Link>
-                            )}
+                        {!esSinEspecialistaAsignado &&
+                          (telNormalizado ? (
                             <button
                               type="button"
-                              onClick={copiarColilla}
-                              aria-label={`Copiar resumen de ${item.nombre}`}
-                              title="Copiar resumen de liquidación"
-                              className="min-w-[44px] min-h-[44px] rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer"
+                              onClick={enviarColillaWA}
+                              className={`min-h-[40px] px-4 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-ink text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCO_VISIBLE}`}
                             >
-                              <Copy size={16} />
+                              <MessageCircle size={15} aria-hidden />
+                              <span>Enviar comprobante por WhatsApp</span>
                             </button>
-                          </div>
+                          ) : (
+                            // Sin WhatsApp no hay acción principal: enlace neutro para registrarlo.
+                            <Link
+                              href="/configuracion/precios?pestana=comisiones"
+                              title={`Registra el WhatsApp de ${item.nombre} en Equipo y comisiones`}
+                              className="min-h-[40px] px-4 rounded-full bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-ink text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 no-underline transition-colors"
+                            >
+                              <span>Agregar WhatsApp</span>
+                              <ArrowRight size={14} aria-hidden />
+                            </Link>
+                          ))}
+
+                        {!esSinEspecialistaAsignado && (
+                          <button
+                            type="button"
+                            onClick={copiarColilla}
+                            aria-label={`Copiar resumen de ${item.nombre}`}
+                            title="Copiar resumen de liquidación"
+                            className={`ml-auto w-10 h-10 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-ink-muted hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors ${FOCO_VISIBLE}`}
+                          >
+                            <Copy size={15} aria-hidden />
+                          </button>
                         )}
                       </div>
                     </article>
                   );
                 })}
               </div>
-            </section>
+            )}
 
-            {/* ── 4. Rentabilidad por servicio ──────────────── */}
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                <div>
-                  <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-                    Rentabilidad por servicio
-                  </h2>
+            {/* Liquidaciones registradas en el periodo (bloque plegable) */}
+            <section className="rounded-bento border-[1.5px] border-border bg-surface">
+              <button
+                type="button"
+                onClick={() => setLiquidacionesAbiertas((abierto) => !abierto)}
+                aria-expanded={liquidacionesAbiertas}
+                aria-controls="finanzas-liquidaciones-anteriores"
+                className={`w-full flex items-center justify-between gap-3 p-5 bg-transparent border-0 text-left cursor-pointer rounded-bento ${FOCO_VISIBLE}`}
+              >
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-base font-bold text-ink">
+                    Liquidaciones anteriores
+                    <ChevronDown
+                      size={16}
+                      aria-hidden
+                      className={`transition-transform ${liquidacionesAbiertas ? 'rotate-180' : ''}`}
+                    />
+                  </span>
+                  <span className="block mt-0.5 text-xs text-ink-muted tabular-nums">
+                    Total liquidado: {formatearPrecioCop(liquidacionesPeriodo.totalCop)} · Saldo pendiente:{' '}
+                    {formatearPrecioCop(comisionesPorLiquidar.totalCop)}
+                  </span>
+                </span>
+                <span className="shrink-0 px-2.5 py-1 rounded-full bg-surface-subtle text-[11px] font-semibold text-ink-muted tabular-nums">
+                  {contarConPlural(liquidacionesPeriodo.registros.length, 'registro', 'registros')}
+                </span>
+              </button>
+
+              {liquidacionesAbiertas && (
+                <div id="finanzas-liquidaciones-anteriores" className="px-5 pb-4">
+                  {liquidacionesPeriodo.registros.length === 0 ? (
+                    <p className="m-0 py-3 border-t border-surface-subtle text-xs text-ink-muted">
+                      Sin liquidaciones registradas en {etiquetaPeriodoActual.toLowerCase()}.
+                    </p>
+                  ) : (
+                    <ul className="m-0 p-0 list-none">
+                      {liquidacionesPeriodo.registros.slice(0, LIQUIDACIONES_VISIBLES).map((registro) => (
+                        <li
+                          key={registro.id}
+                          className="min-h-[52px] py-2 border-t border-surface-subtle grid grid-cols-[96px_1fr_auto_auto] items-center gap-3"
+                        >
+                          <span className="text-xs text-ink-muted tabular-nums">
+                            {formatearFechaCorta(registro.fechaIso)}
+                          </span>
+                          <span className="min-w-0 truncate text-[13px] font-semibold text-ink">
+                            {registro.especialista}
+                          </span>
+                          <span className="font-display text-base font-extrabold tabular-nums text-ink">
+                            {formatearPrecioCop(registro.totalComisionCop)}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-menta-suave text-menta text-[11px] font-bold">
+                            {registro.estado === 'pagada' ? 'Liquidado' : 'Registrado'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {liquidacionesPeriodo.registros.length > LIQUIDACIONES_VISIBLES && (
+                    <p className="m-0 pt-2 text-[11px] text-ink-muted tabular-nums">
+                      Y {contarConPlural(
+                        liquidacionesPeriodo.registros.length - LIQUIDACIONES_VISIBLES,
+                        'liquidación más',
+                        'liquidaciones más'
+                      )}{' '}
+                      en este periodo.
+                    </p>
+                  )}
                 </div>
-                <Award size={18} className="text-[#111111]" />
+              )}
+            </section>
+          </section>
+        )}
+
+        {/* ── Pestaña 4 · Insumos y rentabilidad ──────────────────────────── */}
+        {pestana === 'insumos' && (
+          <section
+            role="tabpanel"
+            id={idPanelFinanzas('insumos')}
+            aria-labelledby={idPestanaFinanzas('insumos')}
+            className="space-y-4"
+          >
+            <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-control bg-menta-suave text-menta flex items-center justify-center shrink-0">
+                    <IconoInsumos size={18} />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="m-0 text-lg font-bold leading-tight text-ink">
+                      Costos de insumos verificados
+                    </h2>
+                    <p className="m-0 mt-0.5 text-xs text-ink-muted tabular-nums">
+                      {insumosVerificados.total > 0
+                        ? `${insumosVerificados.porcentaje} % · ${insumosVerificados.verificados} de ${insumosVerificados.total} activos verificados`
+                        : 'Aún no hay insumos con costo en el catálogo'}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/configuracion/precios?pestana=quimica"
+                  className={`h-9 px-4 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-[13px] font-semibold text-ink inline-flex items-center no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
+                >
+                  Historial de compras
+                </Link>
               </div>
-
-              <div className="space-y-4">
-                {rankingServicios.map((srv, idx) => {
-                  const anchoBarra = Math.max(
-                    8,
-                    Math.min(100, Math.round((srv.utilidadNetaTotal / maxUtilidadServicio) * 100))
-                  );
-                  const optimo = srv.margenPct >= 30;
-
-                  return (
-                    <div
-                      key={srv.servicioNombre}
-                      className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <span className="w-7 h-7 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
-                            {idx + 1}
-                          </span>
-                          <div>
-                            <h3 className="font-sans font-bold text-base text-[#111111]">
-                              {srv.servicioNombre}
-                            </h3>
-                            <p className="font-sans text-xs text-[#52525B] tabular-nums">
-                              {srv.serviciosCerrados}{' '}
-                              {srv.serviciosCerrados === 1 ? 'cierre' : 'cierres'} · Utilidad
-                              promedio{' '}
-                              <strong className="text-[#111111]">
-                                {formatearPrecioCop(srv.utilidadPromedioPorServicio)}
-                              </strong>{' '}
-                              / servicio
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="text-right tabular-nums">
-                          <div
-                            className={`font-display text-lg font-bold ${
-                              optimo ? 'text-[#15803D]' : 'text-[#B45309]'
-                            }`}
-                          >
-                            {formatearPrecioCop(srv.utilidadNetaTotal)} netos
-                          </div>
-                          <span className="font-sans text-xs text-[#52525B]">
-                            {srv.margenPct}% margen · Facturado{' '}
-                            {formatearPrecioCop(srv.totalFacturado)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="w-full h-2.5 rounded-full bg-[#E4E4E7] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            optimo ? 'bg-[#15803D]' : 'bg-[#B45309]'
-                          }`}
-                          style={{ width: `${anchoBarra}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+              <div
+                role="progressbar"
+                aria-label="Costos de insumos verificados"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={insumosVerificados.porcentaje}
+                className="h-2.5 rounded-full bg-surface-subtle overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full bg-menta transition-[width] duration-200"
+                  style={{ width: `${insumosVerificados.porcentaje}%` }}
+                />
               </div>
             </section>
-          </>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              {duracionReal.atencionesMedidas > 0 ? (
+                <TarjetaDuracionReal resumen={duracionReal} />
+              ) : (
+                <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6">
+                  <h2 className="m-0 text-lg font-bold leading-tight text-ink">Duración estimada vs. real</h2>
+                  <p className="m-0 mt-2 text-xs text-ink-muted leading-relaxed">
+                    Aparece cuando las atenciones cobradas registran su tiempo real en «Detallar insumos / tiempo».
+                  </p>
+                </section>
+              )}
+
+              <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="m-0 text-lg font-bold leading-tight text-ink">
+                      Consumo real medido vs. estimado
+                    </h2>
+                    <p className="m-0 mt-1 text-xs text-ink-muted">
+                      Gramos por servicio · insumos por atención en COP
+                    </p>
+                  </div>
+                  {(hairClinical.packActivo || tieneServiciosSinBascula) && serviciosConGramos.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums ${
+                          kpis.desvioGramos > 0 ? 'bg-mantequilla-suave text-ink' : 'bg-menta-suave text-menta'
+                        }`}
+                      >
+                        {kpis.desvioGramos === 0
+                          ? 'Consumo 100% calibrado'
+                          : kpis.desvioGramos > 0
+                            ? `Desvío +${kpis.desvioGramos}g en silla`
+                            : `Ahorro ${kpis.desvioGramos}g en silla`}
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums ${
+                          kpis.ajusteNetoEnSilla < 0 ? 'bg-mantequilla-suave text-ink' : 'bg-surface-subtle text-ink'
+                        }`}
+                      >
+                        Caja vs. cotizado: {kpis.ajusteNetoEnSilla > 0 ? '+' : ''}
+                        {formatearPrecioCop(kpis.ajusteNetoEnSilla)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {(hairClinical.packActivo || tieneServiciosSinBascula) && serviciosConGramos.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[440px] border-collapse text-left">
+                      <thead>
+                        <tr className="text-[11px] text-ink-muted">
+                          <th scope="col" className="py-2 pr-3 font-semibold">Servicio</th>
+                          <th scope="col" className="py-2 px-2 font-semibold">Estimado</th>
+                          <th scope="col" className="py-2 px-2 font-semibold">Real</th>
+                          <th scope="col" className="py-2 px-2 font-semibold">Variación</th>
+                          <th scope="col" className="py-2 pl-2 font-semibold">Insumos / atención</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {serviciosConGramos.map((srv) => {
+                          const diffG = srv.gramosReales - srv.gramosTeoricos;
+                          const variacionPct =
+                            srv.gramosTeoricos > 0 ? Math.round((diffG / srv.gramosTeoricos) * 1000) / 10 : null;
+                          return (
+                            <tr key={`cal-${srv.servicioNombre}`} className="h-[52px] border-t border-surface-subtle">
+                              <td className="py-2 pr-3">
+                                <span className="block text-[13px] font-semibold leading-tight text-ink">
+                                  {srv.servicioNombre}
+                                </span>
+                                <span className="block text-[11px] text-ink-muted tabular-nums">
+                                  {contarConPlural(srv.serviciosCerrados, 'aplicación', 'aplicaciones')}
+                                </span>
+                              </td>
+                              <td className="px-2 v-mono text-xs text-ink-muted">{srv.gramosTeoricos} g</td>
+                              <td className="px-2 v-mono text-xs font-bold text-ink">{srv.gramosReales} g</td>
+                              <td className="px-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                                    diffG > 0
+                                      ? 'bg-mantequilla-suave text-ink'
+                                      : diffG < 0
+                                        ? 'bg-menta-suave text-menta'
+                                        : 'bg-surface-subtle text-ink-muted'
+                                  }`}
+                                >
+                                  {variacionPct === null
+                                    ? `${diffG > 0 ? '+' : ''}${diffG} g`
+                                    : `${variacionPct > 0 ? '+' : ''}${variacionPct.toLocaleString('es-CO')} %`}
+                                </span>
+                              </td>
+                              <td className="pl-2 text-[13px] font-bold text-ink tabular-nums whitespace-nowrap">
+                                {formatearPrecioCop(
+                                  srv.serviciosCerrados > 0 ? srv.quimicaUtilizada / srv.serviciosCerrados : 0
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="m-0 text-xs text-ink-muted leading-relaxed">
+                    Aún no hay consumo medido en este periodo. Aparece cuando las atenciones cobradas
+                    registran gramos de mezcla al cerrar el servicio.
+                  </p>
+                )}
+              </section>
+            </div>
+
+            {/* Rentabilidad por servicio */}
+            {rankingServicios.length > 0 && (
+              <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-4">
+                <h2 className="m-0 text-lg font-bold leading-tight text-ink">Rentabilidad por servicio</h2>
+                <ol className="m-0 p-0 list-none flex flex-col gap-4">
+                  {rankingServicios.map((srv, idx) => {
+                    const anchoBarra = Math.max(
+                      6,
+                      Math.min(100, Math.round((srv.utilidadNetaTotal / maxUtilidadServicio) * 100))
+                    );
+                    const optimo = srv.margenPct >= 30;
+                    return (
+                      <li key={srv.servicioNombre} className="flex flex-col gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-7 h-7 rounded-full bg-cielo text-cielo-ink text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="m-0 text-[13px] font-bold leading-tight text-ink truncate">
+                                {srv.servicioNombre}
+                              </h3>
+                              <p className="m-0 text-[11px] text-ink-muted tabular-nums">
+                                {contarConPlural(srv.serviciosCerrados, 'cierre', 'cierres')} · Utilidad promedio{' '}
+                                <strong className="text-ink">{formatearPrecioCop(srv.utilidadPromedioPorServicio)}</strong>{' '}
+                                / servicio
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right tabular-nums">
+                            <div className={`font-display text-base font-extrabold ${optimo ? 'text-menta' : 'text-ink'}`}>
+                              {formatearPrecioCop(srv.utilidadNetaTotal)} netos
+                            </div>
+                            <span className="text-[11px] text-ink-muted">
+                              {srv.margenPct}% margen · Facturado {formatearPrecioCop(srv.totalFacturado)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="h-2 rounded-full bg-surface-subtle overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${optimo ? 'bg-menta' : 'bg-mantequilla'}`}
+                            style={{ width: `${anchoBarra}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+
+            {/* ── Avance de configuración (exclusivo owner/manager) ─── */}
+            {!cargando && <TarjetaMadurezDatos resultado={madurezDatos} vertical={verticalOrg} />}
+          </section>
         )}
       </main>
     </div>
+  );
+}
+
+/** Mini-módulo Bento con una cifra (Servicios y tienda). */
+function ModuloCifra({
+  tono,
+  titulo,
+  valor,
+  pie,
+}: {
+  tono: 'cielo' | 'rosa' | 'menta';
+  titulo: string;
+  valor: string;
+  pie: string;
+}) {
+  const fondo =
+    tono === 'cielo'
+      ? 'bg-cielo border-cielo-borde'
+      : tono === 'rosa'
+        ? 'bg-rosa-suave border-rosa/25'
+        : 'bg-menta-suave border-menta/25';
+  return (
+    <article className={`rounded-bento border-[1.5px] p-4 sm:p-5 flex flex-col gap-1 min-w-0 ${fondo}`}>
+      <h2 className="m-0 text-xs font-semibold text-ink-muted">{titulo}</h2>
+      <span className="font-display text-[26px] font-extrabold leading-tight tabular-nums text-ink truncate">
+        {valor}
+      </span>
+      <span className="text-[11px] text-ink-muted tabular-nums">{pie}</span>
+    </article>
   );
 }
