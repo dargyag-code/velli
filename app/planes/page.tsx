@@ -79,7 +79,7 @@ export default function PlanesPage() {
   const planActualDef = obtenerPlanPorCodigo(sub?.plan);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-32">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans pb-32">
       <VelvetTopHeader />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">

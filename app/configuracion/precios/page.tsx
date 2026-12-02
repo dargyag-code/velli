@@ -1405,7 +1405,7 @@ export default function ConfiguracionPreciosPage() {
   }, [prodCantidad, prodCosto]);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-36 lg:pb-12">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans pb-36 lg:pb-12">
       <VelvetTopHeader
         verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
         verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesOrg}

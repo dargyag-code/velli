@@ -222,7 +222,7 @@ export default function ClientasPage() {
   const filtroRizoActivo = hairClinical.packActivo && filterRizo !== 'todas';
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans relative pb-24 lg:pb-12">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans relative pb-24 lg:pb-12">
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role}
         verticalOrganizacion={orgActiva?.vertical}

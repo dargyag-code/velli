@@ -66,7 +66,7 @@ export default function RegistroPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#FAFAFA] text-[#111111] flex flex-col justify-between px-4 py-8 sm:px-8">
+    <div className="min-h-screen w-full bg-canvas text-[#111111] flex flex-col justify-between px-4 py-8 sm:px-8">
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <VeliLogoMark size={30} />

@@ -6,7 +6,7 @@ import { VeliLogoMark } from '@/components/v2/VelvetTopHeader';
 
 export default function LegalLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans">
       <header className="sticky top-0 z-40 h-14 bg-white border-b border-[#E4E4E7] px-4 flex items-center">
         <div className="w-full flex items-center gap-3 max-w-2xl mx-auto">
           <Link

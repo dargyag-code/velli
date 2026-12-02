@@ -81,7 +81,7 @@ export default function NuevaClientaPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-16">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans pb-16">
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}

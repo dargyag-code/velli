@@ -564,7 +564,7 @@ export default function ClientaPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] font-sans">
+      <div className="min-h-screen bg-canvas font-sans">
         <div className="h-56 bg-[#F4F4F5] border-b border-[#E4E4E7] relative animate-pulse">
           <div className="absolute top-12 left-4 min-w-[44px] min-h-[44px] rounded-lg bg-white border border-[#E4E4E7] flex items-center justify-center">
             <ArrowLeft size={16} className="text-[#111111]" />
@@ -581,7 +581,7 @@ export default function ClientaPage() {
 
   if (!clienta) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] font-sans">
+      <div className="min-h-screen bg-canvas font-sans">
         <header className="pt-12 pb-3.5 px-4 bg-[#FAFAFA] border-b border-[#E4E4E7]">
           <button
             type="button"
@@ -613,7 +613,7 @@ export default function ClientaPage() {
     : cotizaciones.length;
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans relative pb-16">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans relative pb-16">
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}

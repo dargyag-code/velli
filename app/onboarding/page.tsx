@@ -386,7 +386,7 @@ export default function OnboardingExpressPage() {
 
   if (checking) {
     return (
-      <div className="min-h-screen w-full bg-[#FAFAFA] flex items-center justify-center">
+      <div className="min-h-screen w-full bg-canvas flex items-center justify-center">
         <span className="text-sm font-semibold text-[#52525B]">Preparando tu estudio…</span>
       </div>
     );
@@ -420,7 +420,7 @@ export default function OnboardingExpressPage() {
   ];
 
   return (
-    <div className="min-h-screen w-full bg-[#FAFAFA] text-[#111111] flex flex-col justify-between pb-10">
+    <div className="min-h-screen w-full bg-canvas text-[#111111] flex flex-col justify-between pb-10">
       {/* Cabecera Base Neutra Veli */}
       <header className="bg-white border-b border-[#E4E4E7] pt-7 pb-6 px-5 sm:px-8">
         <div className="max-w-2xl mx-auto">

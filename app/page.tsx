@@ -1552,7 +1552,7 @@ function VelliWorkspaceInner() {
 
   if (!datosListos) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-12">
+      <div className="min-h-screen bg-canvas text-[#111111] pb-12">
         {cabecera}
         <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
           <EsqueletoAtencion
@@ -1564,7 +1564,7 @@ function VelliWorkspaceInner() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] pb-12">
+    <div className="min-h-screen bg-canvas text-[#111111] pb-12">
       {cabecera}
 
       <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
@@ -2786,7 +2786,7 @@ export default function VelliVelvetStudioPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center font-sans text-sm text-[#52525B]">
+        <div className="min-h-screen bg-canvas flex items-center justify-center font-sans text-sm text-[#52525B]">
           Cargando Veli…
         </div>
       }

@@ -215,7 +215,7 @@ function ConfirmacionInner() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-24">
+    <div className="min-h-screen bg-canvas text-[#111111] font-sans pb-24">
       <header className="sticky top-0 z-30 bg-[#FAFAFA]/95 backdrop-blur-md border-b border-[#E4E4E7]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link
@@ -281,7 +281,7 @@ export default function ConfirmacionPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6 font-sans text-sm text-[#52525B]">
+        <div className="min-h-screen bg-canvas flex items-center justify-center p-6 font-sans text-sm text-[#52525B]">
           Verificando estado del pago…
         </div>
       }
