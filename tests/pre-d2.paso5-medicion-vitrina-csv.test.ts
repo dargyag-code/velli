@@ -737,7 +737,7 @@ describe('Paso 5 · #26: duración estimada vs. real en /reportes', () => {
     expect(html).toContain('(+14%)');
     expect(html).toContain('90 → 120 min');
     expect(html).toContain('igual al estimado');
-    expect(html).toContain('text-[#B45309]');
+    expect(html).toContain('text-aviso');
   });
 });
 

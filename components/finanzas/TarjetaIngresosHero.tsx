@@ -1,30 +1,22 @@
 import React from 'react';
-import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
+import {
+  debeCompactarCifraMovil,
+  formatearCopCompacto,
+  formatearCopConMenosReal,
+} from '@/lib/reportes/finanzas';
 
-// Tarjeta hero «Ingresos cobrados» (Figma, Finanzas · Resumen): Cobalto sólido,
-// cifra en blanco, barra proporcional Lima (servicios) / Rosa (tienda) y dos
-// sub-cápsulas azul noche con los montos por canal. Todo el texto va en blanco
-// (o blanco al 85 %) sobre Cobalto.
-
-function MuestrasPigmento() {
-  // Dos siluetas redondeadas tipo muestra de color, en blanco al 7 %.
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 180 160"
-      className="pointer-events-none absolute -bottom-6 -right-4 w-[180px] h-[160px] text-primary-fg opacity-[0.07]"
-    >
-      <rect x="28" y="34" width="104" height="104" rx="28" transform="rotate(-14 80 86)" fill="currentColor" />
-      <rect x="92" y="62" width="84" height="84" rx="24" transform="rotate(12 134 104)" fill="currentColor" />
-    </svg>
-  );
-}
+// Cifra protagonista «Ingresos cobrados» · Dirección «Aire» (`DESIGN.md` §5.7):
+// sobre lienzo blanco (`bg-lienzo border border-borde rounded-tarjeta`), cifra
+// en Inter `48px / 800` (`text-cifra-hero tabular-nums text-tinta`), barra
+// proporcional en series de datos (`serie-1` servicios · `serie-2` tienda) y
+// cero tarjetas oscuras, cero Cobalto hero y cero coral en datos del negocio.
 
 export interface TarjetaIngresosHeroProps {
   /** Total cobrado del periodo: servicios + tienda. */
   totalCop: number;
   serviciosCop: number;
   tiendaCop: number;
+  etiquetaPeriodo?: string;
   cargando?: boolean;
   className?: string;
 }
@@ -33,25 +25,47 @@ export default function TarjetaIngresosHero({
   totalCop,
   serviciosCop,
   tiendaCop,
+  etiquetaPeriodo,
   cargando = false,
   className = '',
 }: TarjetaIngresosHeroProps) {
   const pctServicios = totalCop > 0 ? Math.round((serviciosCop / totalCop) * 100) : 0;
-  const monto = (valor: number) => (cargando ? '…' : formatearPrecioCop(valor));
+  const montoCompleto = (valor: number) => (cargando ? '…' : formatearCopConMenosReal(valor));
+  const textoTotal = montoCompleto(totalCop);
+  const compactarTotalMovil = !cargando && debeCompactarCifraMovil(textoTotal);
+  const textoServicios = montoCompleto(serviciosCop);
+  const textoTienda = montoCompleto(tiendaCop);
 
   return (
     <article
-      className={`relative overflow-hidden rounded-bento border-[1.5px] border-primary bg-primary text-primary-fg p-6 flex flex-col gap-3 ${className}`}
+      className={`rounded-tarjeta border border-borde bg-lienzo p-5 sm:p-6 flex flex-col gap-4 ${className}`}
     >
-      <MuestrasPigmento />
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="m-0 font-sans text-secundario text-tinta-2">
+          {etiquetaPeriodo ? `Ingresos cobrados · ${etiquetaPeriodo}` : 'Ingresos cobrados'}
+        </h2>
+        <span className="text-leyenda text-tinta-2">Solo cobros efectivos · COP</span>
+      </div>
 
-      <h2 className="relative m-0 text-xl font-bold leading-tight">Ingresos cobrados</h2>
-
-      <p className="relative m-0 flex flex-wrap items-baseline gap-x-2">
-        <span className="font-display text-[34px] sm:text-[40px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">
-          {monto(totalCop)}
-        </span>
-        <span className="text-xs font-medium text-primary-fg/85">COP</span>
+      <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+        {compactarTotalMovil ? (
+          <>
+            <span
+              title={`${textoTotal} COP`}
+              className="sm:hidden font-sans text-[36px] font-extrabold leading-none tracking-[-0.03em] text-tinta tabular-nums"
+            >
+              {formatearCopCompacto(totalCop)}
+            </span>
+            <span className="hidden sm:inline font-sans text-cifra-hero text-tinta tabular-nums">
+              {textoTotal}
+            </span>
+          </>
+        ) : (
+          <span className="font-sans text-[36px] sm:text-cifra-hero font-extrabold leading-none tracking-[-0.03em] text-tinta tabular-nums">
+            {textoTotal}
+          </span>
+        )}
+        <span className="text-etiqueta text-tinta-2">COP</span>
       </p>
 
       <div
@@ -61,46 +75,69 @@ export default function TarjetaIngresosHero({
             ? `Servicios ${pctServicios} % · Tienda ${100 - pctServicios} %`
             : 'Sin ingresos en el periodo'
         }
-        className="relative flex gap-1 h-3"
+        className="flex gap-0.5 h-2 rounded-full bg-neutro overflow-hidden"
       >
         {totalCop > 0 ? (
           <>
             {serviciosCop > 0 && (
-              <span className="h-full min-w-3 rounded-full bg-lima" style={{ flexGrow: serviciosCop }} />
+              <span
+                className="h-full min-w-2 bg-serie-1"
+                style={{ flexGrow: serviciosCop }}
+              />
             )}
             {tiendaCop > 0 && (
-              <span className="h-full min-w-3 rounded-full bg-rosa" style={{ flexGrow: tiendaCop }} />
+              <span
+                className="h-full min-w-2 bg-serie-2"
+                style={{ flexGrow: tiendaCop }}
+              />
             )}
           </>
         ) : (
-          <span className="h-full w-full rounded-full bg-primary-fg/20" />
+          <span className="h-full w-full bg-neutro" />
         )}
       </div>
 
-      <div className="relative grid grid-cols-2 gap-3">
-        <div className="rounded-control bg-hero-capsula p-4 flex flex-col gap-1 min-w-0">
-          <span className="inline-flex items-center gap-2 text-[13px] font-medium leading-tight">
-            <span aria-hidden="true" className="w-2 h-2 rounded-full bg-lima shrink-0" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-tarjeta bg-bento border border-borde p-3.5 flex flex-col gap-1 min-w-0">
+          <span className="inline-flex items-center gap-2 text-etiqueta text-tinta-2">
+            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-xs bg-serie-1 shrink-0" />
             Servicios
           </span>
-          <span className="font-display text-lg sm:text-xl font-extrabold leading-tight tabular-nums truncate">
-            {monto(serviciosCop)}
+          <span
+            title={textoServicios}
+            className="font-sans text-cifra-kpi sm:text-cifra-kpi-escritorio text-tinta tabular-nums truncate"
+          >
+            {!cargando && debeCompactarCifraMovil(textoServicios) ? (
+              <>
+                <span className="sm:hidden">{formatearCopCompacto(serviciosCop)}</span>
+                <span className="hidden sm:inline">{textoServicios}</span>
+              </>
+            ) : (
+              textoServicios
+            )}
           </span>
         </div>
-        <div className="rounded-control bg-hero-capsula p-4 flex flex-col gap-1 min-w-0">
-          <span className="inline-flex items-center gap-2 text-[13px] font-medium leading-tight">
-            <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rosa shrink-0" />
+
+        <div className="rounded-tarjeta bg-bento border border-borde p-3.5 flex flex-col gap-1 min-w-0">
+          <span className="inline-flex items-center gap-2 text-etiqueta text-tinta-2">
+            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-xs bg-serie-2 shrink-0" />
             Tienda
           </span>
-          <span className="font-display text-lg sm:text-xl font-extrabold leading-tight tabular-nums truncate">
-            {monto(tiendaCop)}
+          <span
+            title={textoTienda}
+            className="font-sans text-cifra-kpi sm:text-cifra-kpi-escritorio text-tinta tabular-nums truncate"
+          >
+            {!cargando && debeCompactarCifraMovil(textoTienda) ? (
+              <>
+                <span className="sm:hidden">{formatearCopCompacto(tiendaCop)}</span>
+                <span className="hidden sm:inline">{textoTienda}</span>
+              </>
+            ) : (
+              textoTienda
+            )}
           </span>
         </div>
       </div>
-
-      <p className="relative m-0 mt-auto text-xs font-medium text-primary-fg/85">
-        Solo cobros efectivos · COP
-      </p>
     </article>
   );
 }

@@ -3,8 +3,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, Settings, SlidersHorizontal, Store, type LucideIcon } from 'lucide-react';
-import type { AccesoDrawerMas, TonoAccesoDrawer } from '@/lib/organizations';
+import {
+  ArrowUpRight,
+  ChevronRight,
+  LogOut,
+  Settings,
+  SlidersHorizontal,
+  Store,
+  type LucideIcon,
+} from 'lucide-react';
+import type { AccesoDrawerMas } from '@/lib/organizations';
 import type { InsigniaPlan } from '@/lib/subscription/plans';
 import { signOut } from '@/lib/profile';
 import { showToast } from '@/lib/toast';
@@ -12,18 +20,10 @@ import { friendlyError } from '@/lib/errors';
 import InsigniaPlanEstudio from '@/components/v2/InsigniaPlanEstudio';
 
 // ══════════════════════════════════════════════════════════════════════════
-// Drawer «Más» (móvil, Veli · Estudio Pop): bottom sheet sobre la barra
-// inferior, con el estudio y su plan, una grilla Bento 2×2 de accesos
-// secundarios y «Cerrar sesión». La barra sigue visible debajo, con «Más»
-// activo; tocar fuera, pulsar Escape o volver a tocar «Más» lo cierra.
+// Drawer «Más» (móvil, Veli · Dirección «Aire» `DESIGN.md` §5.1): hoja inferior
+// (`rounded-t-hoja bg-lienzo shadow-flotante`) con filas limpias de lista de
+// 56px estilo menú de Notion y «Cerrar sesión» secundario al pie.
 // ══════════════════════════════════════════════════════════════════════════
-
-const FONDO_TONO: Record<TonoAccesoDrawer, string> = {
-  cielo: 'bg-cielo',
-  mantequilla: 'bg-mantequilla-suave',
-  menta: 'bg-menta-suave',
-  rosa: 'bg-rosa-suave',
-};
 
 const ICONO_ACCESO: Record<AccesoDrawerMas['key'], LucideIcon> = {
   vitrina: Store,
@@ -61,8 +61,6 @@ export default function DrawerMas({ id, nombreEstudio, insignia, accesos, onCerr
     const alPresionarTecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCerrar(true);
     };
-    // El Drawer solo existe en móvil: si la ventana pasa a escritorio, se
-    // cierra para no dejar el scroll bloqueado.
     const escritorio = window.matchMedia('(min-width: 1024px)');
     const alCambiarAncho = (e: MediaQueryListEvent) => {
       if (e.matches) onCerrar(false);
@@ -93,36 +91,37 @@ export default function DrawerMas({ id, nombreEstudio, insignia, accesos, onCerr
       <div
         aria-hidden="true"
         onClick={() => onCerrar(true)}
-        className="lg:hidden fixed inset-0 z-40 bg-ink/[0.24] veli-fade-enter"
+        className="lg:hidden fixed inset-0 z-40 bg-tinta/30 veli-fade-enter"
       />
       <div
         ref={hojaRef}
         id={id}
         role="dialog"
+        aria-modal="true"
         aria-labelledby={tituloId}
         tabIndex={-1}
-        className="lg:hidden fixed inset-x-0 z-50 mx-auto w-full max-w-[480px] bottom-[var(--veli-barra-movil-h)] max-h-[calc(100dvh_-_var(--veli-barra-movil-h)_-_24px)] overflow-y-auto rounded-t-[24px] border-[1.5px] border-b-0 border-border bg-surface p-5 flex flex-col gap-4 outline-none veli-sheet-enter"
+        className="lg:hidden fixed inset-x-0 z-50 mx-auto w-full max-w-[480px] bottom-[var(--veli-barra-movil-h)] max-h-[calc(100dvh_-_var(--veli-barra-movil-h)_-_24px)] overflow-y-auto rounded-t-hoja border border-b-0 border-borde bg-lienzo shadow-flotante pt-3 pb-[env(safe-area-inset-bottom)] flex flex-col outline-none veli-sheet-enter"
       >
-        <div className="flex justify-center" aria-hidden="true">
-          <span className="block h-1 w-10 rounded-full bg-lavanda" />
+        <div className="flex justify-center pb-2.5" aria-hidden="true">
+          <span className="block h-1 w-10 rounded-full bg-borde" />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3 px-4 pb-3 border-b border-borde">
           <div className="min-w-0 flex-1">
             <h2
               id={tituloId}
-              className="m-0 font-display text-[22px] font-extrabold leading-tight tracking-[-0.01em] text-ink truncate"
+              className="m-0 font-sans text-titulo-seccion text-tinta truncate"
             >
               {nombreEstudio}
             </h2>
-            <p className="m-0 mt-0.5 text-[11px] font-medium leading-[1.4] text-ink-muted">
-              Tu estudio, a tu manera
+            <p className="m-0 mt-0.5 text-leyenda text-tinta-2">
+              Accesos del estudio
             </p>
           </div>
           {insignia && <InsigniaPlanEstudio insignia={insignia} className="shrink-0" />}
         </div>
 
-        <nav aria-label="Más opciones" className="grid grid-cols-2 gap-3">
+        <nav aria-label="Más opciones" className="divide-y divide-borde">
           {accesos.map((acceso) => {
             const Icono = ICONO_ACCESO[acceso.key];
             return (
@@ -132,31 +131,40 @@ export default function DrawerMas({ id, nombreEstudio, insignia, accesos, onCerr
                 target={acceso.externo ? '_blank' : undefined}
                 rel={acceso.externo ? 'noopener noreferrer' : undefined}
                 onClick={() => onCerrar(false)}
-                className={`tactil-ficha min-h-[140px] p-3 rounded-bento border-[1.5px] border-border flex flex-col items-start gap-2 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${FONDO_TONO[acceso.tono]}`}
+                className="h-14 min-h-14 px-4 flex items-center justify-between gap-3 bg-lienzo hover:bg-bento text-tinta no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tinta"
               >
-                <span className="w-8 h-8 rounded-control bg-surface flex items-center justify-center text-cielo-ink shrink-0">
-                  <Icono size={20} aria-hidden />
+                <span className="min-w-0 flex items-center gap-3">
+                  <Icono size={18} strokeWidth={1.75} aria-hidden className="text-tinta-2 shrink-0" />
+                  <span className="min-w-0 truncate text-cuerpo font-medium text-tinta">
+                    {acceso.label}
+                  </span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[13px] font-semibold leading-[1.4] text-ink">
-                  {acceso.label}
-                  {acceso.externo && <ArrowUpRight size={14} aria-hidden className="shrink-0" />}
-                </span>
-                <span className="text-[11px] font-medium leading-[1.4] text-ink-muted">
-                  {acceso.descripcion}
+                <span className="inline-flex items-center gap-2 text-tinta-2 shrink-0">
+                  <span className="text-leyenda text-tinta-2 truncate max-w-[140px]">
+                    {acceso.descripcion}
+                  </span>
+                  {acceso.externo ? (
+                    <ArrowUpRight size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+                  ) : (
+                    <ChevronRight size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+                  )}
                 </span>
               </Link>
             );
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={cerrarSesion}
-          disabled={cerrandoSesion}
-          className="h-11 w-full shrink-0 rounded-full border-[1.5px] border-border bg-surface text-[13px] font-semibold text-ink cursor-pointer transition-colors hover:bg-canvas disabled:opacity-60 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          {cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}
-        </button>
+        <div className="p-4 border-t border-borde">
+          <button
+            type="button"
+            onClick={cerrarSesion}
+            disabled={cerrandoSesion}
+            className="h-11 min-h-[44px] w-full shrink-0 rounded-control border border-borde-control bg-lienzo hover:bg-bento text-secundario font-semibold text-tinta inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:bg-neutro disabled:border-borde disabled:text-tinta-2 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+          >
+            <LogOut size={16} strokeWidth={1.75} aria-hidden />
+            <span>{cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}</span>
+          </button>
+        </div>
       </div>
     </>
   );

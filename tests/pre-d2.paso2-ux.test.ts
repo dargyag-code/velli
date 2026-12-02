@@ -613,7 +613,7 @@ describe('Paso 2 · #12 (parcial) y #15: Reportes con conteos reales y textos cl
     expect(fuente).not.toContain('{item.margenPct}% estudio');
     expect(fuente).not.toContain("'Sin WhatsApp registrado'");
     expect(fuente).toMatch(
-      /href="\/configuracion\/precios\?pestana=comisiones"[\s\S]{0,400}bg-white hover:bg-\[#F4F4F5\] border border-\[#E4E4E7\] text-\[#52525B\]/
+      /href="\/configuracion\/precios\?pestana=comisiones"[\s\S]{0,400}bg-lienzo hover:bg-bento border border-borde-control text-tinta-2/
     );
     // Paso 4 (#24): la consulta incluye las especialidades activas del salón híbrido.
     expect(fuente).toContain(

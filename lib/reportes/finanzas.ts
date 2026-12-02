@@ -190,16 +190,116 @@ export function construirEvolucionIngresos(
   };
 }
 
-/** Monto corto para ejes y etiquetas: "$950", "$350 mil", "$1,4 M". */
+/**
+ * Monto corto para ejes y mosaicos compactos en móvil (`DESIGN.md` §3.3):
+ * `"$950"`, `"$350 mil"`, `"$1,4 M"`, `"−$350 mil"` (signo menos real U+2212 `−`).
+ */
 export function formatearCopCompacto(valor: number): string {
   const v = Math.round(Number.isFinite(valor) ? valor : 0);
-  const signo = v < 0 ? '-' : '';
+  const signo = v < 0 ? '\u2212' : '';
   const absoluto = Math.abs(v);
   if (absoluto < 1_000) return `${signo}$${absoluto}`;
   if (absoluto < 1_000_000) {
     return `${signo}$${(Math.round(absoluto / 100) / 10).toLocaleString('es-CO')} mil`;
   }
   return `${signo}$${(Math.round(absoluto / 100_000) / 10).toLocaleString('es-CO')} M`;
+}
+
+/**
+ * Formatea un monto COP completo garantizando el signo menos tipográfico real
+ * U+2212 (`−`) en valores negativos (`DESIGN.md` §3.3).
+ */
+export function formatearCopConMenosReal(valor: number): string {
+  const v = Math.round(Number.isFinite(valor) ? valor : 0);
+  const signo = v < 0 ? '\u2212' : '';
+  return `${signo}$${Math.abs(v).toLocaleString('es-CO')}`;
+}
+
+/**
+ * Si una cifra COP formateada supera 11 caracteres en un mosaico móvil de 2
+ * columnas, debe compactarse (`$12,5 M`, `$840 mil`) con el valor completo
+ * accesible (`DESIGN.md` §3.3).
+ */
+export function debeCompactarCifraMovil(textoFormateado: string): boolean {
+  return textoFormateado.trim().length > 11;
+}
+
+export interface DeltaFormateadoFinanzas {
+  texto: string;
+  claseColor: 'text-exito' | 'text-error' | 'text-tinta-2';
+}
+
+/**
+ * Formatea un delta porcentual con `↑` / `↓` (nunca `▲` / `▼`) y color según el
+ * significado del negocio (`subirEsBueno = false` para costos/gastos).
+ */
+export function formatearDeltaFinanzas(
+  deltaPct: number | null,
+  subirEsBueno = true
+): DeltaFormateadoFinanzas | null {
+  if (deltaPct === null || !Number.isFinite(deltaPct)) return null;
+  const redondeado = Math.round(deltaPct * 10) / 10;
+  if (redondeado === 0) {
+    return { texto: '0 %', claseColor: 'text-tinta-2' };
+  }
+  const sube = redondeado > 0;
+  const flecha = sube ? '↑' : '↓';
+  const magnitud = Math.abs(redondeado).toLocaleString('es-CO');
+  const esPositivoNegocio = subirEsBueno ? sube : !sube;
+  return {
+    texto: `${flecha} ${magnitud} %`,
+    claseColor: esPositivoNegocio ? 'text-exito' : 'text-error',
+  };
+}
+
+export interface GeometriaSparkline {
+  puntosPolyline: string;
+  ultimoX: number;
+  ultimoY: number;
+}
+
+/**
+ * Normaliza una serie numérica a coordenadas SVG para sparkline de 12 puntos
+ * (`DESIGN.md` §5.7): trazo en `stroke-borde-control` y punto final en `fill-serie-1`.
+ */
+export function construirGeometriaSparkline(
+  valores: readonly number[],
+  ancho = 96,
+  alto = 28
+): GeometriaSparkline {
+  const serie =
+    valores.length >= 2
+      ? valores.slice(-12)
+      : valores.length === 1
+        ? [valores[0], valores[0]]
+        : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+  const padX = 4;
+  const padY = 4;
+  const wUtil = Math.max(1, ancho - padX * 2);
+  const hUtil = Math.max(1, alto - padY * 2);
+  const min = Math.min(...serie);
+  const max = Math.max(...serie);
+  const rango = max - min;
+
+  const coords = serie.map((v, idx) => {
+    const x = padX + (idx / Math.max(1, serie.length - 1)) * wUtil;
+    const y =
+      rango === 0
+        ? padY + hUtil / 2
+        : padY + hUtil - ((v - min) / rango) * hUtil;
+    return {
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+    };
+  });
+
+  const ultimo = coords[coords.length - 1];
+  return {
+    puntosPolyline: coords.map((c) => `${c.x},${c.y}`).join(' '),
+    ultimoX: ultimo.x,
+    ultimoY: ultimo.y,
+  };
 }
 
 // ── Top de ventas ──────────────────────────────────────────────────────────

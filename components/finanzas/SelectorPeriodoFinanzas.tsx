@@ -3,8 +3,9 @@
 import React from 'react';
 import { OPCIONES_PERIODO_REPORTES, type PeriodoReportes } from '@/lib/reportes/periodos';
 
-// Selector de periodo (Figma «Periodo financiero»): píldora crema con borde y
-// la opción activa en Obsidiana con texto blanco.
+// Selector de periodo financiero · Dirección «Aire» (`DESIGN.md` §5.2 y §5.7):
+// control segmentado sobre `bg-neutro` con opción activa en `bg-lienzo border-borde-control`
+// y objetivo táctil ≥ 44px.
 
 export default function SelectorPeriodoFinanzas({
   periodo,
@@ -17,7 +18,7 @@ export default function SelectorPeriodoFinanzas({
     <div
       role="group"
       aria-label="Periodo"
-      className="flex w-full sm:w-auto sm:inline-flex items-center gap-1 p-1 rounded-full bg-crema border-[1.5px] border-border"
+      className="flex w-full sm:w-auto sm:inline-flex items-center gap-1 p-1 rounded-control bg-neutro overflow-x-auto v-noscroll"
     >
       {OPCIONES_PERIODO_REPORTES.map((opcion) => {
         const activo = periodo === opcion.key;
@@ -27,10 +28,10 @@ export default function SelectorPeriodoFinanzas({
             type="button"
             onClick={() => onCambiar(opcion.key)}
             aria-pressed={activo}
-            className={`flex-1 sm:flex-none h-8 px-3.5 rounded-full border-0 text-xs leading-none whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`flex-1 sm:flex-none min-h-[44px] h-11 px-3.5 rounded-control text-secundario leading-none whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta ${
               activo
-                ? 'bg-ink text-white font-semibold'
-                : 'bg-transparent text-ink-muted font-medium hover:text-ink'
+                ? 'bg-lienzo border border-borde-control text-tinta font-semibold'
+                : 'bg-transparent border border-transparent text-tinta-2 font-medium hover:text-tinta'
             }`}
           >
             {opcion.label}

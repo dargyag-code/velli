@@ -105,7 +105,7 @@ const ICONOS_RANURA: Record<Exclude<ClaveRanuraBarraMovil, 'workspace'>, LucideI
 };
 
 const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta';
 
 export interface VelvetTopHeaderProps {
   nombreSalon?: string;
@@ -122,12 +122,19 @@ export interface VelvetTopHeaderProps {
    * trabajo se llama "Atención" a secas y usa un ícono neutro.
    */
   verticalesActivasOrganizacion?: readonly VerticalSalon[] | null;
+  /**
+   * Si la pantalla actual ya tiene su propia acción coral primaria (p. ej.
+   * Agenda → «Nueva cita»), «Abrir atención» pasa a estilo secundario para
+   * mantener una sola acción coral por vista (`DESIGN.md` §5.1).
+   */
+  accionPrimariaEnPagina?: boolean;
 }
 
 /**
- * Shell autenticado de Veli · Estudio Pop: sidebar de escritorio (240px,
- * recogible a 72px), cabecera con «Mi vitrina ↗» y «Abrir atención», barra
- * inferior móvil por rol y Drawer «Más».
+ * Shell autenticado de Veli · Dirección «Aire» (DESIGN.md §5.1): sidebar de
+ * escritorio (240px en bento con borde derecho de 1px, recogible a 72px),
+ * cabecera blanca de 56px con «Mi vitrina ↗» y «Abrir atención», barra
+ * inferior móvil de 56px + área segura y Drawer «Más» estilo menú de Notion.
  */
 export default function VelvetTopHeader({
   nombreSalon: nombreProp,
@@ -135,6 +142,7 @@ export default function VelvetTopHeader({
   rolOrganizacion: rolProp,
   verticalOrganizacion: verticalProp,
   verticalesActivasOrganizacion: verticalesProp,
+  accionPrimariaEnPagina,
 }: VelvetTopHeaderProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -353,13 +361,19 @@ export default function VelvetTopHeader({
     return href ? isTabActive(href) : false;
   };
 
+  // Regla de una sola acción coral por vista (`DESIGN.md` §5.1): en pantallas
+  // con su propia acción primaria en coral (como Agenda → «Nueva cita» o el
+  // espacio de Atención), el botón global de la cabecera pasa a secundario.
+  const vistaConAccionCoralPropia =
+    accionPrimariaEnPagina ?? (pathname === '/' || isTabActive('/agenda'));
+
   const claseItemSidebar = (activo: boolean) =>
-    `h-11 flex items-center ${
-      collapsed ? 'justify-center px-0' : 'gap-3 pl-3 pr-2'
-    } text-[13px] font-medium leading-[1.4] no-underline transition-colors ${FOCO_VISIBLE} ${
+    `group h-10 min-h-[40px] flex items-center rounded-control ${
+      collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+    } text-secundario no-underline transition-colors ${FOCO_VISIBLE} ${
       activo
-        ? 'rounded-control bg-cielo text-cielo-ink'
-        : 'rounded-[8px] text-ink hover:bg-canvas'
+        ? 'bg-neutro text-tinta font-semibold'
+        : 'text-tinta-2 hover:bg-neutro hover:text-tinta font-medium'
     }`;
 
   return (
@@ -367,41 +381,41 @@ export default function VelvetTopHeader({
       {/* ── SIDEBAR DE ESCRITORIO (240px / 72px recogido) ───────────────── */}
       <aside
         aria-label="Menú lateral"
-        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col bg-surface border-r-[1.5px] border-border pt-7 pb-6 transition-[width] duration-150 ${
-          collapsed ? 'w-[72px] px-3' : 'w-[240px] px-4'
+        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col bg-bento border-r border-borde pt-5 pb-4 transition-[width] duration-150 ${
+          collapsed ? 'w-[72px] px-3' : 'w-[240px] px-3.5'
         }`}
       >
-        <div className="flex-1 min-h-0 overflow-y-auto v-noscroll flex flex-col gap-2">
+        <div className="flex-1 min-h-0 overflow-y-auto v-noscroll flex flex-col gap-3">
           <Link
             href="/"
-            className={`no-underline mb-2 rounded-[8px] ${FOCO_VISIBLE} ${
+            className={`no-underline rounded-control ${FOCO_VISIBLE} ${
               collapsed ? 'self-center' : 'self-start px-1'
             }`}
           >
-            {collapsed ? <VeliMarcaCompacta size={36} /> : <VeliWordmark size={32} />}
+            {collapsed ? <VeliMarcaCompacta size={36} /> : <VeliWordmark size={26} />}
           </Link>
 
           {!collapsed && (
-            <div className="rounded-[8px] bg-canvas p-3 flex flex-col items-start gap-1">
-              <span className="block w-full text-sm font-semibold leading-[1.4] text-ink truncate">
+            <div className="rounded-tarjeta bg-lienzo border border-borde p-3 flex flex-col items-start gap-0.5">
+              <span className="block w-full text-secundario font-semibold text-tinta truncate">
                 {nombreEfectivo}
               </span>
-              <span className="block w-full text-xs font-medium leading-[1.4] text-ink-muted truncate">
+              <span className="block w-full text-leyenda text-tinta-2 truncate">
                 {ciudadEfectiva}
               </span>
               {mostrarPlanes && insigniaPlan && (
-                <InsigniaPlanEstudio insignia={insigniaPlan} className="mt-1" />
+                <InsigniaPlanEstudio insignia={insigniaPlan} className="mt-1.5" />
               )}
             </div>
           )}
 
-          <nav aria-label="Navegación principal" className="flex flex-col gap-2">
+          <nav aria-label="Navegación principal" className="flex flex-col gap-3">
             {gruposNavegacion.map((grupo, indice) => (
-              <div key={grupo.grupo} className="flex flex-col gap-2">
+              <div key={grupo.grupo} className="flex flex-col gap-1">
                 {collapsed ? (
-                  indice > 0 && <span aria-hidden="true" className="mx-auto my-1 h-px w-6 bg-border" />
+                  indice > 0 && <span aria-hidden="true" className="mx-auto my-1 h-px w-6 bg-borde" />
                 ) : (
-                  <span className="px-1 pt-2 text-[10px] font-semibold leading-[1.4] text-ink-muted">
+                  <span className="px-2.5 pt-1 pb-0.5 text-leyenda text-tinta-2">
                     {grupo.etiqueta}
                   </span>
                 )}
@@ -417,8 +431,12 @@ export default function VelvetTopHeader({
                       className={claseItemSidebar(active)}
                     >
                       <Icon
-                        size={20}
-                        className={active ? 'text-cielo-ink shrink-0' : 'text-ink-muted shrink-0'}
+                        size={18}
+                        className={
+                          active
+                            ? 'text-coral shrink-0'
+                            : 'text-tinta-2 group-hover:text-tinta shrink-0 transition-colors'
+                        }
                       />
                       {!collapsed && <span className="truncate">{tab.label}</span>}
                     </Link>
@@ -429,7 +447,7 @@ export default function VelvetTopHeader({
           </nav>
         </div>
 
-        <div className="pt-3 flex flex-col gap-2">
+        <div className="pt-3 border-t border-borde flex flex-col gap-1.5">
           <Link
             href="/configuracion"
             title={collapsed ? etiquetaCuenta : undefined}
@@ -437,8 +455,12 @@ export default function VelvetTopHeader({
             className={claseItemSidebar(cuentaActiva)}
           >
             <IconoCuenta
-              size={20}
-              className={cuentaActiva ? 'text-cielo-ink shrink-0' : 'text-ink-muted shrink-0'}
+              size={18}
+              className={
+                cuentaActiva
+                  ? 'text-coral shrink-0'
+                  : 'text-tinta-2 group-hover:text-tinta shrink-0 transition-colors'
+              }
             />
             {!collapsed && <span className="truncate">{etiquetaCuenta}</span>}
           </Link>
@@ -448,9 +470,9 @@ export default function VelvetTopHeader({
             onClick={toggleCollapsed}
             title={collapsed ? 'Expandir menú' : 'Recoger menú'}
             aria-label={collapsed ? 'Expandir menú' : 'Recoger menú'}
-            className={`h-8 rounded-[8px] flex items-center ${
-              collapsed ? 'justify-center' : 'gap-1 px-1'
-            } bg-transparent border-0 text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer transition-colors ${FOCO_VISIBLE}`}
+            className={`h-9 rounded-control flex items-center ${
+              collapsed ? 'justify-center' : 'gap-1.5 px-2.5'
+            } bg-transparent border-0 text-leyenda text-tinta-2 hover:bg-neutro hover:text-tinta cursor-pointer transition-colors ${FOCO_VISIBLE}`}
           >
             {collapsed ? (
               <PanelLeftOpen size={16} aria-hidden />
@@ -464,22 +486,22 @@ export default function VelvetTopHeader({
         </div>
       </aside>
 
-      {/* ── CABECERA (72px escritorio · 64px móvil) ────────────────────── */}
-      <header className="sticky top-0 z-30 h-16 lg:h-[72px] bg-surface border-b-[1.5px] border-border px-4 lg:px-8 flex items-center justify-between lg:justify-end gap-3 lg:gap-6">
-        <div className="lg:hidden flex items-center gap-3 min-w-0">
-          <Link href="/" className={`no-underline shrink-0 rounded-[8px] ${FOCO_VISIBLE}`}>
-            <VeliWordmark size={26} />
+      {/* ── CABECERA (56px escritorio y móvil · DESIGN.md §5.1) ────────── */}
+      <header className="sticky top-0 z-30 h-14 bg-lienzo border-b border-borde px-4 lg:px-8 flex items-center justify-between lg:justify-end gap-3">
+        <div className="lg:hidden flex items-center gap-2.5 min-w-0">
+          <Link href="/" className={`no-underline shrink-0 rounded-control ${FOCO_VISIBLE}`}>
+            <VeliWordmark size={23} />
           </Link>
-          <span className="text-[13px] font-medium text-ink-muted truncate">{nombreEfectivo}</span>
+          <span className="text-secundario text-tinta-2 truncate">{nombreEfectivo}</span>
         </div>
 
-        <div className="flex items-center gap-4 lg:gap-6 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {mostrarAccesoVitrinaTop && (
             <Link
               href={hrefVitrinaRapida}
               target={slugLocal ? '_blank' : undefined}
               rel={slugLocal ? 'noopener noreferrer' : undefined}
-              className={`inline-flex items-center gap-1 rounded-[8px] text-[13px] font-semibold text-ink no-underline transition-colors hover:text-primary ${FOCO_VISIBLE}`}
+              className={`h-10 px-3.5 inline-flex items-center gap-1.5 rounded-control bg-lienzo hover:bg-bento border border-borde-control text-secundario font-medium text-tinta no-underline transition-colors ${FOCO_VISIBLE}`}
             >
               <span>Mi vitrina</span>
               <ArrowUpRight size={15} aria-hidden />
@@ -488,7 +510,11 @@ export default function VelvetTopHeader({
 
           <Link
             href={pathname === '/' ? '/agenda' : '/'}
-            className={`tactil hidden lg:inline-flex h-10 px-5 items-center gap-2 rounded-full bg-primary border-primary-lip text-primary-fg text-[13px] font-bold no-underline hover:bg-primary-hover ${FOCO_VISIBLE}`}
+            className={`hidden lg:inline-flex h-10 px-4 items-center gap-2 rounded-control no-underline transition-colors ${FOCO_VISIBLE} ${
+              vistaConAccionCoralPropia
+                ? 'bg-lienzo hover:bg-bento border border-borde-control text-tinta text-secundario font-semibold'
+                : 'bg-coral-600 hover:bg-coral-700 text-white text-boton'
+            }`}
           >
             {pathname === '/' ? (
               <>
@@ -518,21 +544,27 @@ export default function VelvetTopHeader({
         />
       )}
 
-      {/* ── BARRA INFERIOR MÓVIL (5 ranuras · 4 para especialistas) ─────── */}
+      {/* ── BARRA INFERIOR MÓVIL (56px + safe-area · 5 o 4 ranuras) ─────── */}
       <nav
         aria-label="Navegación móvil"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-surface border-t-[1.5px] border-border px-2 pt-2.5 pb-[max(18px,env(safe-area-inset-bottom))] flex items-start gap-1"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-lienzo border-t border-borde px-1 pb-[env(safe-area-inset-bottom)] flex items-stretch"
       >
         {ranurasMovil.map((ranura) => {
           const Icon = iconoRanura(ranura.key);
           const activa = ranuraActiva(ranura.key, ranura.href);
-          const clase = `flex-1 min-w-0 h-[54px] rounded-control flex flex-col items-center justify-center gap-1 no-underline border-0 cursor-pointer transition-colors ${FOCO_VISIBLE} ${
-            activa ? 'bg-cielo text-cielo-ink font-semibold' : 'bg-transparent text-ink-muted font-medium'
+          const clase = `flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-1 no-underline bg-transparent border-0 cursor-pointer transition-colors ${FOCO_VISIBLE} ${
+            activa ? 'text-tinta font-semibold' : 'text-tinta-2 hover:text-tinta font-medium'
           }`;
           const contenido = (
             <>
-              <Icon size={22} />
-              <span className="text-[11px] leading-none truncate max-w-full px-0.5">{ranura.label}</span>
+              <Icon size={20} className={activa ? 'text-coral' : 'text-tinta-2'} />
+              <span
+                className={`text-[11px] leading-none truncate max-w-full px-0.5 ${
+                  activa ? 'text-tinta font-semibold' : 'text-tinta-2'
+                }`}
+              >
+                {ranura.label}
+              </span>
             </>
           );
           if (ranura.href === null) {

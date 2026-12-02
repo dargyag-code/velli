@@ -3,12 +3,12 @@
 import React, { useRef } from 'react';
 import { PESTANAS_FINANZAS, type PestanaFinanzas } from '@/lib/reportes/finanzas';
 
-// Control segmentado de las 4 pestañas de Finanzas (Figma «Pestañas
-// ejecutivas»): fondo Cielo Cobalto en píldora y la activa en Cobalto táctil
-// con texto blanco. En móvil es una sola fila con scroll horizontal.
+// Pestañas de sub-sección de Finanzas · Dirección «Aire» (`DESIGN.md` §5.2 y §5.7):
+// subrayado coral de 2px (`border-coral`) en la pestaña activa sobre divisor
+// `border-b border-borde`, con objetivo táctil ≥ 44px y navegación por flechas.
 
 const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+  'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tinta';
 
 export function idPestanaFinanzas(pestana: PestanaFinanzas): string {
   return `finanzas-pestana-${pestana}`;
@@ -38,7 +38,7 @@ export default function PestanasFinanzas({
     <div
       role="tablist"
       aria-label="Secciones de Finanzas"
-      className="flex gap-1 p-1 rounded-full bg-cielo overflow-x-auto v-noscroll"
+      className="flex items-stretch gap-5 sm:gap-7 border-b border-borde overflow-x-auto v-noscroll"
     >
       {PESTANAS_FINANZAS.map((pestana, indice) => {
         const activo = pestana.key === activa;
@@ -63,10 +63,10 @@ export default function PestanasFinanzas({
               else return;
               e.preventDefault();
             }}
-            className={`shrink-0 lg:flex-1 h-9 px-4 rounded-full text-[13px] leading-none whitespace-nowrap cursor-pointer transition-colors ${FOCO_VISIBLE} ${
+            className={`shrink-0 min-h-[44px] h-11 px-1 -mb-px bg-transparent border-0 border-b-2 text-secundario whitespace-nowrap cursor-pointer transition-colors ${FOCO_VISIBLE} ${
               activo
-                ? 'tactil bg-primary border-primary-lip text-primary-fg font-semibold hover:bg-primary-hover'
-                : 'bg-transparent border-0 text-ink-muted font-medium hover:text-ink'
+                ? 'border-coral text-tinta font-semibold'
+                : 'border-transparent text-tinta-2 font-medium hover:text-tinta'
             }`}
           >
             {pestana.label}

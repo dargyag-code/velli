@@ -21,9 +21,13 @@ import {
 import {
   PESTANAS_FINANZAS,
   construirEvolucionIngresos,
+  construirGeometriaSparkline,
   construirTopVentas,
+  debeCompactarCifraMovil,
   escalaGraficaCop,
   formatearCopCompacto,
+  formatearCopConMenosReal,
+  formatearDeltaFinanzas,
   formatearFechaCorta,
   inicialesNombre,
   liquidacionesDelPeriodo,
@@ -204,7 +208,7 @@ describe('Finanzas · evolución de ingresos', () => {
     expect(pocoHistorial.tramos.map((t) => t.etiqueta)).toEqual(['jul', 'ago', 'sep', 'oct', 'nov', 'dic']);
   });
 
-  it('eje con tope redondo y montos cortos', () => {
+  it('eje con tope redondo, montos cortos, signo menos real U+2212 y deltas ↑/↓', () => {
     expect(escalaGraficaCop(330_000)).toBe(350_000);
     expect(escalaGraficaCop(1_490_000)).toBe(1_500_000);
     expect(escalaGraficaCop(45_000)).toBe(45_000);
@@ -214,6 +218,47 @@ describe('Finanzas · evolución de ingresos', () => {
     expect(formatearCopCompacto(175_000)).toBe('$175 mil');
     expect(formatearCopCompacto(1_370_000)).toBe('$1,4 M');
     expect(formatearCopCompacto(0)).toBe('$0');
+
+    // Signo menos tipográfico real U+2212 («−»), nunca guion ASCII («-»)
+    expect(formatearCopCompacto(-950)).toBe('−$950');
+    expect(formatearCopCompacto(-350_000)).toBe('−$350 mil');
+    expect(formatearCopCompacto(-1_370_000)).toBe('−$1,4 M');
+    expect(formatearCopCompacto(-350_000)).not.toContain('-');
+    expect(formatearCopConMenosReal(-125_000)).toBe('−$125.000');
+    expect(formatearCopConMenosReal(125_000)).toBe('$125.000');
+
+    // Compactación automática en móvil cuando supera 11 caracteres (`DESIGN.md` §3.3)
+    expect(debeCompactarCifraMovil('$840.000')).toBe(false);
+    expect(debeCompactarCifraMovil('$12.480.000')).toBe(false);
+    expect(debeCompactarCifraMovil('$124.800.000')).toBe(true);
+    expect(debeCompactarCifraMovil('−$12.480.000')).toBe(true);
+
+    // Deltas con ↑ / ↓ (nunca ▲ / ▼) y semántica de negocio
+    expect(formatearDeltaFinanzas(18.4, true)).toEqual({
+      texto: '↑ 18,4 %',
+      claseColor: 'text-exito',
+    });
+    expect(formatearDeltaFinanzas(-6.2, true)).toEqual({
+      texto: '↓ 6,2 %',
+      claseColor: 'text-error',
+    });
+    // Subir gastos/costos es `error`; bajarlos es `exito`
+    expect(formatearDeltaFinanzas(12.5, false)).toEqual({
+      texto: '↑ 12,5 %',
+      claseColor: 'text-error',
+    });
+    expect(formatearDeltaFinanzas(-8, false)).toEqual({
+      texto: '↓ 8 %',
+      claseColor: 'text-exito',
+    });
+    expect(formatearDeltaFinanzas(0, true)).toEqual({
+      texto: '0 %',
+      claseColor: 'text-tinta-2',
+    });
+
+    const spark = construirGeometriaSparkline([10, 20, 15, 30], 88, 24);
+    expect(spark.puntosPolyline.split(' ')).toHaveLength(4);
+    expect(spark.ultimoX).toBe(84);
   });
 
   it('top 5 junta servicios y productos de mayor a menor, sin los que no facturan', () => {
@@ -313,36 +358,47 @@ describe('Finanzas · equipo, liquidaciones e insumos verificados', () => {
 // 4. Componentes de Finanzas
 // ══════════════════════════════════════════════════════════════════════════
 
-describe('Finanzas · componentes Estudio Pop', () => {
-  it('Hero «Ingresos cobrados»: Cobalto, cifra en Bricolage, barra Lima/Rosa y sub-cápsulas', async () => {
+describe('Finanzas · componentes Dirección «Aire»', () => {
+  it('Hero «Ingresos cobrados»: sobre blanco en Inter tabular-nums, barra serie-1/serie-2 y cero tarjetas oscuras o coral', async () => {
     const { default: TarjetaIngresosHero } = await import('@/components/finanzas/TarjetaIngresosHero');
     const html = renderToStaticMarkup(
-      createElement(TarjetaIngresosHero, { totalCop: 1_370_000, serviciosCop: 1_190_000, tiendaCop: 180_000 })
+      createElement(TarjetaIngresosHero, {
+        totalCop: 1_370_000,
+        serviciosCop: 1_190_000,
+        tiendaCop: 180_000,
+      })
     );
     expect(html).toContain('Ingresos cobrados');
-    expect(html).toMatch(/font-display[^"]*font-extrabold[^"]*tabular-nums[^"]*">\$1\.370\.000</);
+    expect(html).toMatch(/text-cifra-hero[^"]*text-tinta tabular-nums[^"]*">\$1\.370\.000</);
     expect(html).toContain('>COP<');
     expect(html).toContain('Solo cobros efectivos · COP');
     expect(html).toContain('aria-label="Servicios 87 % · Tienda 13 %"');
-    expect(html).toMatch(/class="[^"]*bg-lima[^"]*" style="flex-grow:1190000"/);
-    expect(html).toMatch(/class="[^"]*bg-rosa[^"]*" style="flex-grow:180000"/);
-    expect(html.match(/bg-hero-capsula/g)).toHaveLength(2);
+    expect(html).toMatch(/class="[^"]*bg-serie-1[^"]*" style="flex-grow:1190000"/);
+    expect(html).toMatch(/class="[^"]*bg-serie-2[^"]*" style="flex-grow:180000"/);
     expect(html).toContain('$1.190.000');
     expect(html).toContain('$180.000');
-    // Sobre Cobalto, todo el texto en blanco o blanco al 85 %.
-    expect(html).toMatch(/^<article class="[^"]*bg-primary text-primary-fg/);
-    expect(html).not.toMatch(/text-ink\b|text-ink-muted/);
+    expect(html).toMatch(/^<article class="rounded-tarjeta border border-borde bg-lienzo/);
+    expect(html).not.toMatch(/bg-primary|bg-coral|bg-tinta/);
+
+    // Compactación en móvil cuando supera 11 caracteres ($124.800.000 = 12 chars)
+    const grande = renderToStaticMarkup(
+      createElement(TarjetaIngresosHero, {
+        totalCop: 124_800_000,
+        serviciosCop: 120_000_000,
+        tiendaCop: 4_800_000,
+      })
+    );
+    expect(grande).toContain('$124,8 M');
+    expect(grande).toContain('$124.800.000');
 
     const vacio = renderToStaticMarkup(
       createElement(TarjetaIngresosHero, { totalCop: 0, serviciosCop: 0, tiendaCop: 0 })
     );
     expect(vacio).toContain('Sin ingresos en el periodo');
-    // Sin ingresos no hay segmentos proporcionales: solo el carril vacío.
     expect(vacio).not.toMatch(/style="flex-grow/);
-    expect(vacio).toContain('h-full w-full rounded-full bg-primary-fg/20');
   });
 
-  it('Evolución de ingresos: barras lavanda, pico Cobalto con etiqueta Lima y total del periodo', async () => {
+  it('Evolución de ingresos: barras serie-1 (máx 24px, rounded-t-[4px]), grilla entera sin punteado y botón «Ver tabla»', async () => {
     const { default: GraficaEvolucionIngresos } = await import(
       '@/components/finanzas/GraficaEvolucionIngresos'
     );
@@ -356,14 +412,25 @@ describe('Finanzas · componentes Estudio Pop', () => {
     );
     const html = renderToStaticMarkup(createElement(GraficaEvolucionIngresos, { evolucion }));
     expect(html).toContain('Evolución de ingresos');
+    expect(html).toContain('>Ver tabla</button>');
     expect(html.match(/<li /g)).toHaveLength(6);
-    expect(html.match(/bg-lavanda/g)).toHaveLength(5);
-    expect(html.match(/bg-primary/g)).toHaveLength(1);
-    expect(html).toMatch(/bg-lima text-ink[^"]*">\$330\.000</);
+    expect(html.match(/max-w-6 rounded-t-\[4px\] rounded-b-none bg-serie-1/g)).toHaveLength(6);
+    expect(html).not.toContain('border-dashed');
+    expect(html).toContain('border-eje');
     expect(html).toContain('$350 mil');
     expect(html).toContain('$175 mil');
     expect(html).toContain('Total del periodo: $510.000 · COP');
     expect(html).toContain('17–21: $330.000');
+
+    // Con 2 series (Ingresos vs. Insumos y comisiones) usa serie-1 + serie-2 separadas 2px (`gap-0.5`).
+    const dosSeries = renderToStaticMarkup(
+      createElement(GraficaEvolucionIngresos, {
+        evolucion,
+        costosPorTramo: [60_000, 0, 0, 110_000, 0, 0],
+      })
+    );
+    expect(dosSeries).toContain('Insumos y comisiones');
+    expect(dosSeries.match(/bg-serie-2/g)?.length).toBeGreaterThanOrEqual(6);
 
     const vacia = renderToStaticMarkup(
       createElement(GraficaEvolucionIngresos, {
@@ -371,27 +438,44 @@ describe('Finanzas · componentes Estudio Pop', () => {
       })
     );
     expect(vacia).toContain('Aún no hay cobros en este periodo');
-    expect(vacia).not.toContain('bg-lima');
   });
 
-  it('Top 5: swatches de 8px en Cobalto (servicios) y Rosa (tienda) sobre carril neutro', async () => {
+  it('Top 5 y Por especialista: un solo azul (bg-serie-1), rounded-r-[4px] sobre carril neutro y botón «Ver tabla»', async () => {
     const { default: ListaTopVentas } = await import('@/components/finanzas/ListaTopVentas');
+    const { default: GraficaBarrasEspecialistas } = await import(
+      '@/components/finanzas/GraficaBarrasEspecialistas'
+    );
     const items = construirTopVentas(
       [{ servicioNombre: 'Uñas Press-On / Soft Gel', totalFacturado: 600_000 }],
       [{ nombre: 'Aceite de cuidado', totalCop: 180_000 }]
     );
     const html = renderToStaticMarkup(createElement(ListaTopVentas, { items }));
     expect(html).toContain('Top 5 servicios y productos');
-    expect(html).toContain('Aceite de cuidado<span class="text-ink-muted"> · Tienda</span>');
-    expect(html.match(/h-2 rounded-full bg-surface-subtle/g)).toHaveLength(2);
-    expect(html).toMatch(/bg-primary" style="width:100%"/);
-    expect(html).toMatch(/bg-rosa" style="width:30%"/);
+    expect(html).toContain('>Ver tabla</button>');
+    expect(html).toContain('Aceite de cuidado<span class="text-tinta-2"> · Tienda</span>');
+    expect(html.match(/rounded-r-\[4px\] rounded-l-none bg-serie-1/g)).toHaveLength(2);
+    expect(html).toContain('style="width:100%"');
+    expect(html).toContain('style="width:30%"');
     expect(renderToStaticMarkup(createElement(ListaTopVentas, { items: [] }))).toContain(
       'aquí verás lo que más vende el estudio'
     );
+
+    const porEspecialista = renderToStaticMarkup(
+      createElement(GraficaBarrasEspecialistas, {
+        items: [
+          { clave: 'e1', nombre: 'Valeria', serviciosCerrados: 5, totalFacturado: 900_000 },
+          { clave: 'e2', nombre: 'Camila', serviciosCerrados: 3, totalFacturado: 450_000 },
+        ],
+      })
+    );
+    expect(porEspecialista).toContain('Ingresos por especialista');
+    expect(porEspecialista).toContain('>Ver tabla</button>');
+    expect(porEspecialista.match(/rounded-r-\[4px\] rounded-l-none bg-serie-1/g)).toHaveLength(2);
+    // En gráficos financieros nunca se colorea cada especialista con un color de serie distinto (`DESIGN.md` §2.4).
+    expect(porEspecialista).not.toMatch(/bg-serie-[2-8]/);
   });
 
-  it('pestañas en Cielo con la activa en Cobalto táctil y periodo con la activa en Obsidiana', async () => {
+  it('pestañas con subrayado coral de 2px (≥44px) y selector de periodo segmentado en Aire', async () => {
     const { default: PestanasFinanzas } = await import('@/components/finanzas/PestanasFinanzas');
     const { default: SelectorPeriodoFinanzas } = await import(
       '@/components/finanzas/SelectorPeriodoFinanzas'
@@ -399,22 +483,26 @@ describe('Finanzas · componentes Estudio Pop', () => {
     const pestanas = renderToStaticMarkup(
       createElement(PestanasFinanzas, { activa: 'equipo', onCambiar: () => {} })
     );
-    expect(pestanas).toMatch(/role="tablist" aria-label="Secciones de Finanzas" class="[^"]*bg-cielo[^"]*overflow-x-auto/);
+    expect(pestanas).toMatch(
+      /role="tablist" aria-label="Secciones de Finanzas" class="[^"]*border-b border-borde[^"]*overflow-x-auto/
+    );
     expect(pestanas.match(/role="tab"/g)).toHaveLength(4);
     expect(pestanas).toMatch(
-      /id="finanzas-pestana-equipo" aria-selected="true" aria-controls="finanzas-panel-equipo" tabindex="0" class="[^"]*tactil bg-primary border-primary-lip text-primary-fg/
+      /id="finanzas-pestana-equipo" aria-selected="true" aria-controls="finanzas-panel-equipo" tabindex="0" class="[^"]*min-h-\[44px\][^"]*border-coral text-tinta font-semibold/
     );
     expect(pestanas.match(/aria-selected="false"/g)).toHaveLength(3);
 
     const periodo = renderToStaticMarkup(
       createElement(SelectorPeriodoFinanzas, { periodo: 'treinta_dias', onCambiar: () => {} })
     );
-    expect(periodo).toMatch(/role="group" aria-label="Periodo" class="[^"]*bg-crema border-\[1\.5px\] border-border/);
-    expect(periodo).toMatch(/aria-pressed="true" class="[^"]*bg-ink text-white[^"]*">30 días</);
+    expect(periodo).toMatch(/role="group" aria-label="Periodo" class="[^"]*bg-neutro/);
+    expect(periodo).toMatch(
+      /aria-pressed="true" class="[^"]*min-h-\[44px\][^"]*bg-lienzo border border-borde-control text-tinta font-semibold[^"]*">30 días</
+    );
     expect(periodo.match(/aria-pressed="false"/g)).toHaveLength(3);
   });
 
-  it('Duración estimada vs. real: chips Mantequilla y Menta y barras estimado/real', async () => {
+  it('Duración estimada vs. real: chips semánticos aviso/exito, signo menos real y barras serie-2/serie-1', async () => {
     const { default: TarjetaDuracionReal } = await import('@/components/reportes/TarjetaDuracionReal');
     const html = renderToStaticMarkup(
       createElement(TarjetaDuracionReal, {
@@ -431,26 +519,28 @@ describe('Finanzas · componentes Estudio Pop', () => {
         },
       })
     );
-    expect(html).toMatch(/^<section class="rounded-bento border-\[1\.5px\] border-border bg-surface/);
-    expect(html).toMatch(/bg-mantequilla-suave text-ink">\+8 min</);
-    expect(html).toMatch(/bg-menta-suave text-menta">-3 min</);
-    expect(html.match(/bg-lavanda/g)).toHaveLength(2);
+    expect(html).toMatch(/^<section class="rounded-tarjeta border border-borde bg-lienzo/);
+    expect(html).toMatch(/bg-aviso-50 text-aviso">\+8 min</);
+    expect(html).toMatch(/bg-exito-50 text-exito">−3 min</);
+    expect(html).toContain('>Ver tabla</button>');
     expect(html).toContain('90 → 98 min · estimado → real');
     expect(html).toContain('Catálogo y equipo');
   });
 
-  it('los componentes de Finanzas usan tokens de Estudio Pop, sin hex sueltos ni gradientes', () => {
+  it('los componentes de Finanzas usan tokens de Aire, sin hex sueltos, Cobalto ni gradientes', () => {
     for (const archivo of [
       'components/finanzas/PestanasFinanzas.tsx',
       'components/finanzas/SelectorPeriodoFinanzas.tsx',
       'components/finanzas/TarjetaIngresosHero.tsx',
       'components/finanzas/GraficaEvolucionIngresos.tsx',
       'components/finanzas/ListaTopVentas.tsx',
+      'components/finanzas/GraficaBarrasEspecialistas.tsx',
+      'components/reportes/TarjetaDuracionReal.tsx',
       'components/datos/TarjetaMadurezDatos.tsx',
     ]) {
       const fuente = leer(archivo);
       expect(fuente, archivo).not.toMatch(/#[0-9A-Fa-f]{3,6}\b/);
-      expect(fuente, archivo).not.toMatch(/shadow-(?:xl|2xl)|gradient|#7C3AED/i);
+      expect(fuente, archivo).not.toMatch(/shadow-(?:xl|2xl)|gradient|#7C3AED|\btactil\b|\bbg-primary\b/i);
     }
   });
 });
@@ -462,25 +552,30 @@ describe('Finanzas · componentes Estudio Pop', () => {
 describe('Finanzas · página /reportes', () => {
   const pagina = leer('app/reportes/page.tsx');
 
-  it('se titula «Finanzas» en Bricolage y ya no «Reportes y liquidación»', () => {
-    expect(pagina).toMatch(/<h1 className="[^"]*font-display[^"]*font-extrabold[^"]*">\s*Finanzas\s*<\/h1>/);
+  it('se titula «Finanzas» en text-titulo-pagina de Aire y ya no «Reportes y liquidación»', () => {
+    expect(pagina).toMatch(/<h1 className="[^"]*text-titulo-pagina text-tinta">\s*Finanzas\s*<\/h1>/);
     expect(pagina).not.toContain('Reportes y liquidación');
     expect(pagina).toContain('Editar tarifas y comisiones');
     expect(pagina).toContain('{describirRangoPeriodoReportes(periodo)} · Hora Bogotá');
     expect(pagina).toContain('<PestanasFinanzas activa={pestana} onCambiar={cambiarPestana} />');
     expect(pagina).toContain('<SelectorPeriodoFinanzas periodo={periodo} onCambiar={cambiarPeriodo} />');
+    // Cero coral en datos/botones internos de Finanzas (solo subrayado de pestaña en PestanasFinanzas).
+    expect(pagina).not.toMatch(/bg-coral|text-coral/);
+    expect(pagina).not.toMatch(/[▲▼]/);
   });
 
-  it('cuatro paneles con la grilla Bento 7/5 y 8/4 del Resumen', () => {
+  it('cuatro paneles con cifra protagonista, Bento de 4 mosaicos KPI con sparklines y gráficos sobre blanco', () => {
     for (const pestana of ['resumen', 'servicios', 'equipo', 'insumos']) {
       expect(pagina).toContain(`{pestana === '${pestana}' && (`);
       expect(pagina).toContain(`id={idPanelFinanzas('${pestana}')}`);
     }
-    expect(pagina).toContain('className="grid grid-cols-1 lg:grid-cols-12 gap-4"');
-    expect(pagina).toContain('className="lg:col-span-7"');
-    expect(pagina).toContain('<div className="lg:col-span-5 grid grid-cols-2 gap-4">');
-    expect(pagina).toContain('className="lg:col-span-8"');
-    expect(pagina).toContain('<ListaTopVentas className="lg:col-span-4" items={topVentas} />');
+    expect(pagina).toContain('className="rounded-bento bg-bento border border-borde p-4 lg:p-6"');
+    expect(pagina).toContain('className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4"');
+    expect(pagina).toContain('stroke-borde-control');
+    expect(pagina).toContain('fill-serie-1');
+    expect(pagina).toContain('<GraficaEvolucionIngresos');
+    expect(pagina).toContain('<ListaTopVentas className="lg:col-span-5" items={topVentas} />');
+    expect(pagina).toContain('<GraficaBarrasEspecialistas');
     expect(pagina).toContain('totalCop={ingresosTotales}');
   });
 
@@ -492,7 +587,7 @@ describe('Finanzas · página /reportes', () => {
     expect(pagina).toContain('construirTopVentas(rankingServicios, ventasTienda.productos)');
   });
 
-  it('Servicios y tienda, Equipo y nómina e Insumos y rentabilidad con sus módulos de Figma', () => {
+  it('Servicios y tienda, Equipo y nómina e Insumos y rentabilidad con sus módulos y tablas/listas responsivas', () => {
     for (const texto of [
       'titulo="Servicios cobrados"',
       'titulo="Ventas de tienda"',
@@ -522,15 +617,15 @@ describe('Finanzas · página /reportes', () => {
     );
   });
 
-  it('títulos por defecto en capa base para que font-display y font-extrabold manden', () => {
+  it('títulos por defecto en capa base para que utilidades tipográficas manden', () => {
     const css = leer('app/globals.css');
     expect(css).toMatch(/@layer base \{\s*h1, h2, h3, h4, h5, h6 \{/);
     expect(css).not.toMatch(/^h1, h2, h3, h4, h5, h6 \{/m);
-    expect(css).toContain('--color-crema: #FFFDF9');
-    expect(css).toContain('--color-hero-capsula: rgba(15, 22, 66, 0.28)');
+    expect(css).toContain('--color-lienzo: #FFFFFF');
+    expect(css).toContain('--color-bento: #F7F7F5');
   });
 
-  it('las pantallas de la app pintan el lienzo Papel Piedra en su raíz', () => {
+  it('las pantallas de la app pintan el lienzo blanco Aire (bg-lienzo) o bg-canvas temporal en su raíz', () => {
     for (const archivo of [
       'app/page.tsx',
       'app/agenda/page.tsx',
@@ -547,7 +642,11 @@ describe('Finanzas · página /reportes', () => {
     ]) {
       const fuente = leer(archivo);
       expect(fuente, archivo).not.toMatch(/min-h-screen[^"']*bg-\[#FAFAFA\]/);
-      expect(fuente, archivo).toMatch(/min-h-screen[^"']*bg-canvas|bg-canvas[^"']*min-h-screen/);
+      expect(fuente, archivo).toMatch(
+        /min-h-screen[^"']*bg-(?:lienzo|canvas)|bg-(?:lienzo|canvas)[^"']*min-h-screen/
+      );
     }
+    expect(leer('app/agenda/page.tsx')).toContain('min-h-screen bg-lienzo');
+    expect(leer('app/reportes/page.tsx')).toContain('min-h-screen bg-lienzo');
   });
 });

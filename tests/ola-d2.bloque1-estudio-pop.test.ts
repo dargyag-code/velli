@@ -227,13 +227,14 @@ describe('Ola D2 · Bloque 1 · navegación del Shell', () => {
 // 3. Render del Shell
 // ══════════════════════════════════════════════════════════════════════════
 
-describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
+describe('Ola D2 · Bloque 3A · render del Shell Dirección «Aire»', () => {
   async function renderShell(props: Record<string, unknown>) {
     const { default: VelvetTopHeader } = await import('@/components/v2/VelvetTopHeader');
     return renderToStaticMarkup(createElement(VelvetTopHeader, props));
   }
 
-  it('titular: sidebar por grupos, cabecera limpia y CTA táctil «Abrir atención»', async () => {
+  it('titular: sidebar en bento por grupos, cabecera limpia de 56px y CTA coral «Abrir atención»', async () => {
+    navegacionMock.ruta = '/reportes';
     const html = await renderShell({
       nombreSalon: 'Olfatto',
       ciudadSalon: 'Villavicencio',
@@ -243,48 +244,71 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
     });
 
     const sidebarHtml = seccion(html, 'aria-label="Menú lateral"', '</aside>');
+    expect(sidebarHtml).toContain('bg-bento border-r border-borde');
     expect(texto(sidebarHtml)).toMatch(
       /Olfatto Villavicencio Operación Atención en silla Agenda Clientes Gestión Vitrina y pedidos Finanzas Catálogo y equipo Configuración Recoger menú/
     );
-    // Planes se abre desde Configuración: ya no hay enlace propio en el sidebar.
     expect(html).not.toContain('href="/planes"');
     expect(html).not.toMatch(/Plan Corporativo|Reportes y nómina|Servicios y tarifas/);
 
-    // Ítem activo en Cielo Cobalto; el resto, sin resaltar.
+    // Ítem activo en neutro con texto tinta semibold e ícono coral (`DESIGN.md` §5.1).
     const enlacesSidebar = etiquetas(sidebarHtml, 'a');
     const activo = enlacesSidebar.find((a) => a.href === '/reportes');
     expect(activo?.['aria-current']).toBe('page');
-    expect(clases(activo)).toEqual(expect.arrayContaining(['bg-cielo', 'text-cielo-ink', 'rounded-control']));
+    expect(clases(activo)).toEqual(
+      expect.arrayContaining(['bg-neutro', 'text-tinta', 'font-semibold', 'rounded-control'])
+    );
+    expect(sidebarHtml).toMatch(/aria-current="page"[\s\S]*?text-coral/);
     expect(enlacesSidebar.filter((a) => a['aria-current'] === 'page')).toHaveLength(1);
 
-    // Cabecera: sin el nombre del estudio en escritorio; Mi vitrina + CTA.
+    // Cabecera de 56px (`h-14 bg-lienzo border-b border-borde`): Mi vitrina secundario + Abrir atención coral.
     const cabecera = seccion(html, '<header', '</header>');
+    expect(cabecera).toContain('h-14 bg-lienzo border-b border-borde');
     expect(texto(cabecera)).toMatch(/Mi vitrina\s+Abrir atención/);
     expect(cabecera).not.toContain('Villavicencio');
     const cta = cabecera.match(/<a[^>]*class="([^"]*)"[^>]*>(?:(?!<\/a>).)*Abrir atención/)?.[1] ?? '';
-    for (const clase of ['tactil', 'rounded-full', 'bg-primary', 'border-primary-lip', 'text-primary-fg']) {
+    for (const clase of ['rounded-control', 'bg-coral-600', 'text-white', 'text-boton']) {
       expect(cta.split(/\s+/), clase).toContain(clase);
     }
 
-    // Wordmark accesible con el punto Cobalto circular (se lee «Veli», no «Velí»).
+    // Wordmark accesible con el punto coral circular (se lee «Veli», no «Velí»).
     expect(html).toContain('role="img" aria-label="Veli"');
     expect(html).toContain('data-veli-punto=""');
     expect(html).not.toContain('rotate(');
   });
 
-  it('nunca pone texto que no sea blanco sobre Cobalto en enlaces y botones', async () => {
-    const html = await renderShell({ rolOrganizacion: 'owner', verticalOrganizacion: 'nail_bar' });
-    const clasesInteractivas = [...html.matchAll(/<(?:a|button)\b[^>]*class="([^"]*)"/g)].map((m) =>
+  it('regla de una sola acción coral por vista: en /agenda «Abrir atención» pasa a secundario y sobre coral siempre va texto blanco', async () => {
+    navegacionMock.ruta = '/reportes';
+    const htmlFinanzas = await renderShell({ rolOrganizacion: 'owner', verticalOrganizacion: 'nail_bar' });
+    const clasesInteractivas = [...htmlFinanzas.matchAll(/<(?:a|button)\b[^>]*class="([^"]*)"/g)].map((m) =>
       m[1].split(/\s+/)
     );
-    const sobreCobalto = clasesInteractivas.filter((clases) => clases.includes('bg-primary'));
-    expect(sobreCobalto.length).toBeGreaterThan(0);
-    for (const clases of sobreCobalto) expect(clases).toContain('text-primary-fg');
+    const sobreCoral = clasesInteractivas.filter((c) => c.includes('bg-coral-600'));
+    expect(sobreCoral).toHaveLength(1);
+    for (const c of sobreCoral) {
+      expect(c).toContain('text-white');
+      expect(c).toContain('text-boton');
+    }
+
+    // En /agenda (donde vive «Nueva cita» en coral), el CTA global del header pasa a secundario.
+    navegacionMock.ruta = '/agenda';
+    const htmlAgenda = await renderShell({ rolOrganizacion: 'owner', verticalOrganizacion: 'nail_bar' });
+    const cabeceraAgenda = seccion(htmlAgenda, '<header', '</header>');
+    expect(cabeceraAgenda).not.toContain('bg-coral-600');
+    const ctaSecundario =
+      cabeceraAgenda.match(/<a[^>]*class="([^"]*)"[^>]*>(?:(?!<\/a>).)*Abrir atención/)?.[1] ?? '';
+    expect(ctaSecundario.split(/\s+/)).toEqual(
+      expect.arrayContaining(['bg-lienzo', 'border', 'border-borde-control', 'text-tinta'])
+    );
+    navegacionMock.ruta = '/reportes';
   });
 
-  it('barra móvil del titular: Atención, Agenda, Clientes, Finanzas y el botón «Más»', async () => {
+  it('barra móvil del titular (56px + safe-area): Atención, Agenda, Clientes, Finanzas y el botón «Más»', async () => {
+    navegacionMock.ruta = '/reportes';
     const html = await renderShell({ rolOrganizacion: 'owner', verticalOrganizacion: 'nail_bar' });
     const barra = seccion(html, 'aria-label="Navegación móvil"', '</nav>');
+    expect(barra).toContain('bg-lienzo border-t border-borde');
+    expect(barra).toContain('pb-[env(safe-area-inset-bottom)]');
     expect([...barra.matchAll(/data-ranura="([a-z]+)"/g)].map((m) => m[1])).toEqual([
       'workspace',
       'agenda',
@@ -292,7 +316,6 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
       'reportes',
       'mas',
     ]);
-    // «Atención» en todas las especialidades; la de uñas no dice «Mesa».
     expect(texto(barra)).toMatch(/Atención Agenda Clientes Finanzas Más/);
     expect(etiquetas(barra, 'button')).toEqual([
       expect.objectContaining({
@@ -303,7 +326,8 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
     ]);
     const finanzas = etiquetas(barra, 'a').find((a) => a['data-ranura'] === 'reportes');
     expect(finanzas).toMatchObject({ href: '/reportes', 'aria-current': 'page' });
-    expect(clases(finanzas)).toEqual(expect.arrayContaining(['bg-cielo', 'text-cielo-ink']));
+    expect(clases(finanzas)).toEqual(expect.arrayContaining(['h-14', 'text-tinta', 'font-semibold']));
+    expect(barra).toMatch(/data-ranura="reportes"[\s\S]*?text-coral/);
   });
 
   it('especialista: solo Operación, «Cuenta» al pie y 4 ranuras sin «Más»', async () => {
@@ -324,9 +348,10 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
     ]);
     expect(barra).not.toContain('aria-haspopup');
     expect(html).not.toContain('Prueba ·');
+    navegacionMock.ruta = '/reportes';
   });
 
-  it('Drawer «Más»: bottom sheet con estudio, plan, grilla Bento 2×2 y «Cerrar sesión»', async () => {
+  it('Drawer «Más»: hoja inferior en Aire con filas de lista de 56px estilo Notion y «Cerrar sesión»', async () => {
     const { default: DrawerMas } = await import('@/components/v2/DrawerMas');
     const html = renderToStaticMarkup(
       createElement(DrawerMas, {
@@ -338,23 +363,28 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
       })
     );
 
-    expect(html).toMatch(/role="dialog" aria-labelledby="drawer-mas-titulo"/);
-    expect(html).toContain('rounded-t-[24px]');
-    expect(html).toMatch(/<h2 id="drawer-mas-titulo"[^>]*font-display[^>]*>Olfatto<\/h2>/);
-    expect(texto(html)).toContain('Tu estudio, a tu manera');
-    expect(html).toMatch(/class="[^"]*bg-mantequilla-suave[^"]*">Prueba · 12 d</);
+    expect(html).toMatch(/role="dialog"[\s\S]*?aria-labelledby="drawer-mas-titulo"/);
+    expect(html).toContain('rounded-t-hoja');
+    expect(html).toContain('bg-lienzo shadow-flotante');
+    expect(html).toContain('pb-[env(safe-area-inset-bottom)]');
+    expect(html).toMatch(/<h2 id="drawer-mas-titulo"[^>]*>Olfatto<\/h2>/);
+    expect(html).toMatch(/class="[^"]*bg-aviso-50 text-aviso[^"]*">Prueba · 12 d</);
+    expect(html).not.toContain('tactil-ficha');
+    expect(html).not.toContain('grid-cols-2');
 
-    const fichas = etiquetas(html, 'a');
-    expect(fichas.map((f) => f.href)).toEqual(['/vitrina', '/configuracion/precios', '/configuracion', '/s/olfatto']);
-    expect(
-      fichas.map((f) => clases(f).find((c) => /^bg-(cielo|mantequilla-suave|menta-suave|rosa-suave)$/.test(c)))
-    ).toEqual(['bg-cielo', 'bg-mantequilla-suave', 'bg-menta-suave', 'bg-rosa-suave']);
-    for (const ficha of fichas) {
-      expect(clases(ficha)).toEqual(expect.arrayContaining(['tactil-ficha', 'rounded-bento']));
+    const filas = etiquetas(html, 'a');
+    expect(filas.map((f) => f.href)).toEqual([
+      '/vitrina',
+      '/configuracion/precios',
+      '/configuracion',
+      '/s/olfatto',
+    ]);
+    for (const fila of filas) {
+      expect(clases(fila)).toEqual(expect.arrayContaining(['h-14', 'min-h-14', 'bg-lienzo']));
     }
-    expect(fichas[3]).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' });
-    expect(fichas.slice(0, 3).every((f) => f.target === undefined)).toBe(true);
-    expect(html).toMatch(/<button[^>]*>Cerrar sesión<\/button>/);
+    expect(filas[3]).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' });
+    expect(filas.slice(0, 3).every((f) => f.target === undefined)).toBe(true);
+    expect(html).toContain('<span>Cerrar sesión</span>');
 
     const sinPlan = renderToStaticMarkup(
       createElement(DrawerMas, {
@@ -368,7 +398,7 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
     expect(sinPlan).not.toContain('Prueba');
   });
 
-  it('el Shell usa tokens de Estudio Pop: sin hex sueltos, sombras pesadas ni gradientes', () => {
+  it('el Shell usa tokens semánticos de Aire: sin hex sueltos, Cobalto/tactil heredados, sombras pesadas ni gradientes', () => {
     for (const archivo of [
       'components/v2/VelvetTopHeader.tsx',
       'components/v2/DrawerMas.tsx',
@@ -378,6 +408,7 @@ describe('Ola D2 · Bloque 1 · render del Shell Estudio Pop', () => {
     ]) {
       const fuente = leer(archivo);
       expect(fuente, archivo).not.toMatch(/#[0-9A-Fa-f]{3,6}\b/);
+      expect(fuente, archivo).not.toMatch(/\btactil(?:-ficha)?\b|\bbg-primary\b|\bbg-cielo\b/);
       expect(fuente, archivo).not.toMatch(/shadow-(?:xl|2xl)|gradient|#7C3AED|Fraunces|Comfortaa/i);
     }
   });

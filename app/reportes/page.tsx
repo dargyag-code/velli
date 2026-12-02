@@ -5,18 +5,15 @@ import Link from 'next/link';
 import {
   ArrowRight,
   ArrowUpRight,
-  BarChart3,
   CheckCircle2,
   ChevronDown,
   Copy,
   FlaskConical,
-  LayoutGrid,
   MessageCircle,
   Package,
   Sparkles,
-  Users,
 } from 'lucide-react';
-import VelvetTopHeader, { obtenerIconoWorkspacePorVertical } from '@/components/v2/VelvetTopHeader';
+import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import { getProfile } from '@/lib/profile';
 import { enlaceWhatsApp } from '@/lib/whatsapp';
 import { showToast } from '@/lib/toast';
@@ -73,8 +70,10 @@ import SelectorPeriodoFinanzas from '@/components/finanzas/SelectorPeriodoFinanz
 import TarjetaIngresosHero from '@/components/finanzas/TarjetaIngresosHero';
 import GraficaEvolucionIngresos from '@/components/finanzas/GraficaEvolucionIngresos';
 import ListaTopVentas from '@/components/finanzas/ListaTopVentas';
+import GraficaBarrasEspecialistas from '@/components/finanzas/GraficaBarrasEspecialistas';
+import { obtenerColorEquipoPorIndice } from '@/components/agenda/ChipEstadoCita';
 import { resumirDuracionEstimadaVsReal } from '@/lib/medicion/consumo';
-import { contarConPlural, formatDateShort, todayISO } from '@/lib/utils';
+import { contarConPlural, fechaISODesdeValor, formatDateShort, todayISO } from '@/lib/utils';
 import {
   OPCIONES_PERIODO_REPORTES as OPCIONES_PERIODO,
   describirRangoPeriodoReportes,
@@ -90,11 +89,17 @@ import {
 } from '@/lib/reportes/tienda';
 import {
   construirEvolucionIngresos,
+  construirGeometriaSparkline,
   construirTopVentas,
+  debeCompactarCifraMovil,
+  formatearCopCompacto,
+  formatearCopConMenosReal,
+  formatearDeltaFinanzas,
   formatearFechaCorta,
   inicialesNombre,
   liquidacionesDelPeriodo,
   resolverPestanaFinanzas,
+  type DeltaFormateadoFinanzas,
   type PestanaFinanzas,
 } from '@/lib/reportes/finanzas';
 
@@ -135,7 +140,7 @@ const MOVIMIENTOS_POR_PAGINA = 25;
 const LIQUIDACIONES_VISIBLES = 8;
 
 const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta';
 
 export default function ReportesBIPage() {
   const [periodo, setPeriodo] = useState<PeriodoFiltro>('mes_actual');
@@ -533,6 +538,79 @@ export default function ReportesBIPage() {
     [rankingServicios, ventasTienda.productos]
   );
 
+  // Costos operativos reales (insumos + comisiones) agrupados en los mismos
+  // tramos de `evolucionIngresos` para la gráfica de 2 series y los sparklines.
+  const costosPorTramo = useMemo(() => {
+    const tramos = evolucionIngresos.tramos;
+    const acumulador = tramos.map(() => 0);
+    if (tramos.length === 0) return acumulador;
+
+    for (const c of cobradasPeriodo) {
+      const netos = calcularTotalesNetosCotizacionConAjustes(c, ajustesCotizaciones);
+      const costoTotal = netos.costoInsumos + netos.comisionNeta;
+      if (costoTotal <= 0) continue;
+      const fecha = fechaISODesdeValor(c.cobradoAt || c.createdAt);
+      let destino = tramos.length - 1;
+      if (fecha && fecha < tramos[0].desde) destino = 0;
+      else if (fecha) {
+        const encontrado = tramos.findIndex((t) => fecha >= t.desde && fecha <= t.hasta);
+        if (encontrado >= 0) destino = encontrado;
+      }
+      acumulador[destino] += costoTotal;
+    }
+    return acumulador;
+  }, [evolucionIngresos.tramos, cobradasPeriodo, ajustesCotizaciones]);
+
+  const seriesSparklineResumen = useMemo(() => {
+    const tramos = evolucionIngresos.tramos;
+    const expand12 = (arr: readonly number[]): number[] => {
+      if (arr.length === 0) return Array(12).fill(0);
+      if (arr.length >= 12) return arr.slice(-12);
+      return Array.from({ length: 12 }, (_, idx) => {
+        const pos = Math.floor((idx / 12) * arr.length);
+        return arr[Math.min(arr.length - 1, pos)] ?? 0;
+      });
+    };
+
+    const ingresosSerie = tramos.map((t) => t.totalCop);
+    const utilidadSerie = tramos.map((t, i) => t.totalCop - (costosPorTramo[i] ?? 0));
+    const costosSerie = costosPorTramo;
+
+    const atencionesPorTramo = tramos.map(() => 0);
+    if (tramos.length > 0) {
+      for (const c of cobradasPeriodo) {
+        const fecha = fechaISODesdeValor(c.cobradoAt || c.createdAt);
+        let destino = tramos.length - 1;
+        if (fecha && fecha < tramos[0].desde) destino = 0;
+        else if (fecha) {
+          const encontrado = tramos.findIndex((t) => fecha >= t.desde && fecha <= t.hasta);
+          if (encontrado >= 0) destino = encontrado;
+        }
+        atencionesPorTramo[destino] += 1;
+      }
+    }
+
+    // Delta entre la segunda mitad y la primera mitad de los tramos del periodo
+    const calcularDeltaMitades = (serie: readonly number[]): number | null => {
+      if (serie.length < 2) return null;
+      const mitad = Math.floor(serie.length / 2);
+      const previa = serie.slice(0, mitad).reduce((s, v) => s + v, 0);
+      const reciente = serie.slice(mitad).reduce((s, v) => s + v, 0);
+      if (previa <= 0) return null;
+      return ((reciente - previa) / previa) * 100;
+    };
+
+    return {
+      utilidad: expand12(utilidadSerie),
+      costos: expand12(costosSerie),
+      comisiones: expand12(costosSerie),
+      atenciones: expand12(atencionesPorTramo),
+      deltaUtilidad: formatearDeltaFinanzas(calcularDeltaMitades(ingresosSerie), true),
+      deltaCostos: formatearDeltaFinanzas(calcularDeltaMitades(costosSerie), false),
+      deltaAtenciones: formatearDeltaFinanzas(calcularDeltaMitades(atencionesPorTramo), true),
+    };
+  }, [evolucionIngresos.tramos, costosPorTramo, cobradasPeriodo]);
+
   // ── Comisiones pendientes del periodo (las mismas de Equipo y nómina) ──
   const comisionesPorLiquidar = useMemo(() => {
     const conPendiente = liquidacionEspecialistas.filter(
@@ -799,11 +877,6 @@ export default function ReportesBIPage() {
     tieneEspecialidad({ vertical: verticalOrg, verticalesActivas: verticalesOrg }, 'hair_studio')
       ? FlaskConical
       : Package;
-  // Ícono de Atención según la especialidad; neutro en híbridos y mientras carga.
-  const IconoAtencion =
-    cargandoVertical || verticalesOrg.length > 1
-      ? LayoutGrid
-      : obtenerIconoWorkspacePorVertical(verticalOrg);
 
   const sinMovimientosEnPeriodo =
     !cargando && cobradasPeriodo.length === 0 && ventasTienda.cantidadPedidos === 0;
@@ -811,11 +884,11 @@ export default function ReportesBIPage() {
   const textoDesvioDuracion =
     duracionReal.diferenciaMin === 0
       ? 'Igual al estimado'
-      : `${duracionReal.diferenciaMin > 0 ? '+' : ''}${duracionReal.diferenciaMin} min vs. est.`;
+      : `${duracionReal.diferenciaMin > 0 ? '+' : '\u2212'}${Math.abs(duracionReal.diferenciaMin)} min vs. est.`;
   const movimientosVisibles = movimientosFiltrados.slice(0, limiteMovimientos);
 
   return (
-    <div className="min-h-screen bg-canvas text-ink pb-10">
+    <div className="min-h-screen bg-lienzo text-tinta font-sans pb-24 lg:pb-12">
       <VelvetTopHeader
         nombreSalon={nombreSalon}
         ciudadSalon={ciudadSalon}
@@ -824,150 +897,149 @@ export default function ReportesBIPage() {
       />
 
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* ── Cabecera de Finanzas: título, pestañas y periodo ───────────── */}
+        {/* ── Cabecera de Finanzas: título, pestañas con subrayado coral y fila de filtro ── */}
         <div className="space-y-4">
-          <div className="flex items-end justify-between gap-3">
-            <h1 className="m-0 font-display text-[28px] lg:text-[32px] font-extrabold leading-none tracking-[-0.02em] text-ink">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <h1 className="m-0 font-sans text-titulo-pagina text-tinta">
               Finanzas
             </h1>
             <Link
               href="/configuracion/precios"
-              className={`inline-flex items-center gap-1 rounded-[8px] text-xs font-medium text-ink-muted hover:text-ink no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
+              className={`min-h-[44px] h-11 px-3.5 inline-flex items-center gap-1.5 rounded-control bg-lienzo hover:bg-bento border border-borde-control text-secundario font-medium text-tinta no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
             >
               <span className="hidden sm:inline">Editar tarifas y comisiones</span>
               <span className="sm:hidden">Tarifas y comisiones</span>
-              <ArrowUpRight size={13} aria-hidden />
+              <ArrowUpRight size={15} aria-hidden />
             </Link>
           </div>
 
           <PestanasFinanzas activa={pestana} onCambiar={cambiarPestana} />
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
             <SelectorPeriodoFinanzas periodo={periodo} onCambiar={cambiarPeriodo} />
-            <span className="text-xs text-ink-muted tabular-nums">
+            <span className="text-secundario text-tinta-2 tabular-nums">
               {describirRangoPeriodoReportes(periodo)} · Hora Bogotá
             </span>
             {kpis.cantidadPorCobrar > 0 && (
               <Link
                 href="/?tab=cierre"
-                className={`sm:ml-auto h-8 px-3 inline-flex items-center gap-1.5 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-xs font-semibold text-ink no-underline transition-colors tabular-nums ${FOCO_VISIBLE}`}
+                className={`sm:ml-auto min-h-[44px] h-11 px-3.5 inline-flex items-center gap-1.5 rounded-control bg-lienzo border border-borde-control hover:bg-bento text-secundario font-semibold text-tinta no-underline transition-colors tabular-nums ${FOCO_VISIBLE}`}
               >
-                <CheckCircle2 size={14} aria-hidden />
+                <CheckCircle2 size={15} aria-hidden className="text-aviso" />
                 {kpis.cantidadPorCobrar} por cobrar ({formatearPrecioCop(kpis.montoPorCobrar)})
-                <ArrowUpRight size={13} aria-hidden />
+                <ArrowUpRight size={14} aria-hidden />
               </Link>
             )}
           </div>
         </div>
 
-        {/* ── Pestaña 1 · Resumen (grilla Bento de 12 columnas) ─────────── */}
+        {/* ── Pestaña 1 · Resumen (cifra protagonista + Bento 4 KPIs + gráficos en blanco) ── */}
         {pestana === 'resumen' && (
           <section
             role="tabpanel"
             id={idPanelFinanzas('resumen')}
             aria-labelledby={idPestanaFinanzas('resumen')}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-4"
+            className="space-y-5"
           >
+            {/* 1. Cifra protagonista sobre blanco */}
             <TarjetaIngresosHero
-              className="lg:col-span-7"
               totalCop={ingresosTotales}
               serviciosCop={kpis.ingresosCobrados}
               tiendaCop={ventasTienda.totalCop}
+              etiquetaPeriodo={etiquetaPeriodoActual}
               cargando={cargando}
             />
 
-            <div className="lg:col-span-5 grid grid-cols-2 gap-4">
-              <article className="col-span-2 rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-3 min-w-0">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="m-0 text-base font-bold leading-tight text-ink">
-                    Utilidad neta de servicios
-                  </h2>
-                  <span className="w-9 h-9 rounded-control bg-cielo text-cielo-ink flex items-center justify-center shrink-0">
-                    <BarChart3 size={18} aria-hidden />
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-display text-[28px] font-extrabold leading-none tracking-[-0.02em] tabular-nums">
-                    {cargando ? '…' : formatearPrecioCop(kpis.utilidadNetaSalon)}
-                  </span>
-                  {!kpis.tieneVentas ? (
-                    <span className="px-3 py-1 rounded-full bg-surface-subtle text-xs font-semibold text-ink-muted">
-                      Sin ventas
-                    </span>
-                  ) : (
-                    <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold tabular-nums ${
-                        kpis.esOptimo ? 'bg-menta-suave text-menta' : 'bg-mantequilla-suave text-ink'
-                      }`}
-                    >
-                      Margen estudio: {kpis.margenPromedioPct}%
-                    </span>
-                  )}
-                </div>
-                <p className="m-0 text-xs text-ink-muted tabular-nums leading-relaxed">
-                  Solo servicios · {tieneServiciosSinBascula ? 'Química' : 'Insumos'}{' '}
-                  {formatearPrecioCop(kpis.inversionQuimica)} ({kpis.pctQuimicaSobreVentas}%) ·
-                  Comisiones {formatearPrecioCop(kpis.comisionesEspecialistas)}
-                </p>
-              </article>
+            {/* 2. Bento de 4 mosaicos KPI sobre `#F7F7F5` (`2×2` móvil · `4×1` escritorio) */}
+            <div className="rounded-bento bg-bento border border-borde p-4 lg:p-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+                <MosaicoKpiFinanzas
+                  titulo="Utilidad neta de servicios"
+                  valorCop={kpis.utilidadNetaSalon}
+                  cargando={cargando}
+                  delta={seriesSparklineResumen.deltaUtilidad}
+                  nota={
+                    !kpis.tieneVentas
+                      ? 'Sin ventas'
+                      : `Margen estudio: ${kpis.margenPromedioPct}%`
+                  }
+                  tonoNota={
+                    !kpis.tieneVentas
+                      ? 'neutro'
+                      : kpis.utilidadNetaSalon < 0
+                        ? 'error'
+                        : kpis.esOptimo
+                          ? 'exito'
+                          : 'aviso'
+                  }
+                  valoresSparkline={seriesSparklineResumen.utilidad}
+                />
 
-              <article className="rounded-bento border-[1.5px] border-mantequilla-borde bg-mantequilla-suave p-4 sm:p-5 flex flex-col gap-2 min-w-0">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="m-0 text-[13px] font-semibold leading-tight text-ink">
-                    Comisiones por liquidar
-                  </h2>
-                  <Users size={18} className="text-ink shrink-0" aria-hidden />
-                </div>
-                <span className="font-display text-2xl font-extrabold leading-none tabular-nums truncate">
-                  {cargando ? '…' : formatearPrecioCop(comisionesPorLiquidar.totalCop)}
-                </span>
-                <span className="self-start px-2.5 py-1 rounded-full bg-mantequilla text-ink text-[11px] font-bold tabular-nums">
-                  {comisionesPorLiquidar.especialistas > 0
-                    ? contarConPlural(comisionesPorLiquidar.especialistas, 'pendiente', 'pendientes')
-                    : 'Al día'}
-                </span>
-              </article>
+                <MosaicoKpiFinanzas
+                  titulo={tieneServiciosSinBascula ? 'Química y comisiones' : 'Insumos y comisiones'}
+                  valorCop={kpis.costoQuimicoMasNomina}
+                  cargando={cargando}
+                  delta={seriesSparklineResumen.deltaCostos}
+                  nota={`${tieneServiciosSinBascula ? 'Química' : 'Insumos'} ${formatearCopCompacto(
+                    kpis.inversionQuimica
+                  )} (${kpis.pctQuimicaSobreVentas}%)`}
+                  tonoNota="neutro"
+                  valoresSparkline={seriesSparklineResumen.costos}
+                />
 
-              <article className="rounded-bento border-[1.5px] border-cielo-borde bg-cielo p-4 sm:p-5 flex flex-col gap-2 min-w-0">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="m-0 text-[13px] font-semibold leading-tight text-ink">
-                    Atenciones cobradas
-                  </h2>
-                  <IconoAtencion size={18} className="text-primary shrink-0" />
-                </div>
-                <span className="font-display text-2xl font-extrabold leading-none tabular-nums">
-                  {cargando ? '…' : kpis.cantidadCerrados.toLocaleString('es-CO')}
-                </span>
-                {duracionReal.atencionesMedidas > 0 && (
-                  <span className="self-start text-[11px] font-bold text-cielo-ink tabular-nums">
-                    {textoDesvioDuracion}
-                  </span>
-                )}
-              </article>
+                <MosaicoKpiFinanzas
+                  titulo="Comisiones por liquidar"
+                  valorCop={comisionesPorLiquidar.totalCop}
+                  cargando={cargando}
+                  delta={null}
+                  nota={
+                    comisionesPorLiquidar.especialistas > 0
+                      ? contarConPlural(comisionesPorLiquidar.especialistas, 'pendiente', 'pendientes')
+                      : 'Al día'
+                  }
+                  tonoNota={comisionesPorLiquidar.especialistas > 0 ? 'aviso' : 'exito'}
+                  valoresSparkline={seriesSparklineResumen.comisiones}
+                />
+
+                <MosaicoKpiFinanzas
+                  titulo="Atenciones cobradas"
+                  valorTexto={cargando ? '…' : kpis.cantidadCerrados.toLocaleString('es-CO')}
+                  cargando={cargando}
+                  delta={seriesSparklineResumen.deltaAtenciones}
+                  nota={
+                    duracionReal.atencionesMedidas > 0
+                      ? textoDesvioDuracion
+                      : contarConPlural(ventasTienda.cantidadPedidos, 'pedido tienda', 'pedidos tienda')
+                  }
+                  tonoNota="neutro"
+                  valoresSparkline={seriesSparklineResumen.atenciones}
+                />
+              </div>
             </div>
 
+            {/* 3. Gráficos sobre blanco (`1px border-borde`) */}
             {sinMovimientosEnPeriodo ? (
-              <section className="lg:col-span-12 rounded-bento border-[1.5px] border-border bg-surface p-8 sm:p-10 text-center">
-                <div className="w-12 h-12 rounded-control bg-cielo text-cielo-ink mx-auto flex items-center justify-center mb-4">
-                  <Sparkles size={22} aria-hidden />
+              <section className="rounded-tarjeta border border-borde bg-lienzo p-8 sm:p-10 text-center">
+                <div className="w-11 h-11 rounded-control bg-neutro text-tinta mx-auto flex items-center justify-center mb-4">
+                  <Sparkles size={20} aria-hidden />
                 </div>
-                <h2 className="m-0 font-display text-xl font-extrabold tracking-tight text-ink">
+                <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                   Aún no hay servicios cerrados en este periodo
                 </h2>
-                <p className="m-0 mt-2 text-sm text-ink-muted max-w-md mx-auto">
+                <p className="m-0 mt-2 text-secundario text-tinta-2 max-w-md mx-auto">
                   Cuando confirmes un cobro desde «Por cobrar», aquí verás tus ingresos, costos de insumos, liquidación por especialista y ganancia neta.
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <Link
                     href="/"
-                    className={`tactil min-h-[44px] inline-flex items-center px-6 rounded-full bg-primary border-primary-lip hover:bg-primary-hover text-primary-fg text-[13px] font-bold no-underline ${FOCO_VISIBLE}`}
+                    className={`min-h-[44px] h-11 inline-flex items-center px-5 rounded-control bg-tinta hover:bg-tinta text-white text-secundario font-semibold no-underline ${FOCO_VISIBLE}`}
                   >
                     Ir a {etiquetaWorkspace.label}
                   </Link>
                   {kpis.cantidadPorCobrar > 0 && (
                     <Link
                       href="/?tab=cierre"
-                      className={`min-h-[44px] inline-flex items-center px-6 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-ink text-[13px] font-bold no-underline transition-colors tabular-nums ${FOCO_VISIBLE}`}
+                      className={`min-h-[44px] h-11 inline-flex items-center px-5 rounded-control bg-lienzo border border-borde-control hover:bg-bento text-tinta text-secundario font-semibold no-underline transition-colors tabular-nums ${FOCO_VISIBLE}`}
                     >
                       Cerrar {contarConPlural(kpis.cantidadPorCobrar, 'pendiente', 'pendientes')}
                     </Link>
@@ -975,14 +1047,19 @@ export default function ReportesBIPage() {
                 </div>
               </section>
             ) : (
-              <>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <GraficaEvolucionIngresos
-                  className="lg:col-span-8"
+                  className="lg:col-span-7"
                   evolucion={evolucionIngresos}
+                  costosPorTramo={costosPorTramo}
                   cargando={cargando}
                 />
-                <ListaTopVentas className="lg:col-span-4" items={topVentas} />
-              </>
+                <ListaTopVentas className="lg:col-span-5" items={topVentas} />
+                <GraficaBarrasEspecialistas
+                  className="lg:col-span-12"
+                  items={liquidacionEspecialistas}
+                />
+              </div>
             )}
           </section>
         )}
@@ -995,29 +1072,50 @@ export default function ReportesBIPage() {
             aria-labelledby={idPestanaFinanzas('servicios')}
             className="space-y-4"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <ModuloCifra
-                tono="cielo"
-                titulo="Servicios cobrados"
-                valor={cargando ? '…' : formatearPrecioCop(kpis.ingresosCobrados)}
-                pie={contarConPlural(kpis.cantidadCerrados, 'atención', 'atenciones')}
-              />
-              <ModuloCifra
-                tono="rosa"
-                titulo="Ventas de tienda"
-                valor={cargando ? '…' : formatearPrecioCop(ventasTienda.totalCop)}
-                pie={`${contarConPlural(ventasTienda.cantidadPedidos, 'pedido', 'pedidos')} · solo ventas efectivas`}
-              />
-              <ModuloCifra
-                tono="menta"
-                titulo="Margen promedio"
-                valor={cargando ? '…' : kpis.tieneVentas ? `${kpis.margenPromedioPct} %` : '—'}
-                pie="Solo servicios"
-              />
+            <div className="rounded-bento bg-bento border border-borde p-4 lg:p-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <ModuloCifra
+                  titulo="Servicios cobrados"
+                  valor={cargando ? '…' : formatearCopConMenosReal(kpis.ingresosCobrados)}
+                  valorCompactoMovil={
+                    !cargando &&
+                    debeCompactarCifraMovil(formatearCopConMenosReal(kpis.ingresosCobrados))
+                      ? formatearCopCompacto(kpis.ingresosCobrados)
+                      : undefined
+                  }
+                  pie={contarConPlural(kpis.cantidadCerrados, 'atención', 'atenciones')}
+                />
+                <ModuloCifra
+                  titulo="Ventas de tienda"
+                  valor={cargando ? '…' : formatearCopConMenosReal(ventasTienda.totalCop)}
+                  valorCompactoMovil={
+                    !cargando &&
+                    debeCompactarCifraMovil(formatearCopConMenosReal(ventasTienda.totalCop))
+                      ? formatearCopCompacto(ventasTienda.totalCop)
+                      : undefined
+                  }
+                  pie={`${contarConPlural(ventasTienda.cantidadPedidos, 'pedido', 'pedidos')} · solo ventas efectivas`}
+                />
+                <ModuloCifra
+                  titulo="Margen promedio"
+                  valor={
+                    cargando
+                      ? '…'
+                      : kpis.tieneVentas
+                        ? `${kpis.margenPromedioPct < 0 ? '\u2212' : ''}${Math.abs(kpis.margenPromedioPct)} %`
+                        : '—'
+                  }
+                  pie="Solo servicios"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div role="group" aria-label="Tipo de movimiento" className="flex flex-wrap gap-2">
+              <div
+                role="group"
+                aria-label="Tipo de movimiento"
+                className="inline-flex flex-wrap gap-1 p-1 rounded-control bg-neutro"
+              >
                 {FILTROS_MOVIMIENTOS.map((filtro) => {
                   const activo = filtroMovimientos === filtro.key;
                   return (
@@ -1029,10 +1127,10 @@ export default function ReportesBIPage() {
                         setFiltroMovimientos(filtro.key);
                         setLimiteMovimientos(MOVIMIENTOS_POR_PAGINA);
                       }}
-                      className={`h-9 px-4 rounded-full text-[13px] leading-none cursor-pointer transition-colors ${FOCO_VISIBLE} ${
+                      className={`min-h-[44px] h-11 px-3.5 rounded-control text-secundario leading-none cursor-pointer transition-colors ${FOCO_VISIBLE} ${
                         activo
-                          ? 'tactil bg-primary border-primary-lip text-primary-fg font-semibold hover:bg-primary-hover'
-                          : 'bg-surface border-[1.5px] border-border text-ink-muted font-medium hover:text-ink'
+                          ? 'bg-lienzo border border-borde-control text-tinta font-semibold'
+                          : 'bg-transparent border border-transparent text-tinta-2 font-medium hover:text-tinta'
                       }`}
                     >
                       {filtro.label}
@@ -1040,91 +1138,153 @@ export default function ReportesBIPage() {
                   );
                 })}
               </div>
-              <span className="text-xs text-ink-muted tabular-nums">
+              <span className="text-leyenda text-tinta-2 tabular-nums">
                 {contarConPlural(movimientosFiltrados.length, 'movimiento', 'movimientos')} · COP
               </span>
             </div>
 
-            <div className="rounded-bento border-[1.5px] border-border bg-surface overflow-hidden">
+            <div className="rounded-tarjeta border border-borde bg-lienzo overflow-hidden">
               {cargando ? (
                 <div className="p-5 space-y-3" aria-busy="true">
                   {[0, 1, 2].map((i) => (
-                    <div key={i} className="skeleton-shimmer h-10" />
+                    <div key={i} className="skeleton-shimmer h-12 rounded-control" />
                   ))}
                 </div>
               ) : movimientosFiltrados.length === 0 ? (
-                <p className="m-0 p-8 text-center text-sm text-ink-muted">
+                <p className="m-0 p-8 text-center text-secundario text-tinta-2">
                   Sin movimientos en este periodo.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[780px] border-collapse text-left">
-                    <thead>
-                      <tr className="text-[11px] text-ink-muted">
-                        <th scope="col" className="px-5 py-3 font-semibold">Fecha</th>
-                        <th scope="col" className="px-3 py-3 font-semibold">Cliente</th>
-                        <th scope="col" className="px-3 py-3 font-semibold">Especialista / Canal</th>
-                        <th scope="col" className="px-3 py-3 font-semibold">Tipo</th>
-                        <th scope="col" className="px-3 py-3 font-semibold">Monto</th>
-                        <th scope="col" className="px-3 py-3 font-semibold">Costo insumos</th>
-                        <th scope="col" className="px-5 py-3 font-semibold">Margen</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {movimientosVisibles.map((mov) => (
-                        <tr key={`${mov.tipo}-${mov.id}`} className="h-[52px] border-t border-surface-subtle">
-                          <td className="px-5 text-[13px] text-ink tabular-nums whitespace-nowrap">
-                            {formatDateShort(mov.fechaIso)}
-                          </td>
-                          <td className="px-3 text-[13px] text-ink">
-                            <span className="block max-w-[180px] truncate">{mov.cliente}</span>
-                          </td>
-                          <td className="px-3 py-2">
-                            <span className="block text-[13px] leading-tight text-ink">{mov.responsable}</span>
-                            <span className="block max-w-[240px] truncate text-[11px] leading-tight text-ink-muted">
-                              {mov.detalle}
-                            </span>
-                          </td>
-                          <td className="px-3">
+                <>
+                  {/* Móvil: lista limpia de filas de 64px (`DESIGN.md` §5.5) */}
+                  <div className="md:hidden divide-y divide-borde">
+                    {movimientosVisibles.map((mov) => (
+                      <div
+                        key={`m-${mov.tipo}-${mov.id}`}
+                        className="min-h-16 px-4 py-3 flex items-start justify-between gap-3 hover:bg-bento transition-colors"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-sans text-cuerpo font-medium text-tinta truncate">
+                            {mov.cliente}
+                          </div>
+                          <div className="font-sans text-secundario text-tinta-2 truncate">
+                            {mov.responsable} · {mov.detalle}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-leyenda text-tinta-2 tabular-nums">
+                            <span>{formatDateShort(mov.fechaIso)}</span>
                             <span
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                                mov.tipo === 'servicio' ? 'bg-cielo text-cielo-ink' : 'bg-rosa-suave text-ink'
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                mov.tipo === 'servicio'
+                                  ? 'bg-info-50 text-info'
+                                  : 'bg-neutro text-tinta'
                               }`}
                             >
                               {mov.tipo === 'servicio' ? 'Servicio' : 'Tienda'}
                             </span>
-                          </td>
-                          <td className="px-3 text-[13px] font-bold text-ink tabular-nums whitespace-nowrap">
-                            {formatearPrecioCop(mov.montoCop)}
-                          </td>
-                          <td className="px-3 text-[13px] text-ink tabular-nums whitespace-nowrap">
-                            {mov.costoInsumosCop === null ? '—' : formatearPrecioCop(mov.costoInsumosCop)}
-                          </td>
-                          <td
-                            className={`px-5 text-[13px] font-bold tabular-nums whitespace-nowrap ${
-                              mov.margenPct !== null && mov.margenPct < 0 ? 'text-carmesi' : 'text-cielo-ink'
-                            }`}
-                          >
-                            {mov.margenPct === null ? '—' : `${mov.margenPct} %`}
-                          </td>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right tabular-nums space-y-0.5">
+                          <div className="font-sans text-boton text-tinta whitespace-nowrap">
+                            {formatearCopConMenosReal(mov.montoCop)}
+                          </div>
+                          {mov.margenPct !== null && (
+                            <div
+                              className={`text-leyenda font-semibold ${
+                                mov.margenPct < 0 ? 'text-error' : 'text-tinta-2'
+                              }`}
+                            >
+                              {mov.margenPct < 0 ? `\u2212${Math.abs(mov.margenPct)}` : mov.margenPct} %
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Escritorio: tabla limpia con cabeceras `13px/600` y filas `48px` (`DESIGN.md` §5.5) */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full min-w-[760px] border-collapse text-left">
+                      <thead>
+                        <tr className="h-10 border-b border-borde text-etiqueta text-tinta-2">
+                          <th scope="col" className="px-5 py-2 font-semibold">Fecha</th>
+                          <th scope="col" className="px-3 py-2 font-semibold">Cliente</th>
+                          <th scope="col" className="px-3 py-2 font-semibold">Especialista / Canal</th>
+                          <th scope="col" className="px-3 py-2 font-semibold">Tipo</th>
+                          <th scope="col" className="px-3 py-2 font-semibold text-right">Monto</th>
+                          <th scope="col" className="px-3 py-2 font-semibold text-right">Costo insumos</th>
+                          <th scope="col" className="px-5 py-2 font-semibold text-right">Margen</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {movimientosVisibles.map((mov) => (
+                          <tr
+                            key={`${mov.tipo}-${mov.id}`}
+                            className="h-12 border-b border-borde hover:bg-bento transition-colors"
+                          >
+                            <td className="px-5 text-secundario text-tinta tabular-nums whitespace-nowrap">
+                              {formatDateShort(mov.fechaIso)}
+                            </td>
+                            <td className="px-3 text-secundario text-tinta">
+                              <span className="block max-w-[180px] truncate">{mov.cliente}</span>
+                            </td>
+                            <td className="px-3 py-2">
+                              <span className="block text-secundario leading-tight text-tinta">
+                                {mov.responsable}
+                              </span>
+                              <span className="block max-w-[240px] truncate text-leyenda leading-tight text-tinta-2">
+                                {mov.detalle}
+                              </span>
+                            </td>
+                            <td className="px-3">
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-leyenda font-semibold ${
+                                  mov.tipo === 'servicio'
+                                    ? 'bg-info-50 text-info'
+                                    : 'bg-neutro text-tinta'
+                                }`}
+                              >
+                                {mov.tipo === 'servicio' ? 'Servicio' : 'Tienda'}
+                              </span>
+                            </td>
+                            <td className="px-3 text-secundario font-semibold text-tinta tabular-nums whitespace-nowrap text-right">
+                              {formatearCopConMenosReal(mov.montoCop)}
+                            </td>
+                            <td className="px-3 text-secundario text-tinta tabular-nums whitespace-nowrap text-right">
+                              {mov.costoInsumosCop === null
+                                ? '—'
+                                : formatearCopConMenosReal(mov.costoInsumosCop)}
+                            </td>
+                            <td
+                              className={`px-5 text-secundario font-semibold tabular-nums whitespace-nowrap text-right ${
+                                mov.margenPct !== null && mov.margenPct < 0
+                                  ? 'text-error'
+                                  : 'text-tinta'
+                              }`}
+                            >
+                              {mov.margenPct === null
+                                ? '—'
+                                : `${mov.margenPct < 0 ? '\u2212' : ''}${Math.abs(mov.margenPct)} %`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
               {!cargando && movimientosFiltrados.length > movimientosVisibles.length && (
                 <button
                   type="button"
                   onClick={() => setLimiteMovimientos((limite) => limite + MOVIMIENTOS_POR_PAGINA)}
-                  className={`w-full h-11 border-0 border-t-[1.5px] border-border bg-surface hover:bg-canvas text-[13px] font-semibold text-primary cursor-pointer transition-colors ${FOCO_VISIBLE}`}
+                  className={`w-full min-h-[44px] h-11 border-0 border-t border-borde bg-lienzo hover:bg-bento text-secundario font-semibold text-tinta cursor-pointer transition-colors ${FOCO_VISIBLE}`}
                 >
                   Ver más ({movimientosFiltrados.length - movimientosVisibles.length})
                 </button>
               )}
             </div>
 
-            <p className="m-0 text-xs text-ink-muted leading-relaxed tabular-nums">
+            <p className="m-0 text-leyenda text-tinta-2 leading-relaxed tabular-nums">
               Las ventas de tienda no generan comisiones de nómina.
               {ventasTienda.serviciosExcluidosCop > 0 &&
                 ` Carrito mixto: los servicios del carrito (${formatearPrecioCop(
@@ -1145,15 +1305,15 @@ export default function ReportesBIPage() {
             {cargando ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" aria-busy="true">
                 {[0, 1].map((i) => (
-                  <div key={i} className="skeleton-shimmer h-56" />
+                  <div key={i} className="skeleton-shimmer h-56 rounded-tarjeta" />
                 ))}
               </div>
             ) : liquidacionEspecialistas.length === 0 ? (
-              <section className="rounded-bento border-[1.5px] border-border bg-surface p-8 text-center">
-                <h2 className="m-0 font-display text-xl font-extrabold tracking-tight text-ink">
+              <section className="rounded-tarjeta border border-borde bg-lienzo p-8 text-center">
+                <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                   Sin atenciones cobradas en este periodo
                 </h2>
-                <p className="m-0 mt-2 text-sm text-ink-muted max-w-md mx-auto">
+                <p className="m-0 mt-2 text-secundario text-tinta-2 max-w-md mx-auto">
                   La liquidación por especialista aparece cuando el equipo cobra servicios en Atención.
                 </p>
               </section>
@@ -1165,6 +1325,7 @@ export default function ReportesBIPage() {
                   const liquidandoEste = liquidandoEstilistaId === item.estilistaId;
                   const esSinEspecialistaAsignado = !item.estilistaId;
                   const todoPagado = item.serviciosPendientes === 0 && item.serviciosPagados > 0;
+                  const colorEquipo = obtenerColorEquipoPorIndice(indice);
 
                   const textoColilla = [
                     `*${nombreSalon}* · Resumen de liquidación (${etiquetaPeriodoActual})`,
@@ -1206,23 +1367,21 @@ export default function ReportesBIPage() {
                   return (
                     <article
                       key={item.clave}
-                      className="rounded-bento border-[1.5px] border-border bg-surface p-5 flex flex-col gap-4 min-w-0"
+                      className="rounded-tarjeta border border-borde bg-lienzo p-5 flex flex-col gap-4 min-w-0"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <span
                             aria-hidden="true"
-                            className={`w-[38px] h-[38px] rounded-full flex items-center justify-center text-[13px] font-bold shrink-0 ${
-                              indice % 2 === 0 ? 'bg-cielo text-cielo-ink' : 'bg-mantequilla-suave text-ink'
-                            }`}
+                            className={`w-9 h-9 rounded-full bg-lienzo text-tinta flex items-center justify-center text-etiqueta ring-2 ${colorEquipo.anilloClass} shrink-0`}
                           >
                             {inicialesNombre(item.nombre)}
                           </span>
                           <div className="min-w-0">
-                            <h3 className="m-0 text-base font-bold leading-tight text-ink truncate">
+                            <h3 className="m-0 font-sans text-titulo-tarjeta text-tinta truncate">
                               {item.nombre}
                             </h3>
-                            <span className="block text-xs text-ink-muted tabular-nums truncate">
+                            <span className="block text-leyenda text-tinta-2 tabular-nums truncate">
                               {esSinEspecialistaAsignado
                                 ? 'Atención directa del estudio'
                                 : item.telefono
@@ -1233,8 +1392,12 @@ export default function ReportesBIPage() {
                         </div>
 
                         <span
-                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums ${
-                            optimo ? 'bg-menta-suave text-menta' : 'bg-mantequilla-suave text-ink'
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-leyenda font-semibold tabular-nums ${
+                            item.margenPct < 0
+                              ? 'bg-error-50 text-error'
+                              : optimo
+                                ? 'bg-exito-50 text-exito'
+                                : 'bg-aviso-50 text-aviso'
                           }`}
                         >
                           Margen estudio: {item.margenPct}%
@@ -1243,32 +1406,32 @@ export default function ReportesBIPage() {
 
                       <dl className="m-0 grid grid-cols-3 gap-3">
                         <div className="min-w-0">
-                          <dt className="text-[11px] font-medium text-ink-muted">Atenciones</dt>
-                          <dd className="m-0 mt-1 font-display text-xl font-extrabold leading-none tabular-nums">
+                          <dt className="text-leyenda text-tinta-2">Atenciones</dt>
+                          <dd className="m-0 mt-1 font-sans text-cifra-kpi text-tinta tabular-nums">
                             {item.serviciosCerrados.toLocaleString('es-CO')}
                           </dd>
                         </div>
                         <div className="min-w-0">
-                          <dt className="text-[11px] font-medium text-ink-muted">Ventas generadas</dt>
-                          <dd className="m-0 mt-1 font-display text-xl font-extrabold leading-none tabular-nums truncate">
-                            {formatearPrecioCop(item.totalFacturado)}
+                          <dt className="text-leyenda text-tinta-2">Ventas generadas</dt>
+                          <dd className="m-0 mt-1 font-sans text-cifra-kpi text-tinta tabular-nums truncate">
+                            {formatearCopConMenosReal(item.totalFacturado)}
                           </dd>
                         </div>
                         <div className="min-w-0">
-                          <dt className="text-[11px] font-medium text-ink-muted">Comisión acumulada</dt>
-                          <dd className="m-0 mt-1 font-display text-xl font-extrabold leading-none tabular-nums truncate">
-                            {formatearPrecioCop(item.comisionTotalPeriodo)}
+                          <dt className="text-leyenda text-tinta-2">Comisión acumulada</dt>
+                          <dd className="m-0 mt-1 font-sans text-cifra-kpi text-tinta tabular-nums truncate">
+                            {formatearCopConMenosReal(item.comisionTotalPeriodo)}
                           </dd>
                         </div>
                       </dl>
 
                       {/* Saldo pendiente vs. ya pagado (A12 · sin doble conteo) */}
-                      <div className="rounded-control bg-mantequilla-suave px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="rounded-control bg-bento border border-borde px-4 py-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <span className="block text-xs font-semibold text-ink">
+                          <span className="block text-etiqueta text-tinta">
                             {esSinEspecialistaAsignado ? 'Retención directa del estudio' : 'Pendiente por liquidar'}
                           </span>
-                          <span className="block text-[11px] text-ink-muted tabular-nums">
+                          <span className="block text-leyenda text-tinta-2 tabular-nums">
                             {esSinEspecialistaAsignado
                               ? 'Servicios cobrados sin especialista comisionable asignado'
                               : todoPagado
@@ -1276,18 +1439,20 @@ export default function ReportesBIPage() {
                                 : `${contarConPlural(item.serviciosPendientes, 'servicio', 'servicios')} por liquidar`}
                           </span>
                         </div>
-                        <span className="font-display text-lg font-extrabold tabular-nums text-ink shrink-0">
-                          {formatearPrecioCop(esSinEspecialistaAsignado ? 0 : item.comisionPendientePagar)}
+                        <span className="font-sans text-cifra-kpi tabular-nums text-tinta shrink-0">
+                          {formatearCopConMenosReal(esSinEspecialistaAsignado ? 0 : item.comisionPendientePagar)}
                         </span>
                       </div>
 
                       {item.serviciosPagados > 0 && (
-                        <div className="flex items-center justify-between gap-3 text-xs tabular-nums">
-                          <span className="inline-flex items-center gap-1 font-semibold text-menta">
-                            <CheckCircle2 size={13} aria-hidden />
+                        <div className="flex items-center justify-between gap-3 text-secundario tabular-nums">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-exito">
+                            <CheckCircle2 size={14} aria-hidden />
                             Ya liquidado ({item.serviciosPagados})
                           </span>
-                          <span className="font-bold text-menta">{formatearPrecioCop(item.comisionYaPagada)}</span>
+                          <span className="font-semibold text-exito">
+                            {formatearCopConMenosReal(item.comisionYaPagada)}
+                          </span>
                         </div>
                       )}
 
@@ -1301,7 +1466,7 @@ export default function ReportesBIPage() {
                               disabled={liquidandoEste}
                               onClick={() => handleRegistrarPagoLiquidacion(item)}
                               title={`Registra el pago de ${formatearPrecioCop(item.comisionPendientePagar)} a ${item.nombre}`}
-                              className={`tactil min-h-[40px] px-4 rounded-full bg-primary border-primary-lip hover:bg-primary-hover text-primary-fg text-[13px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait ${FOCO_VISIBLE}`}
+                              className={`min-h-[44px] h-11 px-4 rounded-control bg-tinta hover:bg-tinta text-white text-secundario font-semibold inline-flex items-center justify-center gap-2 cursor-pointer border-0 disabled:bg-neutro disabled:text-tinta-2 disabled:cursor-wait ${FOCO_VISIBLE}`}
                             >
                               {liquidandoEste ? 'Registrando liquidación…' : 'Registrar liquidación'}
                             </button>
@@ -1312,7 +1477,7 @@ export default function ReportesBIPage() {
                             <button
                               type="button"
                               onClick={enviarColillaWA}
-                              className={`min-h-[40px] px-4 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-ink text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCO_VISIBLE}`}
+                              className={`min-h-[44px] h-11 px-4 rounded-control bg-lienzo border border-borde-control hover:bg-bento text-tinta text-secundario font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCO_VISIBLE}`}
                             >
                               <MessageCircle size={15} aria-hidden />
                               <span>Enviar comprobante por WhatsApp</span>
@@ -1322,7 +1487,7 @@ export default function ReportesBIPage() {
                             <Link
                               href="/configuracion/precios?pestana=comisiones"
                               title={`Registra el WhatsApp de ${item.nombre} en Equipo y comisiones`}
-                              className="min-h-[40px] px-4 rounded-full bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] hover:text-ink text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 no-underline transition-colors"
+                              className="min-h-[44px] h-11 px-4 rounded-control bg-lienzo hover:bg-bento border border-borde-control text-tinta-2 hover:text-tinta text-secundario font-semibold inline-flex items-center justify-center gap-1.5 no-underline transition-colors"
                             >
                               <span>Agregar WhatsApp</span>
                               <ArrowRight size={14} aria-hidden />
@@ -1335,7 +1500,7 @@ export default function ReportesBIPage() {
                             onClick={copiarColilla}
                             aria-label={`Copiar resumen de ${item.nombre}`}
                             title="Copiar resumen de liquidación"
-                            className={`ml-auto w-10 h-10 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-ink-muted hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors ${FOCO_VISIBLE}`}
+                            className={`ml-auto w-11 h-11 rounded-control bg-lienzo border border-borde-control hover:bg-bento text-tinta-2 hover:text-tinta inline-flex items-center justify-center cursor-pointer transition-colors ${FOCO_VISIBLE}`}
                           >
                             <Copy size={15} aria-hidden />
                           </button>
@@ -1348,16 +1513,16 @@ export default function ReportesBIPage() {
             )}
 
             {/* Liquidaciones registradas en el periodo (bloque plegable) */}
-            <section className="rounded-bento border-[1.5px] border-border bg-surface">
+            <section className="rounded-tarjeta border border-borde bg-lienzo">
               <button
                 type="button"
                 onClick={() => setLiquidacionesAbiertas((abierto) => !abierto)}
                 aria-expanded={liquidacionesAbiertas}
                 aria-controls="finanzas-liquidaciones-anteriores"
-                className={`w-full flex items-center justify-between gap-3 p-5 bg-transparent border-0 text-left cursor-pointer rounded-bento ${FOCO_VISIBLE}`}
+                className={`w-full min-h-[56px] flex items-center justify-between gap-3 p-5 bg-transparent border-0 text-left cursor-pointer rounded-tarjeta ${FOCO_VISIBLE}`}
               >
                 <span className="min-w-0">
-                  <span className="flex items-center gap-1.5 text-base font-bold text-ink">
+                  <span className="flex items-center gap-1.5 text-titulo-tarjeta text-tinta">
                     Liquidaciones anteriores
                     <ChevronDown
                       size={16}
@@ -1365,12 +1530,12 @@ export default function ReportesBIPage() {
                       className={`transition-transform ${liquidacionesAbiertas ? 'rotate-180' : ''}`}
                     />
                   </span>
-                  <span className="block mt-0.5 text-xs text-ink-muted tabular-nums">
+                  <span className="block mt-0.5 text-leyenda text-tinta-2 tabular-nums">
                     Total liquidado: {formatearPrecioCop(liquidacionesPeriodo.totalCop)} · Saldo pendiente:{' '}
                     {formatearPrecioCop(comisionesPorLiquidar.totalCop)}
                   </span>
                 </span>
-                <span className="shrink-0 px-2.5 py-1 rounded-full bg-surface-subtle text-[11px] font-semibold text-ink-muted tabular-nums">
+                <span className="shrink-0 px-2.5 py-1 rounded-full bg-neutro text-leyenda font-semibold text-tinta-2 tabular-nums">
                   {contarConPlural(liquidacionesPeriodo.registros.length, 'registro', 'registros')}
                 </span>
               </button>
@@ -1378,26 +1543,26 @@ export default function ReportesBIPage() {
               {liquidacionesAbiertas && (
                 <div id="finanzas-liquidaciones-anteriores" className="px-5 pb-4">
                   {liquidacionesPeriodo.registros.length === 0 ? (
-                    <p className="m-0 py-3 border-t border-surface-subtle text-xs text-ink-muted">
+                    <p className="m-0 py-3 border-t border-borde text-secundario text-tinta-2">
                       Sin liquidaciones registradas en {etiquetaPeriodoActual.toLowerCase()}.
                     </p>
                   ) : (
-                    <ul className="m-0 p-0 list-none">
+                    <ul className="m-0 p-0 list-none divide-y divide-borde border-t border-borde">
                       {liquidacionesPeriodo.registros.slice(0, LIQUIDACIONES_VISIBLES).map((registro) => (
                         <li
                           key={registro.id}
-                          className="min-h-[52px] py-2 border-t border-surface-subtle grid grid-cols-[96px_1fr_auto_auto] items-center gap-3"
+                          className="min-h-16 md:min-h-12 py-2.5 flex flex-wrap sm:grid sm:grid-cols-[110px_1fr_auto_auto] items-center justify-between gap-3"
                         >
-                          <span className="text-xs text-ink-muted tabular-nums">
+                          <span className="text-leyenda text-tinta-2 tabular-nums">
                             {formatearFechaCorta(registro.fechaIso)}
                           </span>
-                          <span className="min-w-0 truncate text-[13px] font-semibold text-ink">
+                          <span className="min-w-0 truncate text-secundario font-semibold text-tinta">
                             {registro.especialista}
                           </span>
-                          <span className="font-display text-base font-extrabold tabular-nums text-ink">
-                            {formatearPrecioCop(registro.totalComisionCop)}
+                          <span className="font-sans text-boton tabular-nums text-tinta">
+                            {formatearCopConMenosReal(registro.totalComisionCop)}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-menta-suave text-menta text-[11px] font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-exito-50 text-exito text-leyenda font-semibold">
                             {registro.estado === 'pagada' ? 'Liquidado' : 'Registrado'}
                           </span>
                         </li>
@@ -1405,8 +1570,9 @@ export default function ReportesBIPage() {
                     </ul>
                   )}
                   {liquidacionesPeriodo.registros.length > LIQUIDACIONES_VISIBLES && (
-                    <p className="m-0 pt-2 text-[11px] text-ink-muted tabular-nums">
-                      Y {contarConPlural(
+                    <p className="m-0 pt-2 text-leyenda text-tinta-2 tabular-nums">
+                      Y{' '}
+                      {contarConPlural(
                         liquidacionesPeriodo.registros.length - LIQUIDACIONES_VISIBLES,
                         'liquidación más',
                         'liquidaciones más'
@@ -1428,17 +1594,17 @@ export default function ReportesBIPage() {
             aria-labelledby={idPestanaFinanzas('insumos')}
             className="space-y-4"
           >
-            <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-3">
+            <section className="rounded-tarjeta border border-borde bg-lienzo p-5 sm:p-6 flex flex-col gap-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-control bg-menta-suave text-menta flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 rounded-control bg-info-50 text-info flex items-center justify-center shrink-0">
                     <IconoInsumos size={18} />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="m-0 text-lg font-bold leading-tight text-ink">
+                    <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                       Costos de insumos verificados
                     </h2>
-                    <p className="m-0 mt-0.5 text-xs text-ink-muted tabular-nums">
+                    <p className="m-0 mt-0.5 text-secundario text-tinta tabular-nums">
                       {insumosVerificados.total > 0
                         ? `${insumosVerificados.porcentaje} % · ${insumosVerificados.verificados} de ${insumosVerificados.total} activos verificados`
                         : 'Aún no hay insumos con costo en el catálogo'}
@@ -1447,21 +1613,22 @@ export default function ReportesBIPage() {
                 </div>
                 <Link
                   href="/configuracion/precios?pestana=quimica"
-                  className={`h-9 px-4 rounded-full bg-surface border-[1.5px] border-border hover:bg-canvas text-[13px] font-semibold text-ink inline-flex items-center no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
+                  className={`min-h-[44px] h-11 px-4 rounded-control bg-lienzo border border-borde-control hover:bg-bento text-secundario font-semibold text-tinta inline-flex items-center no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
                 >
                   Historial de compras
                 </Link>
               </div>
+              {/* Medidor lineal (`DESIGN.md` §2.4): relleno `bg-serie-1` sobre `bg-info-50` */}
               <div
                 role="progressbar"
                 aria-label="Costos de insumos verificados"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={insumosVerificados.porcentaje}
-                className="h-2.5 rounded-full bg-surface-subtle overflow-hidden"
+                className="h-2.5 rounded-full bg-info-50 overflow-hidden"
               >
                 <div
-                  className="h-full rounded-full bg-menta transition-[width] duration-200"
+                  className="h-full rounded-full bg-serie-1 transition-[width] duration-200"
                   style={{ width: `${insumosVerificados.porcentaje}%` }}
                 />
               </div>
@@ -1471,106 +1638,172 @@ export default function ReportesBIPage() {
               {duracionReal.atencionesMedidas > 0 ? (
                 <TarjetaDuracionReal resumen={duracionReal} />
               ) : (
-                <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6">
-                  <h2 className="m-0 text-lg font-bold leading-tight text-ink">Duración estimada vs. real</h2>
-                  <p className="m-0 mt-2 text-xs text-ink-muted leading-relaxed">
+                <section className="rounded-tarjeta border border-borde bg-lienzo p-5 sm:p-6">
+                  <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
+                    Duración estimada vs. real
+                  </h2>
+                  <p className="m-0 mt-2 text-secundario text-tinta-2 leading-relaxed">
                     Aparece cuando las atenciones cobradas registran su tiempo real en «Detallar insumos / tiempo».
                   </p>
                 </section>
               )}
 
-              <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+              <section className="rounded-tarjeta border border-borde bg-lienzo p-5 sm:p-6 flex flex-col gap-4 min-w-0">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="m-0 text-lg font-bold leading-tight text-ink">
+                    <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                       Consumo real medido vs. estimado
                     </h2>
-                    <p className="m-0 mt-1 text-xs text-ink-muted">
+                    <p className="m-0 mt-1 text-leyenda text-tinta-2">
                       Gramos por servicio · insumos por atención en COP
                     </p>
                   </div>
                   {(hairClinical.packActivo || tieneServiciosSinBascula) && serviciosConGramos.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums ${
-                          kpis.desvioGramos > 0 ? 'bg-mantequilla-suave text-ink' : 'bg-menta-suave text-menta'
+                        className={`px-2.5 py-1 rounded-full text-leyenda font-semibold tabular-nums ${
+                          kpis.desvioGramos > 0 ? 'bg-aviso-50 text-aviso' : 'bg-exito-50 text-exito'
                         }`}
                       >
                         {kpis.desvioGramos === 0
                           ? 'Consumo 100% calibrado'
                           : kpis.desvioGramos > 0
                             ? `Desvío +${kpis.desvioGramos}g en silla`
-                            : `Ahorro ${kpis.desvioGramos}g en silla`}
+                            : `Ahorro \u2212${Math.abs(kpis.desvioGramos)}g en silla`}
                       </span>
                       <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums ${
-                          kpis.ajusteNetoEnSilla < 0 ? 'bg-mantequilla-suave text-ink' : 'bg-surface-subtle text-ink'
+                        className={`px-2.5 py-1 rounded-full text-leyenda font-semibold tabular-nums ${
+                          kpis.ajusteNetoEnSilla < 0 ? 'bg-aviso-50 text-aviso' : 'bg-neutro text-tinta'
                         }`}
                       >
                         Caja vs. cotizado: {kpis.ajusteNetoEnSilla > 0 ? '+' : ''}
-                        {formatearPrecioCop(kpis.ajusteNetoEnSilla)}
+                        {formatearCopConMenosReal(kpis.ajusteNetoEnSilla)}
                       </span>
                     </div>
                   )}
                 </div>
 
                 {(hairClinical.packActivo || tieneServiciosSinBascula) && serviciosConGramos.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[440px] border-collapse text-left">
-                      <thead>
-                        <tr className="text-[11px] text-ink-muted">
-                          <th scope="col" className="py-2 pr-3 font-semibold">Servicio</th>
-                          <th scope="col" className="py-2 px-2 font-semibold">Estimado</th>
-                          <th scope="col" className="py-2 px-2 font-semibold">Real</th>
-                          <th scope="col" className="py-2 px-2 font-semibold">Variación</th>
-                          <th scope="col" className="py-2 pl-2 font-semibold">Insumos / atención</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {serviciosConGramos.map((srv) => {
-                          const diffG = srv.gramosReales - srv.gramosTeoricos;
-                          const variacionPct =
-                            srv.gramosTeoricos > 0 ? Math.round((diffG / srv.gramosTeoricos) * 1000) / 10 : null;
-                          return (
-                            <tr key={`cal-${srv.servicioNombre}`} className="h-[52px] border-t border-surface-subtle">
-                              <td className="py-2 pr-3">
-                                <span className="block text-[13px] font-semibold leading-tight text-ink">
-                                  {srv.servicioNombre}
-                                </span>
-                                <span className="block text-[11px] text-ink-muted tabular-nums">
-                                  {contarConPlural(srv.serviciosCerrados, 'aplicación', 'aplicaciones')}
-                                </span>
-                              </td>
-                              <td className="px-2 v-mono text-xs text-ink-muted">{srv.gramosTeoricos} g</td>
-                              <td className="px-2 v-mono text-xs font-bold text-ink">{srv.gramosReales} g</td>
-                              <td className="px-2">
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                                    diffG > 0
-                                      ? 'bg-mantequilla-suave text-ink'
-                                      : diffG < 0
-                                        ? 'bg-menta-suave text-menta'
-                                        : 'bg-surface-subtle text-ink-muted'
-                                  }`}
-                                >
-                                  {variacionPct === null
-                                    ? `${diffG > 0 ? '+' : ''}${diffG} g`
-                                    : `${variacionPct > 0 ? '+' : ''}${variacionPct.toLocaleString('es-CO')} %`}
-                                </span>
-                              </td>
-                              <td className="pl-2 text-[13px] font-bold text-ink tabular-nums whitespace-nowrap">
-                                {formatearPrecioCop(
-                                  srv.serviciosCerrados > 0 ? srv.quimicaUtilizada / srv.serviciosCerrados : 0
+                  <>
+                    {/* Lista móvil de 64px */}
+                    <div className="md:hidden divide-y divide-borde border-t border-borde">
+                      {serviciosConGramos.map((srv) => {
+                        const diffG = srv.gramosReales - srv.gramosTeoricos;
+                        return (
+                          <div
+                            key={`m-cal-${srv.servicioNombre}`}
+                            className="min-h-16 py-3 flex items-start justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <span className="block text-cuerpo font-medium text-tinta truncate">
+                                {srv.servicioNombre}
+                              </span>
+                              <span className="block text-secundario text-tinta-2">
+                                <span className="font-mono text-codigo">{srv.gramosTeoricos} g</span>
+                                {' → '}
+                                <span className="font-mono text-codigo text-tinta">{srv.gramosReales} g</span>
+                              </span>
+                            </div>
+                            <div className="text-right shrink-0 space-y-0.5 tabular-nums">
+                              <span className="block text-boton text-tinta">
+                                {formatearCopConMenosReal(
+                                  srv.serviciosCerrados > 0
+                                    ? srv.quimicaUtilizada / srv.serviciosCerrados
+                                    : 0
                                 )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                              </span>
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-full text-leyenda font-semibold ${
+                                  diffG > 0
+                                    ? 'bg-aviso-50 text-aviso'
+                                    : diffG < 0
+                                      ? 'bg-exito-50 text-exito'
+                                      : 'bg-neutro text-tinta-2'
+                                }`}
+                              >
+                                {diffG > 0 ? `+${diffG} g` : diffG < 0 ? `\u2212${Math.abs(diffG)} g` : '0 g'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Tabla escritorio */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full min-w-[440px] border-collapse text-left">
+                        <thead>
+                          <tr className="h-10 border-b border-borde text-etiqueta text-tinta-2">
+                            <th scope="col" className="py-2 pr-3 font-semibold">Servicio</th>
+                            <th scope="col" className="py-2 px-2 font-semibold text-right">Estimado</th>
+                            <th scope="col" className="py-2 px-2 font-semibold text-right">Real</th>
+                            <th scope="col" className="py-2 px-2 font-semibold text-right">Variación</th>
+                            <th scope="col" className="py-2 pl-2 font-semibold text-right">Insumos / atención</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {serviciosConGramos.map((srv) => {
+                            const diffG = srv.gramosReales - srv.gramosTeoricos;
+                            const variacionPct =
+                              srv.gramosTeoricos > 0
+                                ? Math.round((diffG / srv.gramosTeoricos) * 1000) / 10
+                                : null;
+                            return (
+                              <tr
+                                key={`cal-${srv.servicioNombre}`}
+                                className="h-12 border-b border-borde hover:bg-bento"
+                              >
+                                <td className="py-2 pr-3">
+                                  <span className="block text-secundario font-semibold leading-tight text-tinta">
+                                    {srv.servicioNombre}
+                                  </span>
+                                  <span className="block text-leyenda text-tinta-2 tabular-nums">
+                                    {contarConPlural(srv.serviciosCerrados, 'aplicación', 'aplicaciones')}
+                                  </span>
+                                </td>
+                                <td className="px-2 font-mono text-codigo text-tinta-2 text-right">
+                                  {srv.gramosTeoricos} g
+                                </td>
+                                <td className="px-2 font-mono text-codigo font-semibold text-tinta text-right">
+                                  {srv.gramosReales} g
+                                </td>
+                                <td className="px-2 text-right">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-leyenda font-semibold tabular-nums ${
+                                      diffG > 0
+                                        ? 'bg-aviso-50 text-aviso'
+                                        : diffG < 0
+                                          ? 'bg-exito-50 text-exito'
+                                          : 'bg-neutro text-tinta-2'
+                                    }`}
+                                  >
+                                    {variacionPct === null
+                                      ? diffG > 0
+                                        ? `+${diffG} g`
+                                        : diffG < 0
+                                          ? `\u2212${Math.abs(diffG)} g`
+                                          : '0 g'
+                                      : `${
+                                          variacionPct > 0 ? '+' : variacionPct < 0 ? '\u2212' : ''
+                                        }${Math.abs(variacionPct).toLocaleString('es-CO')} %`}
+                                  </span>
+                                </td>
+                                <td className="pl-2 text-secundario font-semibold text-tinta tabular-nums whitespace-nowrap text-right">
+                                  {formatearCopConMenosReal(
+                                    srv.serviciosCerrados > 0
+                                      ? srv.quimicaUtilizada / srv.serviciosCerrados
+                                      : 0
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 ) : (
-                  <p className="m-0 text-xs text-ink-muted leading-relaxed">
+                  <p className="m-0 text-secundario text-tinta-2 leading-relaxed">
                     Aún no hay consumo medido en este periodo. Aparece cuando las atenciones cobradas
                     registran gramos de mezcla al cerrar el servicio.
                   </p>
@@ -1578,47 +1811,70 @@ export default function ReportesBIPage() {
               </section>
             </div>
 
-            {/* Rentabilidad por servicio */}
+            {/* Rentabilidad por servicio (un solo azul `bg-serie-1` de mayor a menor · DESIGN.md §2.4) */}
             {rankingServicios.length > 0 && (
-              <section className="rounded-bento border-[1.5px] border-border bg-surface p-5 sm:p-6 flex flex-col gap-4">
-                <h2 className="m-0 text-lg font-bold leading-tight text-ink">Rentabilidad por servicio</h2>
+              <section className="rounded-tarjeta border border-borde bg-lienzo p-5 sm:p-6 flex flex-col gap-4">
+                <div className="space-y-1">
+                  <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
+                    Rentabilidad por servicio
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 text-leyenda text-tinta-2">
+                    <span aria-hidden="true" className="w-2.5 h-2.5 rounded-xs bg-serie-1 shrink-0" />
+                    Utilidad neta acumulada · COP
+                  </span>
+                </div>
+
                 <ol className="m-0 p-0 list-none flex flex-col gap-4">
                   {rankingServicios.map((srv, idx) => {
-                    const anchoBarra = Math.max(
-                      6,
-                      Math.min(100, Math.round((srv.utilidadNetaTotal / maxUtilidadServicio) * 100))
-                    );
+                    const anchoBarra =
+                      srv.utilidadNetaTotal <= 0
+                        ? 4
+                        : Math.max(
+                            6,
+                            Math.min(100, Math.round((srv.utilidadNetaTotal / maxUtilidadServicio) * 100))
+                          );
                     const optimo = srv.margenPct >= 30;
                     return (
                       <li key={srv.servicioNombre} className="flex flex-col gap-2">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-7 h-7 rounded-full bg-cielo text-cielo-ink text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
+                            <span className="w-7 h-7 rounded-full bg-neutro text-tinta text-leyenda font-bold tabular-nums flex items-center justify-center shrink-0">
                               {idx + 1}
                             </span>
                             <div className="min-w-0">
-                              <h3 className="m-0 text-[13px] font-bold leading-tight text-ink truncate">
+                              <h3 className="m-0 font-sans text-secundario font-semibold leading-tight text-tinta truncate">
                                 {srv.servicioNombre}
                               </h3>
-                              <p className="m-0 text-[11px] text-ink-muted tabular-nums">
+                              <p className="m-0 text-leyenda text-tinta-2 tabular-nums">
                                 {contarConPlural(srv.serviciosCerrados, 'cierre', 'cierres')} · Utilidad promedio{' '}
-                                <strong className="text-ink">{formatearPrecioCop(srv.utilidadPromedioPorServicio)}</strong>{' '}
+                                <strong className="text-tinta">
+                                  {formatearCopConMenosReal(srv.utilidadPromedioPorServicio)}
+                                </strong>{' '}
                                 / servicio
                               </p>
                             </div>
                           </div>
                           <div className="text-right tabular-nums">
-                            <div className={`font-display text-base font-extrabold ${optimo ? 'text-menta' : 'text-ink'}`}>
-                              {formatearPrecioCop(srv.utilidadNetaTotal)} netos
+                            <div
+                              className={`font-sans text-boton ${
+                                srv.utilidadNetaTotal < 0
+                                  ? 'text-error'
+                                  : optimo
+                                    ? 'text-exito'
+                                    : 'text-tinta'
+                              }`}
+                            >
+                              {formatearCopConMenosReal(srv.utilidadNetaTotal)} netos
                             </div>
-                            <span className="text-[11px] text-ink-muted">
-                              {srv.margenPct}% margen · Facturado {formatearPrecioCop(srv.totalFacturado)}
+                            <span className="text-leyenda text-tinta-2">
+                              {srv.margenPct < 0 ? `\u2212${Math.abs(srv.margenPct)}` : srv.margenPct}% margen · Facturado{' '}
+                              {formatearCopConMenosReal(srv.totalFacturado)}
                             </span>
                           </div>
                         </div>
-                        <div className="h-2 rounded-full bg-surface-subtle overflow-hidden">
+                        <div className="h-3 rounded-r-[4px] bg-neutro overflow-hidden">
                           <div
-                            className={`h-full rounded-full ${optimo ? 'bg-menta' : 'bg-mantequilla'}`}
+                            className="h-full rounded-r-[4px] rounded-l-none bg-serie-1"
                             style={{ width: `${anchoBarra}%` }}
                           />
                         </div>
@@ -1638,31 +1894,135 @@ export default function ReportesBIPage() {
   );
 }
 
-/** Mini-módulo Bento con una cifra (Servicios y tienda). */
+/** Mosaico KPI blanco dentro del contenedor Bento (`DESIGN.md` §3.3 y §5.7). */
+function MosaicoKpiFinanzas({
+  titulo,
+  valorCop,
+  valorTexto,
+  cargando = false,
+  delta,
+  nota,
+  tonoNota = 'neutro',
+  valoresSparkline,
+}: {
+  titulo: string;
+  valorCop?: number;
+  valorTexto?: string;
+  cargando?: boolean;
+  delta: DeltaFormateadoFinanzas | null;
+  nota: string;
+  tonoNota?: 'exito' | 'aviso' | 'error' | 'neutro';
+  valoresSparkline: readonly number[];
+}) {
+  const textoCompleto =
+    valorTexto ?? (cargando ? '…' : formatearCopConMenosReal(valorCop ?? 0));
+  const compactarMovil =
+    !cargando && valorCop !== undefined && debeCompactarCifraMovil(textoCompleto);
+  const spark = construirGeometriaSparkline(valoresSparkline, 88, 24);
+
+  const claseNota =
+    tonoNota === 'exito'
+      ? 'text-exito font-semibold'
+      : tonoNota === 'aviso'
+        ? 'text-aviso font-semibold'
+        : tonoNota === 'error'
+          ? 'text-error font-semibold'
+          : 'text-tinta-2';
+
+  return (
+    <article className="rounded-tarjeta border border-borde bg-lienzo p-4 flex flex-col justify-between gap-2.5 min-w-0">
+      <h2 className="m-0 font-sans text-etiqueta text-tinta-2 truncate">{titulo}</h2>
+
+      <div className="flex items-baseline justify-between gap-2 min-w-0">
+        {compactarMovil && valorCop !== undefined ? (
+          <>
+            <span
+              title={textoCompleto}
+              className="sm:hidden font-sans text-cifra-kpi text-tinta tabular-nums truncate"
+            >
+              {formatearCopCompacto(valorCop)}
+            </span>
+            <span className="hidden sm:inline font-sans text-cifra-kpi sm:text-cifra-kpi-escritorio text-tinta tabular-nums truncate">
+              {textoCompleto}
+            </span>
+          </>
+        ) : (
+          <span className="font-sans text-cifra-kpi sm:text-cifra-kpi-escritorio text-tinta tabular-nums truncate">
+            {textoCompleto}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-end justify-between gap-2 pt-0.5">
+        <div className="min-w-0 flex flex-col gap-0.5">
+          {delta && (
+            <span className={`font-sans text-leyenda font-semibold tabular-nums ${delta.claseColor}`}>
+              {delta.texto}
+            </span>
+          )}
+          <span className={`font-sans text-leyenda tabular-nums truncate ${claseNota}`}>
+            {nota}
+          </span>
+        </div>
+
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 88 24"
+          className="w-[72px] sm:w-[88px] h-6 shrink-0 overflow-visible"
+        >
+          <polyline
+            fill="none"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={spark.puntosPolyline}
+            className="stroke-borde-control"
+          />
+          <circle
+            cx={spark.ultimoX}
+            cy={spark.ultimoY}
+            r="3"
+            className="fill-serie-1"
+          />
+        </svg>
+      </div>
+    </article>
+  );
+}
+
+/** Mosaico blanco dentro del Bento de Servicios y tienda (`DESIGN.md` §5.7). */
 function ModuloCifra({
-  tono,
   titulo,
   valor,
+  valorCompactoMovil,
   pie,
 }: {
-  tono: 'cielo' | 'rosa' | 'menta';
   titulo: string;
   valor: string;
+  valorCompactoMovil?: string;
   pie: string;
 }) {
-  const fondo =
-    tono === 'cielo'
-      ? 'bg-cielo border-cielo-borde'
-      : tono === 'rosa'
-        ? 'bg-rosa-suave border-rosa/25'
-        : 'bg-menta-suave border-menta/25';
   return (
-    <article className={`rounded-bento border-[1.5px] p-4 sm:p-5 flex flex-col gap-1 min-w-0 ${fondo}`}>
-      <h2 className="m-0 text-xs font-semibold text-ink-muted">{titulo}</h2>
-      <span className="font-display text-[26px] font-extrabold leading-tight tabular-nums text-ink truncate">
-        {valor}
-      </span>
-      <span className="text-[11px] text-ink-muted tabular-nums">{pie}</span>
+    <article className="rounded-tarjeta border border-borde bg-lienzo p-4 sm:p-5 flex flex-col gap-1 min-w-0">
+      <h2 className="m-0 font-sans text-etiqueta text-tinta-2">{titulo}</h2>
+      {valorCompactoMovil ? (
+        <>
+          <span
+            title={valor}
+            className="sm:hidden font-sans text-cifra-kpi text-tinta tabular-nums truncate"
+          >
+            {valorCompactoMovil}
+          </span>
+          <span className="hidden sm:inline font-sans text-cifra-kpi-escritorio text-tinta tabular-nums truncate">
+            {valor}
+          </span>
+        </>
+      ) : (
+        <span className="font-sans text-cifra-kpi sm:text-cifra-kpi-escritorio text-tinta tabular-nums truncate">
+          {valor}
+        </span>
+      )}
+      <span className="text-leyenda text-tinta-2 tabular-nums">{pie}</span>
     </article>
   );
 }
