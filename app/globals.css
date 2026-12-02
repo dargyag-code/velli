@@ -38,6 +38,8 @@
   --color-carmesi-suave: #FDECEE;
   --color-lavanda: #B8C8FF;         /* series de gráficas */
   --color-labio: #DDD9D0;           /* labio inferior de fichas clicables */
+  --color-crema: #FFFDF9;           /* fondo de controles segmentados claros */
+  --color-hero-capsula: rgba(15, 22, 66, 0.28); /* sub-cápsulas sobre Cobalto */
 
   /* ── Semánticos exclusivos para datos y estado real ────────────────── */
   --color-ok: #12A16B;
@@ -106,6 +108,8 @@
   --color-carmesi-suave: #FDECEE;
   --color-lavanda: #B8C8FF;
   --color-labio: #DDD9D0;
+  --color-crema: #FFFDF9;
+  --color-hero-capsula: rgba(15, 22, 66, 0.28);
   --color-ok: #12A16B;
   --color-alert: #FFE57F;
   --color-error: #D92D4B;
@@ -183,11 +187,16 @@ html, body {
   }
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-sans), system-ui, sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
+/* Títulos por defecto en capa base: así las utilidades (font-display,
+   font-extrabold, tracking-*) mandan sobre ellos. Fuera de capa, esta regla
+   les ganaba y los títulos en Bricolage quedaban en Plus Jakarta Sans. */
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 input::placeholder,
