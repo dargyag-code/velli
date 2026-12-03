@@ -23,6 +23,7 @@ import {
   CLASE_BOTON_PRIMARIO,
   CLASE_CAMPO,
   CLASE_DESHABILITADO,
+  claseChipFiltroCompacto,
   claseChipOpcion,
   clasePestanaSubrayada,
   clasePistaInterruptor,
@@ -31,6 +32,12 @@ import {
 import ChipEstadoCotizacion, {
   ESTADO_COTIZACION_CHIP,
 } from '@/components/cotizador/ChipEstadoCotizacion';
+import PanelTicketAtencion, {
+  formatearDeduccionCop,
+  type PanelTicketAtencionProps,
+} from '@/components/cotizador/PanelTicketAtencion';
+import SelectorTramoCanas from '@/components/color/SelectorTramoCanas';
+import FilterBar from '@/components/v2/FilterBar';
 import Input from '@/components/ui/Input';
 import type { AppointmentRecord } from '@/lib/agenda/disponibilidad';
 import {
@@ -42,7 +49,8 @@ import type { Cotizacion } from '@/lib/cotizador/db';
 import { ultimaFormulaDeCotizaciones } from '@/lib/cotizador/ultimaFormula';
 
 const RAIZ = path.resolve(__dirname, '..');
-const leer = (relativa: string) => readFileSync(path.join(RAIZ, relativa), 'utf8');
+const leer = (relativa: string) =>
+  readFileSync(path.join(RAIZ, relativa), 'utf8').replace(/\r\n/g, '\n');
 
 /** Fuente sin las sentencias `import` (los nombres importados no cuentan como uso). */
 const sinImports = (fuente: string) =>
@@ -214,6 +222,7 @@ describe('Bloque 3B · campos «Aire» de 16 px', () => {
   it.each([
     'app/page.tsx',
     'components/cotizador/DetalleInsumosAtencion.tsx',
+    'components/cotizador/PanelTicketAtencion.tsx',
     'app/clientas/[id]/page.tsx',
     'app/clientas/nueva/page.tsx',
     'components/clienta/SeguridadLegal.tsx',
@@ -303,6 +312,7 @@ describe('Bloque 3B · una sola acción coral por vista', () => {
       'components/color/SelectorTramoCanas.tsx',
       'components/datos/BarraGuiaMedicion.tsx',
       'components/cotizador/DetalleInsumosAtencion.tsx',
+      'components/cotizador/PanelTicketAtencion.tsx',
     ]) {
       expect(posicionesCoral(leer(archivo)), archivo).toHaveLength(0);
     }
@@ -365,6 +375,7 @@ const MIGRADOS_3B = [
   'components/cotizador/ChipEstadoCotizacion.tsx',
   'components/cotizador/DetalleInsumosAtencion.tsx',
   'components/cotizador/ListaPorCobrar.tsx',
+  'components/cotizador/PanelTicketAtencion.tsx',
   'components/datos/BarraGuiaMedicion.tsx',
   'components/equipo/ModalInvitacionEquipo.tsx',
   'components/equipo/PanelAccesoEquipo.tsx',
@@ -526,5 +537,218 @@ describe('Bloque 3B · última fórmula en la ficha (dato privado, solo ficha au
     for (const publica of ['app/s/[slug]/page.tsx', 'app/c/[token]/page.tsx']) {
       expect(leer(publica), publica).not.toContain('ultimaFormula');
     }
+  });
+});
+
+// ── 6. Atención en silla compacta: pestañas Resumen / Fórmula y densidad Aire ─
+
+function propsBasePanelTicket(
+  parcial: Partial<PanelTicketAtencionProps> = {}
+): PanelTicketAtencionProps {
+  return {
+    pestana: 'resumen',
+    onPestanaChange: () => {},
+    usaDosificacionQuimica: true,
+    tieneVariablesCapilaresActivas: true,
+    esSpecialist: false,
+    nombreServicio: 'Balayage',
+    resumenSubtitulo: 'Medio · Media',
+    precioBaseActual: 120_000,
+    precioCalculadoRef: 140_000,
+    precioCotizadoFinal: 140_000,
+    recargosDiagnosticoCop: 20_000,
+    mostrarAjusteComercial: false,
+    onToggleAjusteComercial: () => {},
+    ajustePorcentaje: 0,
+    onAjustePorcentajeChange: () => {},
+    modoPrecioManual: false,
+    onToggleModoPrecioManual: () => {},
+    precioManualTexto: '',
+    onPrecioManualChange: () => {},
+    motivoManual: '',
+    onMotivoManualChange: () => {},
+    gramosTinteEnteros: 90,
+    unidadFormula: 'g',
+    mlOxidante: 135,
+    lineasFormula: [
+      'Producto principal · 90 g',
+      'Oxidante · 135 ml',
+      'Proporción 1:1,5',
+      '3 cazos rasos (30 g c/u)',
+    ],
+    deltaGramosSilla: 0,
+    onRestarCincoGramos: () => {},
+    onSumarCincoGramos: () => {},
+    onRestablecerGramos: () => {},
+    onCopiarFormula: () => {},
+    resumenSubtotalesQuimica: 'Químico $28.800 + Peróxido $4.320 + Insumos $0 · $320/g',
+    nombreEspecialista: 'Keila',
+    etiquetaPctEspecialista: '40%',
+    comisionCop: 42_752,
+    costoInsumosEfectivo: 33_120,
+    usaCostoMedido: false,
+    margenSalonCop: 64_128,
+    margenPctEntero: 46,
+    esRentabilidadOptima: true,
+    tarifaSugeridaTicket: 125_000,
+    etiquetaInsumosSinQuimica: 'Insumos del servicio',
+    detalleMedicion: createElement('button', { type: 'button' }, '+ Detallar insumos / tiempo'),
+    accionesPie: createElement(
+      'div',
+      null,
+      createElement('button', { type: 'button' }, 'Enviar por WhatsApp'),
+      createElement('p', null, 'Envía cotización y enlace de consentimiento'),
+      createElement('button', { type: 'button' }, 'Guardar en por cobrar')
+    ),
+    ...parcial,
+  };
+}
+
+describe('Bloque 3B · Atención en silla compacta: pestañas Resumen / Fórmula y densidad Aire', () => {
+  it('con dosificación química pinta la pestaña Resumen por defecto, acceso rápido a fórmula, menos U+2212 y acciones fijas', () => {
+    expect(formatearDeduccionCop(42_752)).toBe('\u2212$42.752');
+    expect(formatearDeduccionCop(0)).toBe('$0');
+
+    const html = renderToStaticMarkup(createElement(PanelTicketAtencion, propsBasePanelTicket()));
+    expect(html).toContain('role="tablist"');
+    expect(html).toMatch(/id="tab-atencion-resumen"[^>]*aria-selected="true"[^>]*>Resumen</);
+    expect(html).toMatch(/id="tab-atencion-formula"[^>]*aria-selected="false"[\s\S]*?Fórmula · 90 g/);
+    expect(html).toContain('Total al cliente');
+    expect(html).toContain('text-titulo-pagina tabular-nums text-tinta');
+    expect(html).toContain('$140.000');
+    expect(html).toContain('Balayage · Medio · Media');
+    expect(html).toContain('Tarifa base');
+    expect(html).toContain('$120.000');
+    expect(html).toContain('Ajuste por variables');
+    expect(html).toContain('+$20.000');
+    // Acceso rápido de 1 línea en mono a la segunda pestaña
+    expect(html).toContain('Mezcla 90 g · Oxidante 135 ml');
+    expect(html).toContain('Ver fórmula →');
+    // Rentabilidad secundaria con signo menos real U+2212 y chip de éxito
+    expect(html).toContain('\u2212$42.752');
+    expect(html).toContain('\u2212$33.120');
+    expect(html).toContain('Utilidad neta del estudio');
+    expect(html).toContain('$64.128');
+    expect(html).toContain('bg-exito-50 text-exito');
+    expect(html).toContain('Margen 46%');
+    // Acciones al pie presentes sin cambiar de pestaña
+    expect(html).toContain('Enviar por WhatsApp');
+    expect(html).toContain('Envía cotización y enlace de consentimiento');
+    expect(html).toContain('Guardar en por cobrar');
+  });
+
+  it('la pestaña Fórmula muestra Copiar, steppers ±5 g, caja mono, costo químico descontado y las mismas acciones al pie', () => {
+    const html = renderToStaticMarkup(
+      createElement(PanelTicketAtencion, propsBasePanelTicket({ pestana: 'formula' }))
+    );
+    expect(html).toMatch(/id="tab-atencion-formula"[^>]*aria-selected="true"/);
+    expect(html).toContain('-5 g');
+    expect(html).toContain('+5 g');
+    expect(html).toContain('<span>Copiar</span>');
+    expect(html).toContain('bg-bento border border-borde rounded-tarjeta p-3.5 font-mono text-codigo text-tinta');
+    expect(html).toContain('Producto principal · 90 g');
+    expect(html).toContain('Oxidante · 135 ml');
+    expect(html).toContain('Proporción 1:1,5');
+    expect(html).toContain('Costo químico descontado');
+    expect(html).toContain('\u2212$33.120');
+    expect(html).toContain('+ Detallar insumos / tiempo');
+    expect(html).toContain('Enviar por WhatsApp');
+    expect(html).toContain('Guardar en por cobrar');
+  });
+
+  it('oculta el selector de pestañas y la fórmula cuando el servicio no tiene dosificación química', () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        PanelTicketAtencion,
+        propsBasePanelTicket({
+          pestana: 'formula',
+          usaDosificacionQuimica: false,
+          tieneVariablesCapilaresActivas: false,
+          nombreServicio: 'Manicura rusa',
+          resumenSubtitulo: 'Manicura / semipermanente',
+          precioBaseActual: 45_000,
+          precioCotizadoFinal: 45_000,
+          recargosDiagnosticoCop: 0,
+          costoInsumosEfectivo: 0,
+        })
+      )
+    );
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain('Fórmula ·');
+    expect(html).not.toContain('Ver fórmula →');
+    expect(html).toContain('Total al cliente');
+    expect(html).toContain('Manicura rusa · Manicura / semipermanente');
+    expect(html).toContain('Insumos del servicio');
+    expect(html).toContain('+ Detallar insumos / tiempo');
+  });
+
+  it('oculta rentabilidad, comisión y costos internos para el rol specialist', () => {
+    const htmlResumen = renderToStaticMarkup(
+      createElement(PanelTicketAtencion, propsBasePanelTicket({ esSpecialist: true }))
+    );
+    expect(htmlResumen).not.toContain('Utilidad neta del estudio');
+    expect(htmlResumen).not.toContain('Comisión especialista');
+    expect(htmlResumen).not.toContain('Costo químico');
+
+    const htmlFormula = renderToStaticMarkup(
+      createElement(
+        PanelTicketAtencion,
+        propsBasePanelTicket({ esSpecialist: true, pestana: 'formula' })
+      )
+    );
+    expect(htmlFormula).not.toContain('Costo químico descontado');
+    expect(htmlFormula).not.toContain('$320/g');
+  });
+
+  it('Atención usa el ancho de trabajo (max-w-[1360px]), franja 4 cols, grilla 2×2 sin partir canas y cero píldoras negras', () => {
+    const page = leer('app/page.tsx');
+    expect(page).toContain('max-w-[1360px] px-4 lg:px-8');
+    expect(page).not.toContain('max-w-7xl mx-auto');
+    expect(page).toContain('lg:grid-cols-4');
+    expect(page).toContain('xl:grid-cols-[minmax(0,1fr)_390px]');
+    expect(page).toContain('xl:sticky xl:top-20');
+    expect(page).toContain('grid-cols-1 md:grid-cols-2 gap-3');
+    // Porcentaje de canas en 2×2 con whitespace-nowrap (nunca 4 columnas estrechas)
+    expect(page).not.toContain('sm:grid-cols-4');
+    expect(page).toMatch(/aria-label="Porcentaje de canas"\s+className="grid grid-cols-2 gap-1\.5"/);
+    // Sin píldoras negras en Atención en silla
+    expect(page).not.toContain('claseChipOpcion');
+    expect(page).not.toMatch(/bg-tinta[^>]*text-white/);
+
+    // Chips compactos de filtro en neutro con borde de control, nunca relleno negro
+    expect(claseChipFiltroCompacto(true)).toContain(
+      'bg-neutro border-borde-control text-tinta font-semibold'
+    );
+    expect(claseChipFiltroCompacto(true)).not.toContain('bg-tinta');
+
+    const filterCompacta = renderToStaticMarkup(
+      createElement(FilterBar, {
+        compacta: true,
+        busqueda: '',
+        onBusquedaChange: () => {},
+        placeholder: 'Buscar servicio…',
+        categorias: [
+          { id: 'todas', etiqueta: 'Todos', conteo: 4 },
+          { id: 'color', etiqueta: 'Color / tinte', conteo: 2 },
+        ],
+        categoriaActiva: 'todas',
+      })
+    );
+    expect(filterCompacta).toContain('lg:h-10');
+    expect(filterCompacta).toContain('text-cuerpo');
+    expect(filterCompacta).not.toContain('bg-tinta');
+
+    const canasHtml = renderToStaticMarkup(
+      createElement(SelectorTramoCanas, { valor: null, onChange: () => {} })
+    );
+    expect(canasHtml).toContain('grid-cols-2');
+    expect(canasHtml).toContain('whitespace-nowrap');
+
+    // Guía de medición como línea discreta sin caja pesada ni truncamiento
+    const barra = leer('components/datos/BarraGuiaMedicion.tsx');
+    expect(barra).not.toContain('bg-bento');
+    expect(barra).not.toContain('truncate');
+    expect(barra).toContain('Precisión con datos ·');
+    expect(barra).toContain('Registrar medición en esta atención');
   });
 });
