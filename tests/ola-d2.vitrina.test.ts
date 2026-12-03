@@ -97,7 +97,7 @@ describe('Ola D2 · Bloque 2 · Pestañas y hora Bogotá en Vitrina y pedidos', 
     expect(resolverPestanaVitrina(null)).toBe('pedidos');
   });
 
-  it('PestanasVitrina renderiza tablist táctil en Cobalto y restringe pestañas en modo soloPedidos', () => {
+  it('PestanasVitrina renderiza pestañas subrayadas «Aire» y restringe pestañas en modo soloPedidos', () => {
     const htmlAdmin = renderToStaticMarkup(
       createElement(PestanasVitrina, { activa: 'marca', onCambiar: () => {} })
     );
@@ -106,7 +106,10 @@ describe('Ola D2 · Bloque 2 · Pestañas y hora Bogotá en Vitrina y pedidos', 
     expect(htmlAdmin).toContain('Catálogo público');
     expect(htmlAdmin).toContain('Marca y enlace');
     expect(htmlAdmin).toMatch(/id="vitrina-pestana-marca"[^>]*aria-selected="true"/);
-    expect(htmlAdmin).toContain('tactil bg-primary border-primary-lip text-primary-fg');
+    // «Aire» (DESIGN.md §5.7): la activa va subrayada en coral con texto en tinta, sin labio táctil.
+    const pestanaMarca = htmlAdmin.match(/<button[^>]*id="vitrina-pestana-marca"[^>]*>/)?.[0] ?? '';
+    expect(pestanaMarca).toContain('border-coral text-tinta font-semibold');
+    expect(htmlAdmin).not.toMatch(/\btactil\b|bg-primary/);
 
     const htmlSoloPedidos = renderToStaticMarkup(
       createElement(PestanasVitrina, {
@@ -319,7 +322,7 @@ describe('Ola D2 · Bloque 2 · Estado vacío con Gato Relajado', () => {
     expect(svg).not.toContain('figma.com/api/mcp/asset');
   });
 
-  it('EstadoVacioPedidosVitrina pinta la ilustración, el título Bricolage y el CTA Cobalto táctil', () => {
+  it('EstadoVacioPedidosVitrina pinta la ilustración, el título y una sola acción coral', () => {
     const html = renderToStaticMarkup(
       createElement(EstadoVacioPedidosVitrina, {
         onCompartirVitrina: () => {},
@@ -330,7 +333,9 @@ describe('Ola D2 · Bloque 2 · Estado vacío con Gato Relajado', () => {
     expect(html).toContain('Comparte tu vitrina para que tus clientes la conozcan.');
     expect(html).toContain('Compartir mi vitrina');
     expect(html).toContain('rounded-bento');
-    expect(html).toContain('tactil');
+    // «Aire»: la ilustración se conserva y el CTA es la única acción coral, sin labio táctil.
+    expect(html.match(/bg-coral-600/g)).toHaveLength(1);
+    expect(html).not.toMatch(/\btactil\b/);
   });
 });
 

@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useId, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Trash2, Upload } from 'lucide-react';
+import { CircleAlert, ImagePlus, Loader2, Trash2, Upload } from 'lucide-react';
+import {
+  CLASE_BOTON_DESTRUCTIVO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  CLASE_ERROR_CAMPO,
+} from '@/components/aire/clases';
 import {
   ALLOWED_VITRINA_MIMES,
   extraerRutaVitrinaMediaDesdeUrl,
@@ -153,18 +158,18 @@ export default function VelvetImageUploader({
     <div className="space-y-2">
       <label
         htmlFor={inputId}
-        className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]"
+        className="block text-secundario text-tinta"
       >
         {label}
       </label>
 
-      <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col sm:flex-row sm:items-center gap-3.5">
+      <div className="p-3.5 rounded-tarjeta bg-bento border border-borde flex flex-col sm:flex-row sm:items-center gap-3.5">
         <button
           type="button"
           onClick={abrirSelector}
           disabled={ocupado}
           aria-label={imagenVisible ? 'Cambiar imagen' : 'Seleccionar imagen'}
-          className={`relative overflow-hidden rounded-xl border border-dashed border-[#E4E4E7] bg-white hover:border-[#111111]/40 transition-colors flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-60 ${
+          className={`relative overflow-hidden rounded-control border border-dashed border-borde-control bg-lienzo hover:border-tinta transition-colors flex items-center justify-center shrink-0 cursor-pointer disabled:bg-bento disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed ${
             shape === 'square' ? 'w-20 h-20' : 'w-full sm:w-28 h-24'
           }`}
         >
@@ -176,12 +181,12 @@ export default function VelvetImageUploader({
               className="w-full h-full object-cover"
             />
           ) : (
-            <ImagePlus size={22} className="text-[#71717A]" />
+            <ImagePlus size={22} className="text-tinta-2" aria-hidden="true" />
           )}
 
           {(subiendo || eliminando) && (
-            <div className="absolute inset-0 bg-[#FAFAFA]/85 flex items-center justify-center">
-              <Loader2 size={18} className="text-[#111111] animate-spin" />
+            <div className="absolute inset-0 bg-bento flex items-center justify-center">
+              <Loader2 size={18} className="text-tinta animate-spin" aria-hidden="true" />
             </div>
           )}
         </button>
@@ -192,9 +197,9 @@ export default function VelvetImageUploader({
               type="button"
               onClick={abrirSelector}
               disabled={ocupado}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] font-sans text-xs font-bold text-[#111111] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
             >
-              <Upload size={13} />
+              <Upload size={16} aria-hidden="true" />
               <span>
                 {subiendo
                   ? 'Subiendo…'
@@ -209,21 +214,20 @@ export default function VelvetImageUploader({
                 type="button"
                 onClick={eliminarImagenActual}
                 disabled={ocupado}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FFFBEB] hover:bg-[#F4F4F5] border border-[#B45309]/30 font-sans text-xs font-bold text-[#B45309] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                className={CLASE_BOTON_DESTRUCTIVO}
               >
-                <Trash2 size={13} />
+                <Trash2 size={16} aria-hidden="true" />
                 <span>{eliminando ? 'Quitando…' : 'Eliminar'}</span>
               </button>
             )}
           </div>
 
-          <p className="m-0 font-mono text-[11px] text-[#52525B] tabular-nums">
-            {helperText}
-          </p>
+          <p className="m-0 text-secundario text-tinta-2">{helperText}</p>
 
           {errorLocal && (
-            <p className="m-0 font-sans text-xs font-semibold text-[#B45309]">
-              {errorLocal}
+            <p role="alert" className={CLASE_ERROR_CAMPO}>
+              <CircleAlert size={16} aria-hidden="true" className="shrink-0" />
+              <span>{errorLocal}</span>
             </p>
           )}
         </div>

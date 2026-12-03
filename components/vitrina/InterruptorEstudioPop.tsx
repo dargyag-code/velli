@@ -1,10 +1,13 @@
 'use client';
 
 import React from 'react';
+import { clasePerillaInterruptor, clasePistaInterruptor } from '@/components/aire/clases';
 
-const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
-
+/**
+ * Interruptor · Dirección «Aire» (DESIGN.md §5.3): apagado con pista blanca y
+ * borde `borde-control`; encendido en tinta con perilla blanca. Nunca coral
+ * ni opacidad: deshabilitado en bento sólido. El área táctil mide ≥ 44 px.
+ */
 export interface InterruptorEstudioPopProps {
   activo: boolean;
   onCambiar: (siguiente: boolean) => void;
@@ -29,25 +32,21 @@ export default function InterruptorEstudioPop({
         role="switch"
         aria-checked={activo}
         aria-label={etiquetaAria}
+        aria-disabled={disabled || undefined}
         disabled={disabled}
         onClick={() => onCambiar(!activo)}
-        className={`relative inline-flex h-[26px] w-[44px] shrink-0 items-center rounded-full p-[3px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${FOCO_VISIBLE} ${
-          activo
-            ? 'tactil bg-primary border-primary-lip'
-            : 'bg-surface-subtle border-[1.5px] border-border'
+        className={`min-h-[44px] px-0.5 inline-flex items-center bg-transparent border-0 ${
+          disabled ? 'cursor-not-allowed' : 'cursor-pointer'
         }`}
       >
-        <span
-          aria-hidden="true"
-          className={`block h-5 w-5 rounded-full bg-surface transition-transform duration-150 ${
-            activo ? 'translate-x-[18px]' : 'translate-x-0'
-          }`}
-        />
+        <span aria-hidden="true" className={clasePistaInterruptor(activo, disabled)}>
+          <span className={clasePerillaInterruptor(activo)} />
+        </span>
       </button>
       {(textoVisible || textoOculto) && (
         <span
-          className={`text-xs font-semibold whitespace-nowrap ${
-            activo ? 'text-cielo-ink' : 'text-ink-muted'
+          className={`text-secundario whitespace-nowrap ${
+            activo ? 'text-tinta font-semibold' : 'text-tinta-2 font-medium'
           }`}
         >
           {activo ? textoVisible : textoOculto}

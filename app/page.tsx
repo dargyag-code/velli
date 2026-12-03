@@ -5,17 +5,35 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   MessageCircle,
-  CheckCircle2,
-  ShieldAlert,
-  ShieldCheck,
-  Info,
+  CalendarCheck,
+  Check,
+  CircleCheck,
+  Copy,
   RotateCcw,
   FlaskConical,
   SlidersHorizontal,
   Package,
   Search,
+  ShieldCheck,
+  Store,
+  TrendingUp,
+  TriangleAlert,
   X,
 } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_AVISO,
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  CLASE_BOTON_FANTASMA,
+  CLASE_CAMPO,
+  CLASE_ETIQUETA_CAMPO,
+  CLASE_TITULO_SECCION,
+  claseChipOpcion,
+  claseSegmento,
+} from '@/components/aire/clases';
 import type { Clienta, Consulta } from '@/lib/types';
 import { getAllClientas, getConsultasByClienta, createClienta } from '@/lib/db';
 import { getProfile } from '@/lib/profile';
@@ -1540,6 +1558,8 @@ function VelliWorkspaceInner() {
     />
   );
 
+  // Atención tiene su propia acción coral («Enviar cotización por WhatsApp»):
+  // la de la cabecera pasa a secundario (una sola acción coral por vista).
   const cabecera = (
     <VelvetTopHeader
       nombreSalon={nombreSalon}
@@ -1547,12 +1567,60 @@ function VelliWorkspaceInner() {
       rolOrganizacion={orgActiva?.role}
       verticalOrganizacion={cargandoVertical ? undefined : verticalEfectiva}
       verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesActivas}
+      accionPrimariaEnPagina
     />
   );
 
+  // Fórmula estimada (DESIGN.md §3.4 y §5.8): una línea corta por componente
+  // en JetBrains Mono. Solo vive en la app: nunca sale a rutas públicas.
+  const unidadFormula = semillaActual.unidadFisica === 'onza_30ml' ? 'ml' : 'g';
+  const etiquetaMezclaFormula =
+    semillaActual.categoria === 'COLORACIÓN'
+      ? 'Mezcla de color'
+      : semillaActual.categoria === 'ALISADO Y FORMA'
+        ? 'Producto alisador'
+        : 'Producto principal';
+  const lineasFormula: string[] = [
+    `${etiquetaMezclaFormula} · ${Math.round(calculoCosto.gramosTinte)} ${unidadFormula}`,
+    ...(semillaActual.ratioPeroxido > 0
+      ? [
+          `Oxidante · ${calculoCosto.mlOxidanteRedondeado} ml`,
+          `Proporción 1:${semillaActual.ratioPeroxido.toLocaleString('es-CO', {
+            maximumFractionDigits: 2,
+          })}`,
+        ]
+      : []),
+    ticketVivo.equivalenciaFisica,
+  ];
+  const copiarFormula = async () => {
+    const texto = [`Fórmula · ${servicioActual?.nombre ?? 'Servicio'}`, ...lineasFormula].join('\n');
+    try {
+      await navigator.clipboard.writeText(texto);
+      showToast('Fórmula copiada', 'success');
+    } catch {
+      showToast('No se pudo copiar la fórmula', 'error');
+    }
+  };
+
+  // Conmutador de riesgo (henna, elasticidad, cuero): activo en tinte de aviso.
+  const claseConmutadorRiesgo = (activo: boolean) =>
+    `min-h-[44px] px-3.5 py-2.5 rounded-control border text-secundario text-left flex items-center justify-between gap-2 cursor-pointer transition-colors duration-150 ${
+      activo
+        ? 'bg-aviso-50 border-aviso text-aviso font-semibold'
+        : 'bg-lienzo border-borde-control text-tinta font-medium hover:bg-bento'
+    }`;
+
+  // Segmento de dos líneas (opción + impacto) sobre pista neutro (§5.3).
+  const claseSegmentoVariable = (activo: boolean) =>
+    `min-h-[52px] px-3 py-2 rounded-control border text-left cursor-pointer transition-colors duration-150 min-w-0 ${
+      activo
+        ? 'bg-lienzo border-borde-control text-tinta'
+        : 'bg-transparent border-transparent text-tinta-2 hover:text-tinta'
+    }`;
+
   if (!datosListos) {
     return (
-      <div className="min-h-screen bg-canvas text-[#111111] pb-12">
+      <div className="min-h-screen bg-lienzo text-tinta pb-12">
         {cabecera}
         <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
           <EsqueletoAtencion
@@ -1564,43 +1632,41 @@ function VelliWorkspaceInner() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-[#111111] pb-12">
+    <div className="min-h-screen bg-lienzo text-tinta pb-12">
       {cabecera}
 
       <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight font-display">
+            <h1 className="m-0 text-titulo-pagina text-tinta">
               Atención en {etiquetaWorkspace.enMinuscula}
             </h1>
             {cargando && (
-              <p className="text-xs text-[#52525B] mt-0.5">Sincronizando estudio…</p>
+              <p className="m-0 text-secundario text-tinta-2 mt-1">Sincronizando estudio…</p>
             )}
           </div>
 
-          <div className="inline-flex flex-wrap bg-white p-1.5 rounded-xl border border-[#E4E4E7] self-start">
+          <div
+            role="group"
+            aria-label="Vista de atención"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-control bg-neutro self-start"
+          >
             <button
               type="button"
+              aria-pressed={tab === 'cotizar'}
               onClick={() => setTab('cotizar')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                tab === 'cotizar'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#52525B] hover:text-[#111111]'
-              }`}
+              className={claseSegmento(tab === 'cotizar')}
             >
               Cotizar en {etiquetaWorkspace.enMinuscula}
             </button>
             <button
               type="button"
+              aria-pressed={tab === 'cierre'}
               onClick={() => setTab('cierre')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                tab === 'cierre'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#52525B] hover:text-[#111111]'
-              }`}
+              className={`inline-flex items-center gap-2 ${claseSegmento(tab === 'cierre')}`}
             >
               Por cobrar
-              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#B45309] text-white font-bold tabular-nums">
+              <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-tinta text-white text-leyenda font-semibold tabular-nums inline-flex items-center justify-center">
                 {porCobrarCount}
               </span>
             </button>
@@ -1635,35 +1701,35 @@ function VelliWorkspaceInner() {
               )}
 
               {/* ── TARJETA 1: Cliente, especialista y servicio ───────── */}
-              <section className="bg-white rounded-xl p-5 border border-[#E4E4E7]">
+              <section className={CLASE_BENTO}>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <h2 className="font-sans text-base font-bold tracking-tight text-[#111111]">
-                    Cliente, especialista y servicio
+                  <h2 className={CLASE_TITULO_SECCION}>
+                    1. Cliente, especialista y servicio
                   </h2>
                   {appointmentIdVinculada && (
-                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold text-[#111111]">
-                      <span>Cita vinculada desde agenda</span>
+                    <span className="inline-flex items-center gap-1">
+                      <ChipAire tono="info" icono={CalendarCheck}>
+                        Cita vinculada desde agenda
+                      </ChipAire>
                       <button
                         type="button"
                         onClick={() => setAppointmentIdVinculada(null)}
-                        className="text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
+                        className={CLASE_BOTON_FANTASMA}
                       >
                         Desvincular
                       </button>
                     </span>
                   )}
                   {pedidoVitrina && (
-                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold text-[#111111]">
-                      <span>
+                    <span className="inline-flex items-center gap-1">
+                      <ChipAire tono="neutro-tinta" icono={Store}>
                         Solicitud de la vitrina{' '}
-                        <span className="font-mono tabular-nums">
-                          {pedidoVitrina.orderCode ?? ''}
-                        </span>
-                      </span>
+                        <span className="font-mono">{pedidoVitrina.orderCode ?? ''}</span>
+                      </ChipAire>
                       <button
                         type="button"
                         onClick={() => setPedidoVitrina(null)}
-                        className="text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
+                        className={CLASE_BOTON_FANTASMA}
                       >
                         Desvincular
                       </button>
@@ -1675,12 +1741,12 @@ function VelliWorkspaceInner() {
                   {/* Columna A: CLIENTE */}
                   <div className="min-w-0 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                      <label htmlFor="atencion-buscar-cliente" className="text-secundario text-tinta">
                         Cliente en {etiquetaWorkspace.enMinuscula}
                       </label>
                       <Link
                         href="/clientas/nueva"
-                        className="font-sans text-[11px] font-bold text-[#111111] hover:underline no-underline"
+                        className="min-h-[44px] inline-flex items-center text-secundario font-semibold text-tinta underline underline-offset-[3px]"
                       >
                         + Nuevo cliente
                       </Link>
@@ -1689,10 +1755,12 @@ function VelliWorkspaceInner() {
                     {todasClientas.length > 0 && (
                       <div className="relative">
                         <Search
-                          size={14}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
+                          size={18}
+                          aria-hidden="true"
+                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-tinta-2 pointer-events-none"
                         />
                         <input
+                          id="atencion-buscar-cliente"
                           type="search"
                           value={busquedaCliente}
                           onChange={(e) => setBusquedaCliente(e.target.value)}
@@ -1702,23 +1770,23 @@ function VelliWorkspaceInner() {
                             'clientes'
                           )}…`}
                           aria-label="Buscar cliente por nombre o teléfono"
-                          className="w-full min-w-0 min-h-[40px] pl-8 pr-8 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
+                          className={`${CLASE_CAMPO} min-w-0 pl-11 pr-11`}
                         />
                         {busquedaCliente && (
                           <button
                             type="button"
                             onClick={() => setBusquedaCliente('')}
                             aria-label="Limpiar búsqueda de cliente"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                            className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-control inline-flex items-center justify-center text-tinta-2 hover:text-tinta hover:bg-neutro cursor-pointer"
                           >
-                            <X size={13} />
+                            <X size={16} aria-hidden="true" />
                           </button>
                         )}
                       </div>
                     )}
 
                     {busquedaCliente.trim() ? (
-                      <div className="rounded-lg border border-[#E4E4E7] bg-white max-h-48 overflow-y-auto divide-y divide-[#F4F4F5]">
+                      <div className="rounded-tarjeta border border-borde bg-lienzo max-h-56 overflow-y-auto divide-y divide-borde">
                         {clientasFiltradas.slice(0, 30).map((c) => {
                           const seleccionada =
                             !modoClientaRapida && clientaSeleccionada?.id === c.id;
@@ -1726,20 +1794,20 @@ function VelliWorkspaceInner() {
                             <button
                               key={c.id}
                               type="button"
+                              aria-pressed={seleccionada}
                               onClick={() => elegirClientaExistente(c)}
-                              className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                              className={`w-full min-h-[48px] px-3.5 py-2 text-left text-cuerpo flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                                 seleccionada
-                                  ? 'bg-[#111111] text-white font-semibold'
-                                  : 'bg-white hover:bg-[#FAFAFA] text-[#111111]'
+                                  ? 'bg-neutro text-tinta font-semibold'
+                                  : 'bg-lienzo hover:bg-bento text-tinta'
                               }`}
                             >
-                              <span className="truncate font-medium">{c.nombre}</span>
+                              <span className="inline-flex items-center gap-2 min-w-0">
+                                {seleccionada && <Check size={16} aria-hidden="true" className="shrink-0" />}
+                                <span className="truncate">{c.nombre}</span>
+                              </span>
                               {c.telefono && (
-                                <span
-                                  className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                                    seleccionada ? 'text-[#E4E4E7]' : 'text-[#71717A]'
-                                  }`}
-                                >
+                                <span className="text-secundario text-tinta-2 tabular-nums shrink-0">
                                   {c.telefono}
                                 </span>
                               )}
@@ -1749,13 +1817,13 @@ function VelliWorkspaceInner() {
                         <button
                           type="button"
                           onClick={() => activarClientaRapida(busquedaCliente)}
-                          className="w-full px-3 py-2 text-left text-xs font-semibold text-[#52525B] hover:text-[#111111] hover:bg-[#FAFAFA] cursor-pointer"
+                          className="w-full min-h-[48px] px-3.5 py-2 text-left text-secundario font-semibold text-tinta hover:bg-bento cursor-pointer"
                         >
                           Atender sin ficha como &ldquo;{busquedaCliente.trim()}&rdquo;
                         </button>
                       </div>
                     ) : (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {todasClientas.slice(0, 5).map((c) => {
                           const seleccionada =
                             !modoClientaRapida && clientaSeleccionada?.id === c.id;
@@ -1768,20 +1836,15 @@ function VelliWorkspaceInner() {
                             <button
                               key={c.id}
                               type="button"
+                              aria-pressed={seleccionada}
                               onClick={() => elegirClientaExistente(c)}
-                              className={`px-3 py-2 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                                seleccionada
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                              }`}
+                              className={claseChipOpcion(seleccionada)}
                             >
                               <span className="truncate max-w-[140px]">{c.nombre}</span>
                               {texturaBadge && (
                                 <span
-                                  className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${
-                                    seleccionada
-                                      ? 'bg-white/20 text-white'
-                                      : 'bg-[#E4E4E7]/80 text-[#52525B]'
+                                  className={`px-1.5 py-0.5 rounded-control font-mono text-leyenda ${
+                                    seleccionada ? 'bg-lienzo text-tinta' : 'bg-neutro text-tinta-2'
                                   }`}
                                 >
                                   {texturaBadge}
@@ -1798,8 +1861,9 @@ function VelliWorkspaceInner() {
                             .some((c) => c.id === clientaSeleccionada.id) && (
                             <button
                               type="button"
+                              aria-pressed
                               onClick={() => elegirClientaExistente(clientaSeleccionada)}
-                              className="px-3 py-2 rounded-lg text-xs font-semibold border bg-[#111111] text-white border-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                              className={claseChipOpcion(true)}
                             >
                               <span className="truncate max-w-[140px]">
                                 {clientaSeleccionada.nombre}
@@ -1809,12 +1873,9 @@ function VelliWorkspaceInner() {
 
                         <button
                           type="button"
+                          aria-pressed={modoClientaRapida || todasClientas.length === 0}
                           onClick={() => activarClientaRapida()}
-                          className={`px-3 py-2 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                            modoClientaRapida || todasClientas.length === 0
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                          }`}
+                          className={claseChipOpcion(modoClientaRapida || todasClientas.length === 0)}
                         >
                           <span>
                             {todasClientas.length === 0
@@ -1826,21 +1887,33 @@ function VelliWorkspaceInner() {
                     )}
 
                     {(modoClientaRapida || todasClientas.length === 0) && (
-                      <div className="pt-1 grid grid-cols-1 gap-2">
-                        <input
-                          type="text"
-                          value={nombreClientaTexto}
-                          onChange={(e) => setNombreClientaTexto(e.target.value)}
-                          placeholder="Nombre del cliente (opcional)"
-                          className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111]"
-                        />
-                        <input
-                          type="tel"
-                          value={telefonoClientaTexto}
-                          onChange={(e) => setTelefonoClientaTexto(e.target.value)}
-                          placeholder="WhatsApp (opcional)"
-                          className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-sans text-xs font-medium text-[#111111] placeholder-[#71717A] outline-none focus:bg-white focus:border-[#111111] tabular-nums"
-                        />
+                      <div className="pt-1 grid grid-cols-1 gap-3">
+                        <div>
+                          <label htmlFor="atencion-nombre-rapido" className={CLASE_ETIQUETA_CAMPO}>
+                            Nombre del cliente (opcional)
+                          </label>
+                          <input
+                            id="atencion-nombre-rapido"
+                            type="text"
+                            value={nombreClientaTexto}
+                            onChange={(e) => setNombreClientaTexto(e.target.value)}
+                            placeholder="Ej. Valentina Rojas"
+                            className={`${CLASE_CAMPO} min-w-0`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="atencion-whatsapp-rapido" className={CLASE_ETIQUETA_CAMPO}>
+                            WhatsApp (opcional)
+                          </label>
+                          <input
+                            id="atencion-whatsapp-rapido"
+                            type="tel"
+                            value={telefonoClientaTexto}
+                            onChange={(e) => setTelefonoClientaTexto(e.target.value)}
+                            placeholder="+57 300 123 4567"
+                            className={`${CLASE_CAMPO} min-w-0 tabular-nums`}
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1848,13 +1921,11 @@ function VelliWorkspaceInner() {
                   {/* Columna B: ESPECIALISTA */}
                   <div className="min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <label className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        Especialista
-                      </label>
+                      <span className="text-secundario text-tinta">Especialista</span>
                       {!esSpecialist && (
                         <Link
                           href="/configuracion/precios"
-                          className="font-sans text-[11px] font-bold text-[#52525B] hover:text-[#111111] no-underline"
+                          className="min-h-[44px] inline-flex items-center text-secundario font-semibold text-tinta underline underline-offset-[3px]"
                         >
                           Equipo
                         </Link>
@@ -1862,16 +1933,16 @@ function VelliWorkspaceInner() {
                     </div>
 
                     {estilistas.length === 0 ? (
-                      <div className="px-3 py-2 rounded-lg bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7] inline-flex items-center gap-1.5 text-xs font-semibold">
+                      <div className="min-h-[44px] px-4 rounded-full bg-lienzo text-tinta border border-borde inline-flex items-center gap-2 text-secundario font-semibold">
                         <span>{NOMBRE_ESPECIALISTA_SEMILLA}</span>
                         {!esSpecialist && (
-                          <span className="font-mono text-[11px] bg-white border border-[#E4E4E7] text-[#52525B] px-1.5 py-0.5 rounded-md tabular-nums">
+                          <span className="text-leyenda bg-neutro text-tinta-2 px-1.5 py-0.5 rounded-control tabular-nums">
                             40%
                           </span>
                         )}
                       </div>
                     ) : (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {estilistas.map((est) => {
                           const activa = estilistaId === est.id;
                           const pctLabel = obtenerEtiquetaComisionEstilista(est.id);
@@ -1879,20 +1950,15 @@ function VelliWorkspaceInner() {
                             <button
                               key={est.id}
                               type="button"
+                              aria-pressed={activa}
                               onClick={() => cambiarEstilista(est.id)}
-                              className={`px-3 py-2 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                                activa
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                              }`}
+                              className={claseChipOpcion(activa)}
                             >
                               <span>{est.nombre}</span>
                               {!esSpecialist && (
                                 <span
-                                  className={`font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
-                                    activa
-                                      ? 'bg-white/20 text-white'
-                                      : 'bg-[#E4E4E7]/80 text-[#52525B]'
+                                  className={`text-leyenda tabular-nums px-1.5 py-0.5 rounded-control ${
+                                    activa ? 'bg-lienzo text-tinta' : 'bg-neutro text-tinta-2'
                                   }`}
                                 >
                                   {pctLabel}
@@ -1909,10 +1975,10 @@ function VelliWorkspaceInner() {
                 {/* Fila Inferior: PROCEDIMIENTO / SERVICIO */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                    <span className="block text-secundario text-tinta">
                       Procedimiento o servicio
-                    </label>
-                    <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                    </span>
+                    <span className="text-leyenda text-tinta-2 tabular-nums">
                       {serviciosVisibles.length} de {servicios.length}
                     </span>
                   </div>
@@ -1929,8 +1995,8 @@ function VelliWorkspaceInner() {
                   />
 
                   {serviciosVisibles.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-2">
-                      <p className="m-0 text-xs text-[#52525B]">
+                    <div className="p-4 rounded-tarjeta bg-lienzo border border-borde text-center space-y-3">
+                      <p className="m-0 text-secundario text-tinta">
                         Ningún servicio coincide con el filtro actual.
                       </p>
                       <button
@@ -1939,7 +2005,7 @@ function VelliWorkspaceInner() {
                           setBusquedaServicio('');
                           setCategoriaServicioFiltro('todas');
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-semibold text-[#111111] cursor-pointer"
+                        className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                       >
                         Mostrar todos los servicios
                       </button>
@@ -1974,49 +2040,43 @@ function VelliWorkspaceInner() {
                           <button
                             key={srv.id}
                             type="button"
+                            aria-pressed={active}
                             onClick={() => seleccionarServicio(srv)}
-                            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            className={`p-3.5 rounded-tarjeta border bg-lienzo text-tinta text-left transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
+                                ? 'border-tinta shadow-[inset_0_0_0_1px_var(--color-tinta)]'
+                                : 'border-borde-control hover:bg-bento'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="font-sans font-bold text-sm leading-snug">
-                                {srv.nombre}
+                              <span className="inline-flex items-start gap-1.5 min-w-0 text-cuerpo font-semibold">
+                                {active && (
+                                  <CircleCheck size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
+                                )}
+                                <span>{srv.nombre}</span>
                               </span>
-                              <span
-                                className={`font-sans text-sm font-bold tabular-nums shrink-0 ${
-                                  active ? 'text-white' : 'text-[#111111]'
-                                }`}
-                              >
+                              <span className="text-cuerpo font-semibold tabular-nums shrink-0 text-tinta">
                                 {formatearPrecioCop(baseRef)}
                               </span>
                             </div>
 
                             <div className="mt-2 flex items-center justify-between gap-2">
                               <span
-                                className={`font-mono text-[11px] tabular-nums ${
-                                  active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
+                                className={`text-secundario text-tinta-2 tabular-nums ${
+                                  srvUsaSinBascula ? 'font-mono' : ''
                                 }`}
                               >
                                 {srvUsaSinBascula
-                                  ? `${gramosBaseSrv}${sufijoUnidadSrv} base`
+                                  ? `${gramosBaseSrv} ${sufijoUnidadSrv} base`
                                   : srv.duracionMinutos
                                     ? `${srv.duracionMinutos} min`
                                     : 'Tarifa base'}
                               </span>
 
                               {srvUsaSinBascula && (
-                                <span
-                                  className={`px-2 py-0.5 rounded-md font-sans text-[10px] font-bold ${
-                                    active
-                                      ? 'bg-white/15 text-[#E4E4E7]'
-                                      : 'bg-[#F4F4F5] text-[#52525B]'
-                                  }`}
-                                >
+                                <ChipAire tono="neutro-tinta" icono={FlaskConical}>
                                   Dosificación {sufijoUnidadSrv}
-                                </span>
+                                </ChipAire>
                               )}
                             </div>
                           </button>
@@ -2029,12 +2089,12 @@ function VelliWorkspaceInner() {
 
               {/* ── TARJETA 2: Variables capilares (solo cuando el servicio activo usa variables capilares) ── */}
               {tieneVariablesCapilaresActivas && (
-                <section className="bg-white rounded-xl p-5 border border-[#E4E4E7] space-y-4">
+                <section className={`${CLASE_BENTO} space-y-4`}>
                   <div>
-                    <h2 className="font-sans text-base font-bold tracking-tight text-[#111111]">
-                      Variables capilares
+                    <h2 className={CLASE_TITULO_SECCION}>
+                      2. Variables capilares
                     </h2>
-                    <p className="font-sans text-xs text-[#52525B] mt-0.5">
+                    <p className="m-0 text-secundario text-tinta-2 mt-1">
                       Ajusta gramos, mililitros y tarifa según el cabello
                     </p>
                   </div>
@@ -2042,10 +2102,10 @@ function VelliWorkspaceInner() {
                   <div className="space-y-3.5">
                     {/* Longitud */}
                     <div>
-                      <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      <label className="block font-sans text-secundario text-tinta mb-1.5">
                         Longitud
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div role="group" aria-label="Longitud" className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-control bg-neutro">
                         {CATALOGO_VARIABLES.largo.map((item) => {
                           const active = variablesEfectivas.largo?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -2060,19 +2120,14 @@ function VelliWorkspaceInner() {
                               onClick={() =>
                                 setManuales((prev) => ({ ...prev, largo: item.valor }))
                               }
-                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer ${
-                                active
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                              }`}
+                              aria-pressed={active}
+                              className={claseSegmentoVariable(active)}
                             >
-                              <div className="font-bold leading-tight truncate">
+                              <div className="text-secundario font-semibold truncate">
                                 {item.etiqueta}
                               </div>
                               <div
-                                className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                                  active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                                }`}
+                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
                               >
                                 {formatearMontoCortoCop(deltaCop)} · {factor}x
                               </div>
@@ -2084,10 +2139,10 @@ function VelliWorkspaceInner() {
 
                     {/* Densidad */}
                     <div>
-                      <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      <label className="block font-sans text-secundario text-tinta mb-1.5">
                         Densidad
                       </label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div role="group" aria-label="Densidad" className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro">
                         {CATALOGO_VARIABLES.densidad.map((item) => {
                           const active = variablesEfectivas.densidad?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -2102,17 +2157,12 @@ function VelliWorkspaceInner() {
                               onClick={() =>
                                 setManuales((prev) => ({ ...prev, densidad: item.valor }))
                               }
-                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer min-w-0 ${
-                                active
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                              }`}
+                              aria-pressed={active}
+                              className={claseSegmentoVariable(active)}
                             >
-                              <div className="font-bold leading-tight truncate">{item.etiqueta}</div>
+                              <div className="text-secundario font-semibold truncate">{item.etiqueta}</div>
                               <div
-                                className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                                  active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                                }`}
+                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
                               >
                                 {formatearMontoCortoCop(deltaCop)} · {factor}x
                               </div>
@@ -2124,10 +2174,10 @@ function VelliWorkspaceInner() {
 
                     {/* Porosidad */}
                     <div>
-                      <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      <label className="block font-sans text-secundario text-tinta mb-1.5">
                         Porosidad
                       </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div role="group" aria-label="Porosidad" className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro">
                         {CATALOGO_VARIABLES.estado.map((item) => {
                           const active = variablesEfectivas.estado?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -2147,19 +2197,14 @@ function VelliWorkspaceInner() {
                               onClick={() =>
                                 setManuales((prev) => ({ ...prev, estado: item.valor }))
                               }
-                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer min-w-0 ${
-                                active
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                              }`}
+                              aria-pressed={active}
+                              className={claseSegmentoVariable(active)}
                             >
-                              <div className="font-bold leading-tight truncate">
+                              <div className="text-secundario font-semibold truncate">
                                 {ETIQUETA_ESTADO_COMPACTA[item.valor]}
                               </div>
                               <div
-                                className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                                  active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                                }`}
+                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
                               >
                                 {formatearMontoCortoCop(deltaCop)} · {tagAditivo}
                               </div>
@@ -2171,12 +2216,12 @@ function VelliWorkspaceInner() {
 
                     {/* Canas */}
                     <div>
-                      <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                      <label className="block font-sans text-secundario text-tinta mb-1.5">
                         Porcentaje de canas
                       </label>
 
                       {derivacion.canasPorPrecisar && (
-                        <div className="mb-2.5 p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                        <div className="mb-2.5 p-3 rounded-tarjeta bg-lienzo border border-borde">
                           <SelectorTramoCanas
                             valor={
                               desempateCanas === '50_75'
@@ -2195,7 +2240,7 @@ function VelliWorkspaceInner() {
                         </div>
                       )}
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div role="group" aria-label="Porcentaje de canas" className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-control bg-neutro">
                         {CATALOGO_VARIABLES.canas.map((item) => {
                           const active = variablesEfectivas.canas?.valor === item.valor;
                           const deltaCop = calcularMontoImpactoVariable(
@@ -2213,17 +2258,12 @@ function VelliWorkspaceInner() {
                                 }
                                 setManuales((prev) => ({ ...prev, canas: item.valor }));
                               }}
-                              className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left cursor-pointer tabular-nums ${
-                                active
-                                  ? 'bg-[#111111] text-white border-[#111111]'
-                                  : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                              }`}
+                              aria-pressed={active}
+                              className={claseSegmentoVariable(active)}
                             >
-                              <div className="font-bold leading-tight">{item.etiqueta}</div>
+                              <div className="text-secundario font-semibold truncate">{item.etiqueta}</div>
                               <div
-                                className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                                  active ? 'text-[#E4E4E7]' : 'text-[#52525B]'
-                                }`}
+                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
                               >
                                 {formatearMontoCortoCop(deltaCop)} · {factor}x
                               </div>
@@ -2235,99 +2275,87 @@ function VelliWorkspaceInner() {
                   </div>
 
                   {/* Control preventivo de colorimetría */}
-                  <div className="pt-3 border-t border-[#E4E4E7] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        Control preventivo de colorimetría
-                      </span>
-                    </div>
+                  <div className="pt-4 border-t border-borde space-y-3">
+                    <h3 className="m-0 text-subtitulo text-tinta">
+                      Control preventivo de colorimetría
+                    </h3>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <button
                         type="button"
+                        aria-pressed={hennaActiva}
                         onClick={() => {
                           setSospechaHennaSilla((v) => !v);
                           if (sospechaHennaSilla) setPruebaMechonSuperada(false);
                         }}
-                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-1.5 cursor-pointer ${
-                          hennaActiva
-                            ? 'bg-[#FFFBEB] border-[#B45309] text-[#B45309]'
-                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                        }`}
+                        className={claseConmutadorRiesgo(hennaActiva)}
                       >
-                        <span className="leading-snug">Henna o sales metálicas</span>
-                        <ShieldAlert
-                          size={14}
-                          className={`shrink-0 ${hennaActiva ? 'text-[#B45309]' : 'text-[#71717A]'}`}
+                        <span>Henna o sales metálicas</span>
+                        <TriangleAlert
+                          size={16}
+                          aria-hidden="true"
+                          className={`shrink-0 ${hennaActiva ? 'text-aviso' : 'text-tinta-2'}`}
                         />
                       </button>
 
                       <button
                         type="button"
+                        aria-pressed={elasticidadActiva}
                         onClick={() => {
                           setElasticidadBajaSilla((v) => !v);
                           if (elasticidadBajaSilla) setPruebaMechonSuperada(false);
                         }}
-                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-1.5 cursor-pointer ${
-                          elasticidadActiva
-                            ? 'bg-[#FFFBEB] border-[#B45309] text-[#B45309]'
-                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                        }`}
+                        className={claseConmutadorRiesgo(elasticidadActiva)}
                       >
-                        <span className="leading-snug">Elasticidad baja</span>
-                        <ShieldAlert
-                          size={14}
-                          className={`shrink-0 ${
-                            elasticidadActiva ? 'text-[#B45309]' : 'text-[#71717A]'
-                          }`}
+                        <span>Elasticidad baja</span>
+                        <TriangleAlert
+                          size={16}
+                          aria-hidden="true"
+                          className={`shrink-0 ${elasticidadActiva ? 'text-aviso' : 'text-tinta-2'}`}
                         />
                       </button>
 
                       <button
                         type="button"
+                        aria-pressed={cueroIrritadoActivo}
                         onClick={() => {
                           setCueroIrritadoSilla((v) => !v);
                           if (cueroIrritadoSilla) setPruebaMechonSuperada(false);
                         }}
-                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-1.5 cursor-pointer ${
-                          cueroIrritadoActivo
-                            ? 'bg-[#FFFBEB] border-[#B45309] text-[#B45309]'
-                            : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-white'
-                        }`}
+                        className={claseConmutadorRiesgo(cueroIrritadoActivo)}
                       >
-                        <span className="leading-snug">Cuero cabelludo irritado</span>
-                        <ShieldAlert
-                          size={14}
-                          className={`shrink-0 ${
-                            cueroIrritadoActivo ? 'text-[#B45309]' : 'text-[#71717A]'
-                          }`}
+                        <span>Cuero cabelludo irritado</span>
+                        <TriangleAlert
+                          size={16}
+                          aria-hidden="true"
+                          className={`shrink-0 ${cueroIrritadoActivo ? 'text-aviso' : 'text-tinta-2'}`}
                         />
                       </button>
                     </div>
 
                     {hayGuardarrailesActivos && (
                       <div
-                        className={`rounded-xl p-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        className={`rounded-tarjeta p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                           pruebaMechonSuperada && !bloqueoServicioSeleccionado
-                            ? 'bg-[#F0FDF4] border-[#15803D]/40'
-                            : 'bg-[#FFFBEB] border-[#B45309]'
+                            ? 'bg-exito-50 text-exito'
+                            : 'bg-aviso-50 text-aviso'
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
                           {pruebaMechonSuperada && !bloqueoServicioSeleccionado ? (
-                            <ShieldCheck size={18} className="text-[#15803D] shrink-0 mt-0.5" />
+                            <CircleCheck size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
                           ) : (
-                            <ShieldAlert size={18} className="text-[#B45309] shrink-0 mt-0.5" />
+                            <TriangleAlert size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
                           )}
                           <div>
-                            <p className="font-sans text-xs font-bold text-[#111111]">
+                            <p className="m-0 text-secundario font-semibold">
                               {bloqueoServicioSeleccionado
                                 ? bloqueoServicioSeleccionado.titulo
                                 : pruebaMechonSuperada
                                   ? 'Prueba de mechón registrada y superada en silla'
                                   : 'Protocolo preventivo activo en servicio químico'}
                             </p>
-                            <p className="font-sans text-[11px] text-[#52525B] mt-0.5 leading-relaxed">
+                            <p className="m-0 mt-0.5 text-secundario">
                               {bloqueoServicioSeleccionado
                                 ? bloqueoServicioSeleccionado.mensaje
                                 : pruebaMechonSuperada
@@ -2341,14 +2369,19 @@ function VelliWorkspaceInner() {
                           bloqueoServicioSeleccionado?.codigo !== 'bandera_medica' && (
                             <button
                               type="button"
+                              aria-pressed={pruebaMechonSuperada}
                               onClick={() => setPruebaMechonSuperada((v) => !v)}
-                              className={`px-3.5 py-2 rounded-lg font-sans text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                              className={`inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-3.5 rounded-control border bg-lienzo text-secundario font-semibold shrink-0 cursor-pointer transition-colors duration-150 ${
                                 pruebaMechonSuperada
-                                  ? 'bg-[#15803D] text-white'
-                                  : 'bg-white border border-[#15803D] text-[#15803D] hover:bg-[#F0FDF4]'
+                                  ? 'border-exito text-exito'
+                                  : 'border-borde-control text-tinta hover:bg-bento'
                               }`}
                             >
-                              <ShieldCheck size={14} />
+                              {pruebaMechonSuperada ? (
+                                <CircleCheck size={16} aria-hidden="true" />
+                              ) : (
+                                <ShieldCheck size={16} aria-hidden="true" />
+                              )}
                               <span>Prueba de mechón superada</span>
                             </button>
                           )}
@@ -2356,17 +2389,14 @@ function VelliWorkspaceInner() {
                     )}
 
                     {!hayGuardarrailesActivos && avisosEstandar.length > 0 && (
-                      <div className="space-y-1.5">
+                      <ul className="m-0 p-0 list-none space-y-2">
                         {avisosEstandar.map((av) => (
-                          <div
-                            key={av.codigo}
-                            className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center gap-2 text-[11px] text-[#52525B]"
-                          >
-                            <Info size={13} className="text-[#111111] shrink-0" />
+                          <li key={av.codigo} className={CLASE_AVISO}>
+                            <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
                             <span>{av.mensaje}</span>
-                          </div>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     )}
                   </div>
                 </section>
@@ -2376,42 +2406,42 @@ function VelliWorkspaceInner() {
             {/* ══════════════════════════════════════════════════════════════
                 COLUMNA DERECHA (5 cols): TICKET FINANCIERO BASE NEUTRA
                ══════════════════════════════════════════════════════════════ */}
-            <div className="lg:col-span-5 lg:sticky lg:top-24">
-              <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden">
-                <div className="bg-[#FAFAFA] border-b border-[#E4E4E7] p-5 sm:p-6 text-[#111111]">
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                    Total estimado
-                  </span>
+            <div className="lg:col-span-5 lg:sticky lg:top-20">
+              <section aria-labelledby="atencion-ticket-titulo" className={`${CLASE_BENTO} space-y-4`}>
+                <h2 id="atencion-ticket-titulo" className={CLASE_TITULO_SECCION}>
+                  3. Ticket de la atención
+                </h2>
 
-                  <div className="mt-2 flex items-end justify-between gap-3">
-                    <div className="font-display text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
+                <div className="bg-lienzo border border-borde rounded-tarjeta p-4">
+                  <span className="block text-etiqueta text-tinta-2">Total estimado</span>
+
+                  <div className="mt-1 flex items-end justify-between gap-3">
+                    <div className="text-cifra-kpi tabular-nums text-tinta sm:text-cifra-kpi-escritorio">
                       {formatearPrecioCop(precioCotizadoFinal)}
                     </div>
 
                     <div className="text-right min-w-0">
-                      <p className="font-sans text-xs font-bold text-[#111111] truncate">
+                      <p className="m-0 text-secundario font-semibold text-tinta truncate">
                         {servicioActual?.nombre ?? 'Servicio'}
                       </p>
-                      <p className="font-sans text-[11px] text-[#52525B] truncate mt-0.5">
+                      <p className="m-0 text-leyenda text-tinta-2 truncate mt-0.5">
                         {tieneVariablesCapilaresActivas
                           ? resumenVariablesTicket
                           : categoriaServicioTicket}
                       </p>
                     </div>
                   </div>
-                </div>
 
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between text-[#52525B]">
+                  <div className="mt-4 pt-3 border-t border-borde space-y-2 text-secundario">
+                    <div className="flex items-center justify-between gap-2 text-tinta-2">
                       <span>Tarifa base del servicio</span>
-                      <span className="font-semibold text-[#111111] tabular-nums">
+                      <span className="font-semibold text-tinta tabular-nums">
                         {formatearPrecioCop(precioBaseActual)}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between text-[#52525B] gap-2">
-                      <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center justify-between text-tinta-2 gap-2">
+                      <span className="inline-flex items-center gap-2 flex-wrap">
                         <span>
                           {tieneVariablesCapilaresActivas
                             ? 'Ajuste por variables (longitud y densidad)'
@@ -2420,307 +2450,314 @@ function VelliWorkspaceInner() {
                         <button
                           type="button"
                           onClick={() => setMostrarAjusteComercial((v) => !v)}
+                          aria-expanded={mostrarAjusteComercial}
+                          aria-label="Ajuste comercial opcional"
                           title="Ajuste comercial opcional"
-                          className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                          className={`min-h-[44px] min-w-[44px] px-2.5 rounded-control border inline-flex items-center justify-center gap-1 text-secundario font-semibold cursor-pointer transition-colors duration-150 ${
                             mostrarAjusteComercial || ajustePorcentaje !== 0 || modoPrecioManual
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
+                              ? 'bg-tinta border-tinta text-white'
+                              : 'bg-lienzo border-borde-control text-tinta hover:bg-bento'
                           }`}
                         >
-                          <SlidersHorizontal size={10} />
-                          <span>%</span>
+                          <SlidersHorizontal size={16} aria-hidden="true" />
+                          <span aria-hidden="true">%</span>
                         </button>
                       </span>
-                      <span className="font-semibold text-[#111111] tabular-nums shrink-0">
+                      <span className="font-semibold text-tinta tabular-nums shrink-0">
                         {recargosDiagnosticoCop >= 0 ? '+' : '-'}
                         {formatearPrecioCop(Math.abs(recargosDiagnosticoCop))}
                       </span>
                     </div>
 
                     {mostrarAjusteComercial && (
-                      <div className="pt-2 pb-2 px-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                            Ajuste comercial
-                          </span>
+                      <div className="p-3 rounded-tarjeta bg-bento border border-borde space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-etiqueta text-tinta">Ajuste comercial</span>
                           <button
                             type="button"
                             onClick={() => {
                               setModoPrecioManual((v) => !v);
                               if (modoPrecioManual) setPrecioManualTexto('');
                             }}
-                            className="font-sans text-[11px] font-bold text-[#111111] hover:underline cursor-pointer"
+                            className={CLASE_BOTON_FANTASMA}
                           >
                             {modoPrecioManual ? 'Usar porcentaje' : 'Valor manual'}
                           </button>
                         </div>
 
                         {!modoPrecioManual ? (
-                          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                            {PASOS_AJUSTE_COMERCIAL.map((pct) => (
-                              <button
-                                key={pct}
-                                type="button"
-                                onClick={() => setAjustePorcentaje(pct)}
-                                className={`min-h-[38px] py-1.5 rounded-lg border font-mono text-[10px] font-bold tabular-nums cursor-pointer ${
-                                  ajustePorcentaje === pct
-                                    ? 'bg-[#111111] text-white border-[#111111]'
-                                    : 'bg-white text-[#52525B] border-[#E4E4E7]'
-                                }`}
-                              >
-                                {pct > 0 ? `+${pct}%` : `${pct}%`}
-                              </button>
-                            ))}
+                          <div
+                            role="group"
+                            aria-label="Porcentaje de ajuste comercial"
+                            className="grid grid-cols-4 sm:grid-cols-7 gap-1 p-1 rounded-control bg-neutro"
+                          >
+                            {PASOS_AJUSTE_COMERCIAL.map((pct) => {
+                              const activo = ajustePorcentaje === pct;
+                              return (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  aria-pressed={activo}
+                                  onClick={() => setAjustePorcentaje(pct)}
+                                  className={`min-h-[44px] h-11 px-1 rounded-control border text-secundario tabular-nums cursor-pointer transition-colors duration-150 ${
+                                    activo
+                                      ? 'bg-lienzo border-borde-control text-tinta font-semibold'
+                                      : 'bg-transparent border-transparent text-tinta-2 font-medium hover:text-tinta'
+                                  }`}
+                                >
+                                  {pct > 0 ? `+${pct}%` : `${pct}%`}
+                                </button>
+                              );
+                            })}
                           </div>
                         ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={precioManualTexto}
-                              onChange={(e) =>
-                                setPrecioManualTexto(e.target.value.replace(/[^\d]/g, ''))
-                              }
-                              placeholder={String(calculoPrecio?.precioCalculado ?? 45000)}
-                              className="min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-xs font-bold text-[#111111] outline-none tabular-nums"
-                            />
-                            <input
-                              type="text"
-                              value={motivoManual}
-                              onChange={(e) => setMotivoManual(e.target.value)}
-                              placeholder="Motivo del ajuste"
-                              className="min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-sans text-xs text-[#111111] placeholder-[#71717A] outline-none"
-                            />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="min-w-0">
+                              <label htmlFor="atencion-precio-manual" className={CLASE_ETIQUETA_CAMPO}>
+                                Valor manual (COP)
+                              </label>
+                              <input
+                                id="atencion-precio-manual"
+                                type="text"
+                                inputMode="numeric"
+                                value={precioManualTexto}
+                                onChange={(e) =>
+                                  setPrecioManualTexto(e.target.value.replace(/[^\d]/g, ''))
+                                }
+                                placeholder={String(calculoPrecio?.precioCalculado ?? 45000)}
+                                className={`${CLASE_CAMPO} min-w-0 tabular-nums`}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <label htmlFor="atencion-motivo-ajuste" className={CLASE_ETIQUETA_CAMPO}>
+                                Motivo del ajuste
+                              </label>
+                              <input
+                                id="atencion-motivo-ajuste"
+                                type="text"
+                                value={motivoManual}
+                                onChange={(e) => setMotivoManual(e.target.value)}
+                                placeholder="Ej. cliente frecuente"
+                                className={`${CLASE_CAMPO} min-w-0`}
+                              />
+                            </div>
                           </div>
                         )}
                       </div>
                     )}
                   </div>
-
-                  {/* Caja de dosificación vs. insumos del servicio */}
-                  {usaSinBasculaActual ? (
-                    <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-sans text-[11px] font-semibold uppercase tracking-[0.06em] text-[#111111]">
-                          <FlaskConical size={14} />
-                          <span>
-                            {esSpecialist
-                              ? 'Dosificación en silla'
-                              : 'Dosificación química'}
-                          </span>
-                        </span>
-                      </div>
-
-                      <div className="bg-white rounded-xl p-2.5 border border-[#E4E4E7] flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <span className="block font-sans text-[11px] text-[#52525B]">
-                            Fórmula estimada (g / ml)
-                          </span>
-                          <div className="flex items-baseline flex-wrap gap-1.5 mt-0.5">
-                            <span className="font-mono text-lg font-bold text-[#111111] tabular-nums">
-                              {Math.round(calculoCosto.gramosTinte)}
-                              {semillaActual.unidadFisica === 'onza_30ml' ? 'ml' : 'g'}
-                            </span>
-                            {semillaActual.ratioPeroxido > 0 && (
-                              <span className="font-mono text-xs font-semibold text-[#52525B] tabular-nums">
-                                + {calculoCosto.mlOxidanteRedondeado}ml
-                              </span>
-                            )}
-                            {!esSpecialist && (
-                              <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
-                                ({formatearPrecioCop(Math.round(costoPorGramoRef))}/
-                                {semillaActual.unidadFisica === 'onza_30ml' ? 'ml' : 'g'})
-                              </span>
-                            )}
-                            {deltaGramosSilla !== 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setDeltaGramosSilla(0)}
-                                title="Restablecer gramos teóricos"
-                                className="inline-flex items-center gap-0.5 font-mono text-[10px] font-bold text-[#B45309] hover:underline cursor-pointer tabular-nums"
-                              >
-                                <RotateCcw size={10} />
-                                {deltaGramosSilla > 0
-                                  ? `+${deltaGramosSilla}g`
-                                  : `${deltaGramosSilla}g`}
-                              </button>
-                            )}
-                          </div>
-                          <p className="font-mono text-[11px] text-[#52525B] tabular-nums mt-1">
-                            {Math.round(calculoCosto.gramosTinte)}
-                            {semillaActual.unidadFisica === 'onza_30ml' ? 'ml' : 'g'} ·{' '}
-                            {ticketVivo.equivalenciaFisica}
-                          </p>
-                          {!esSpecialist && (
-                            <p className="font-mono text-[10px] text-[#111111] font-semibold tabular-nums mt-0.5">
-                              Químico {formatearPrecioCop(ticketVivo.subtotalQuimicoPrincipalCop)}
-                              {semillaActual.ratioPeroxido > 0
-                                ? ` + Peróxido ${formatearPrecioCop(ticketVivo.subtotalPeroxidoCop)}`
-                                : ''}
-                              {` + Insumos ${formatearPrecioCop(ticketVivo.costoInsumosCop)}`}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDeltaGramosSilla((prev) =>
-                                Math.max(5 - Math.round(calculoCostoTeorico.gramosTinte), prev - 5)
-                              )
-                            }
-                            aria-label="Restar 5 gramos"
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer"
-                          >
-                            -5g
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeltaGramosSilla((prev) => prev + 5)}
-                            aria-label="Sumar 5 gramos"
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer"
-                          >
-                            +5g
-                          </button>
-                        </div>
-                      </div>
-
-                      {!esSpecialist && (
-                        <div className="border-t border-[#E4E4E7] pt-2 flex items-center justify-between text-xs">
-                          <span className="font-sans font-semibold text-[#111111]">
-                            {usaCostoMedido ? 'Insumos medidos descontados' : 'Costo químico descontado'}
-                          </span>
-                          <span className="font-mono font-bold text-[#111111] tabular-nums">
-                            -{formatearPrecioCop(costoInsumosEfectivo)}
-                          </span>
-                        </div>
-                      )}
-
-                      {panelDetalleMedicion}
-                    </div>
-                  ) : (
-                    <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-sans text-[11px] font-semibold uppercase tracking-[0.06em] text-[#111111]">
-                          <Package size={14} />
-                          <span>Insumos del servicio</span>
-                        </span>
-                      </div>
-
-                      {esSpecialist ? (
-                        <p className="m-0 font-sans text-xs text-[#52525B] leading-relaxed">
-                          Procedimiento cotizado por servicio en {etiquetaWorkspace.enMinuscula}.
-                        </p>
-                      ) : (
-                        <div className="flex items-center justify-between text-xs pt-1">
-                          <span className="font-sans text-[#52525B]">
-                            {usaCostoMedido ? 'Insumos medidos descontados' : 'Materiales descontados'}
-                          </span>
-                          <span className="font-mono font-bold text-[#111111] tabular-nums">
-                            {costoInsumosEfectivo > 0
-                              ? `-${formatearPrecioCop(costoInsumosEfectivo)}`
-                              : formatearPrecioCop(0)}
-                          </span>
-                        </div>
-                      )}
-
-                      {panelDetalleMedicion}
-                    </div>
-                  )}
-
-                  {!esSpecialist && (
-                    <>
-                      <div className="px-1 py-1 flex justify-between items-center gap-3">
-                        <div className="min-w-0">
-                          <p className="font-sans text-xs font-bold text-[#111111] truncate">
-                            Comisión de especialista (
-                            {estSeleccionadaObj?.nombre ?? NOMBRE_ESPECIALISTA_SEMILLA} ·{' '}
-                            {etiquetaPctEstilistaActiva})
-                          </p>
-                          <p className="font-sans text-[11px] text-[#52525B]">
-                            {calculoComision.detalle.tipo === 'fijo'
-                              ? 'Monto fijo por servicio'
-                              : calculoComision.detalle.base === 'precio'
-                                ? `${etiquetaPctEstilistaActiva} sobre valor cobrado`
-                                : `${etiquetaPctEstilistaActiva} descontando ${
-                                    usaSinBasculaActual ? 'química' : 'insumos'
-                                  }`}
-                          </p>
-                        </div>
-                        <span className="font-semibold text-[#52525B] tabular-nums text-xs sm:text-sm shrink-0">
-                          -{formatearPrecioCop(calculoComision.comision)}
-                        </span>
-                      </div>
-
-                      <div
-                        className={`rounded-xl p-4 border flex items-center justify-between gap-3 ${
-                          esRentabilidadOptima
-                            ? 'bg-[#FAFAFA] border-[#E4E4E7]'
-                            : 'bg-[#FFFBEB] border-[#B45309]/40'
-                        }`}
-                      >
-                        <div>
-                          <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
-                            Utilidad neta del estudio
-                          </span>
-                          <div className="font-display text-2xl font-bold tabular-nums mt-0.5 text-[#111111]">
-                            {formatearPrecioCop(calculoComision.margenSalon)}
-                          </div>
-                        </div>
-
-                        <div className="text-right shrink-0">
-                          <span
-                            className={`inline-block font-mono text-xs font-bold tabular-nums ${
-                              esRentabilidadOptima ? 'text-[#15803D]' : 'text-[#B45309]'
-                            }`}
-                          >
-                            Margen neto: {margenPctEntero}%
-                          </span>
-                          {!esRentabilidadOptima && (
-                            <span className="block font-sans text-[11px] text-[#B45309] font-semibold mt-1 tabular-nums">
-                              Tarifa sugerida (35%):{' '}
-                              {formatearPrecioCop(tarifaSugeridaTicket)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  <div className="pt-2 space-y-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleConfirmarCotizacion('whatsapp')}
-                      disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                      className="w-full min-h-[44px] py-3.5 px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-50 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <MessageCircle size={15} />
-                      <span>
-                        {guardandoModo === 'whatsapp'
-                          ? 'Generando enlace…'
-                          : esQuimicoActual
-                            ? 'Enviar cotización y consentimiento por WhatsApp'
-                            : 'Enviar cotización por WhatsApp'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleConfirmarCotizacion('cierre')}
-                      disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                      className="w-full min-h-[44px] py-3 px-4 rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] disabled:opacity-50 text-[#111111] border border-[#E4E4E7] font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <CheckCircle2 size={15} className="text-[#15803D]" />
-                      <span>
-                        {guardandoModo === 'cierre'
-                          ? 'Guardando…'
-                          : 'Guardar en por cobrar'}
-                      </span>
-                    </button>
-                  </div>
                 </div>
-              </div>
+
+                {/* Fórmula y dosificación vs. insumos del servicio */}
+                {usaSinBasculaActual ? (
+                  <div className="bg-lienzo border border-borde rounded-tarjeta p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="m-0 inline-flex items-center gap-2 text-subtitulo text-tinta">
+                        <FlaskConical size={18} aria-hidden="true" className="shrink-0" />
+                        <span>
+                          {esSpecialist ? 'Dosificación en silla' : 'Dosificación química'}
+                        </span>
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={copiarFormula}
+                        aria-label="Copiar fórmula estimada"
+                        className={CLASE_BOTON_SECUNDARIO_COMPACTO}
+                      >
+                        <Copy size={16} aria-hidden="true" />
+                        <span>Copiar</span>
+                      </button>
+                    </div>
+
+                    <div>
+                      <span className="block text-leyenda text-tinta-2">Fórmula estimada</span>
+                      <ul aria-label="Fórmula estimada" className="m-0 mt-1.5 p-0 list-none space-y-1">
+                        {lineasFormula.map((linea, i) => (
+                          <li key={`${i}-${linea}`} className="font-mono text-codigo text-tinta tabular-nums">
+                            {linea}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeltaGramosSilla((prev) =>
+                            Math.max(5 - Math.round(calculoCostoTeorico.gramosTinte), prev - 5)
+                          )
+                        }
+                        aria-label="Restar 5 gramos"
+                        className={`${CLASE_BOTON_SECUNDARIO_COMPACTO} font-mono tabular-nums`}
+                      >
+                        -5 {unidadFormula}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeltaGramosSilla((prev) => prev + 5)}
+                        aria-label="Sumar 5 gramos"
+                        className={`${CLASE_BOTON_SECUNDARIO_COMPACTO} font-mono tabular-nums`}
+                      >
+                        +5 {unidadFormula}
+                      </button>
+                      {deltaGramosSilla !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDeltaGramosSilla(0)}
+                          title="Restablecer gramos teóricos"
+                          aria-label="Restablecer gramos teóricos"
+                          className={CLASE_BOTON_FANTASMA}
+                        >
+                          <RotateCcw size={16} aria-hidden="true" />
+                          <span className="font-mono tabular-nums">
+                            {deltaGramosSilla > 0
+                              ? `+${deltaGramosSilla} ${unidadFormula}`
+                              : `${deltaGramosSilla} ${unidadFormula}`}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {!esSpecialist && (
+                      <p className="m-0 text-leyenda text-tinta-2 tabular-nums">
+                        Químico {formatearPrecioCop(ticketVivo.subtotalQuimicoPrincipalCop)}
+                        {semillaActual.ratioPeroxido > 0
+                          ? ` + Peróxido ${formatearPrecioCop(ticketVivo.subtotalPeroxidoCop)}`
+                          : ''}
+                        {` + Insumos ${formatearPrecioCop(ticketVivo.costoInsumosCop)}`}
+                        {` · ${formatearPrecioCop(Math.round(costoPorGramoRef))}/${unidadFormula}`}
+                      </p>
+                    )}
+
+                    {!esSpecialist && (
+                      <div className="border-t border-borde pt-3 flex items-center justify-between gap-2 text-secundario">
+                        <span className="font-semibold text-tinta">
+                          {usaCostoMedido ? 'Insumos medidos descontados' : 'Costo químico descontado'}
+                        </span>
+                        <span className="font-semibold text-tinta tabular-nums">
+                          -{formatearPrecioCop(costoInsumosEfectivo)}
+                        </span>
+                      </div>
+                    )}
+
+                    {panelDetalleMedicion}
+                  </div>
+                ) : (
+                  <div className="bg-lienzo border border-borde rounded-tarjeta p-4 space-y-2.5">
+                    <h3 className="m-0 inline-flex items-center gap-2 text-subtitulo text-tinta">
+                      <Package size={18} aria-hidden="true" className="shrink-0" />
+                      <span>Insumos del servicio</span>
+                    </h3>
+
+                    {esSpecialist ? (
+                      <p className="m-0 text-secundario text-tinta-2">
+                        Procedimiento cotizado por servicio en {etiquetaWorkspace.enMinuscula}.
+                      </p>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-secundario pt-1">
+                        <span className="text-tinta-2">
+                          {usaCostoMedido ? 'Insumos medidos descontados' : 'Materiales descontados'}
+                        </span>
+                        <span className="font-semibold text-tinta tabular-nums">
+                          {costoInsumosEfectivo > 0
+                            ? `-${formatearPrecioCop(costoInsumosEfectivo)}`
+                            : formatearPrecioCop(0)}
+                        </span>
+                      </div>
+                    )}
+
+                    {panelDetalleMedicion}
+                  </div>
+                )}
+
+                {!esSpecialist && (
+                  <div className="bg-lienzo border border-borde rounded-tarjeta p-4 space-y-3">
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="min-w-0">
+                        <p className="m-0 text-secundario font-semibold text-tinta">
+                          Comisión de especialista (
+                          {estSeleccionadaObj?.nombre ?? NOMBRE_ESPECIALISTA_SEMILLA} ·{' '}
+                          {etiquetaPctEstilistaActiva})
+                        </p>
+                        <p className="m-0 mt-0.5 text-leyenda text-tinta-2">
+                          {calculoComision.detalle.tipo === 'fijo'
+                            ? 'Monto fijo por servicio'
+                            : calculoComision.detalle.base === 'precio'
+                              ? `${etiquetaPctEstilistaActiva} sobre valor cobrado`
+                              : `${etiquetaPctEstilistaActiva} descontando ${
+                                  usaSinBasculaActual ? 'química' : 'insumos'
+                                }`}
+                        </p>
+                      </div>
+                      <span className="text-secundario font-semibold text-tinta tabular-nums shrink-0">
+                        -{formatearPrecioCop(calculoComision.comision)}
+                      </span>
+                    </div>
+
+                    <div className="pt-3 border-t border-borde flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <span className="block text-etiqueta text-tinta-2">
+                          Utilidad neta del estudio
+                        </span>
+                        <div className="text-cifra-kpi tabular-nums mt-0.5 text-tinta sm:text-cifra-kpi-escritorio">
+                          {formatearPrecioCop(calculoComision.margenSalon)}
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <ChipAire
+                          tono={esRentabilidadOptima ? 'exito' : 'aviso'}
+                          icono={esRentabilidadOptima ? TrendingUp : TriangleAlert}
+                          className="tabular-nums"
+                        >
+                          Margen neto: {margenPctEntero}%
+                        </ChipAire>
+                        {!esRentabilidadOptima && (
+                          <span className="block text-etiqueta text-aviso mt-1.5 tabular-nums">
+                            Tarifa sugerida (35%):{' '}
+                            {formatearPrecioCop(tarifaSugeridaTicket)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmarCotizacion('whatsapp')}
+                    disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
+                    aria-disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
+                    className={CLASE_BOTON_PRIMARIO_BLOQUE}
+                  >
+                    <MessageCircle size={18} aria-hidden="true" className="shrink-0" />
+                    <span>
+                      {guardandoModo === 'whatsapp'
+                        ? 'Generando enlace…'
+                        : esQuimicoActual
+                          ? 'Enviar cotización y consentimiento por WhatsApp'
+                          : 'Enviar cotización por WhatsApp'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmarCotizacion('cierre')}
+                    disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
+                    aria-disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
+                    className={CLASE_BOTON_SECUNDARIO_BLOQUE}
+                  >
+                    <CircleCheck size={18} aria-hidden="true" className="shrink-0" />
+                    <span>
+                      {guardandoModo === 'cierre'
+                        ? 'Guardando…'
+                        : 'Guardar en por cobrar'}
+                    </span>
+                  </button>
+                </div>
+              </section>
             </div>
           </div>
         )}
@@ -2740,41 +2777,41 @@ function EsqueletoAtencion({ titulo }: { titulo: string | null }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           {titulo ? (
-            <h1 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight font-display">
+            <h1 className="m-0 text-titulo-pagina text-tinta">
               {titulo}
             </h1>
           ) : (
-            <div className="skeleton-shimmer h-7 w-52 rounded-lg" />
+            <div className="skeleton-shimmer h-7 w-52 rounded-control" />
           )}
-          <p className="text-xs text-[#52525B] mt-1" role="status">
+          <p className="m-0 text-secundario text-tinta-2 mt-1" role="status">
             Sincronizando estudio…
           </p>
         </div>
-        <div className="skeleton-shimmer h-11 w-64 rounded-xl self-start" />
+        <div className="skeleton-shimmer h-11 w-64 rounded-control self-start" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5">
-          <section className="bg-white rounded-xl p-5 border border-[#E4E4E7] space-y-4">
-            <div className="skeleton-shimmer h-5 w-56 rounded-md" />
+          <section className="bg-bento rounded-bento p-4 lg:p-6 border border-borde space-y-4">
+            <div className="skeleton-shimmer h-5 w-56 rounded-control" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="skeleton-shimmer h-24 rounded-lg" />
-              <div className="skeleton-shimmer h-24 rounded-lg" />
+              <div className="skeleton-shimmer h-24 rounded-control" />
+              <div className="skeleton-shimmer h-24 rounded-control" />
             </div>
-            <div className="skeleton-shimmer h-10 rounded-lg" />
+            <div className="skeleton-shimmer h-10 rounded-control" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="skeleton-shimmer h-[72px] rounded-xl" />
+                <div key={i} className="skeleton-shimmer h-[72px] rounded-control" />
               ))}
             </div>
           </section>
         </div>
         <div className="lg:col-span-5">
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
-            <div className="skeleton-shimmer h-4 w-28 rounded-md" />
-            <div className="skeleton-shimmer h-9 w-40 rounded-lg" />
-            <div className="skeleton-shimmer h-24 rounded-xl" />
-            <div className="skeleton-shimmer h-11 rounded-lg" />
+          <section className="bg-bento rounded-bento border border-borde p-4 lg:p-6 space-y-4">
+            <div className="skeleton-shimmer h-4 w-28 rounded-control" />
+            <div className="skeleton-shimmer h-9 w-40 rounded-control" />
+            <div className="skeleton-shimmer h-24 rounded-control" />
+            <div className="skeleton-shimmer h-11 rounded-control" />
           </section>
         </div>
       </div>
@@ -2786,7 +2823,7 @@ export default function VelliVelvetStudioPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-canvas flex items-center justify-center font-sans text-sm text-[#52525B]">
+        <div className="min-h-screen bg-lienzo flex items-center justify-center font-sans text-secundario text-tinta-2">
           Cargando Veli…
         </div>
       }

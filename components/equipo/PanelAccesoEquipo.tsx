@@ -2,7 +2,28 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { KeyRound, RefreshCw, ShieldOff, UserPlus, X } from 'lucide-react';
+import {
+  CalendarX,
+  CircleAlert,
+  Clock,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+  ShieldOff,
+  UserCheck,
+  UserPlus,
+  UserRound,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_AVISO,
+  CLASE_BOTON_DESTRUCTIVO,
+  CLASE_BOTON_DESTRUCTIVO_CONFIRMAR,
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+} from '@/components/aire/clases';
 import { showToast } from '@/lib/toast';
 import { describirCupoEspecialistas } from '@/lib/equipo/cupos';
 import { ETIQUETA_ROL_INVITACION, formatearVencimiento } from '@/lib/equipo/invitaciones';
@@ -42,6 +63,13 @@ export function useResumenEquipo(habilitado: boolean) {
 
   return { resumen, cargando, error, recargar };
 }
+
+/** Ícono del chip de rol (DESIGN.md §5.5: todo chip lleva ícono). */
+const ICONO_ROL: Record<MiembroEquipo['role'], LucideIcon> = {
+  owner: KeyRound,
+  manager: ShieldCheck,
+  specialist: UserCheck,
+};
 
 const ETIQUETA_ROL_CUENTA: Record<MiembroEquipo['role'], string> = {
   owner: 'Titular',
@@ -110,70 +138,74 @@ export default function PanelAccesoEquipo({
     rol !== 'owner' && (rol === 'specialist' || Boolean(resumen?.gestionaAdministradores));
 
   return (
-    <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+    <section className="bg-lienzo rounded-tarjeta border border-borde p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-            <KeyRound size={17} className="text-[#111111]" />
+          <div className="w-10 h-10 rounded-control bg-neutro flex items-center justify-center shrink-0">
+            <KeyRound size={18} aria-hidden="true" className="text-tinta" />
           </div>
           <div className="min-w-0">
-            <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+            <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
               Accesos al estudio
             </h2>
             {cupo && (
-              <p className="m-0 text-xs text-[#52525B] tabular-nums">{describirCupoEspecialistas(cupo)}</p>
+              <p className="m-0 text-secundario text-tinta-2 tabular-nums">{describirCupoEspecialistas(cupo)}</p>
             )}
           </div>
         </div>
         <button
           type="button"
           onClick={() => onInvitar({ especialista: null })}
-          className="min-h-[40px] px-3.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border-none"
+          className={CLASE_BOTON_SECUNDARIO_COMPACTO}
         >
-          <UserPlus size={14} />
+          <UserPlus size={16} aria-hidden="true" />
           <span>Invitar una cuenta</span>
         </button>
       </div>
 
       {cupo?.lleno && (
-        <div
-          role="status"
-          className="p-3 rounded-lg bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] text-xs font-medium leading-relaxed"
-        >
+        <div role="status" className={CLASE_AVISO}>
+          <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+          <p className="m-0">
           {cupo.excedido
             ? 'Tu equipo supera el tope de especialistas activos de tu plan. Sigue operando y liquidando normalmente; para sumar a alguien, desactiva un especialista o cambia de plan.'
             : 'Llegaste al tope de especialistas activos de tu plan. Para sumar a alguien, desactiva un especialista o cambia de plan.'}
           {esTitular && (
             <>
               {' '}
-              <Link href="/planes" className="font-bold text-[#B45309] underline underline-offset-2">
+              <Link href="/planes" className="font-semibold text-aviso underline underline-offset-2">
                 Ver planes
               </Link>
             </>
           )}
+          </p>
         </div>
       )}
 
       {error && !resumen ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7]">
-          <span className="text-xs text-[#52525B]">{error}</span>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-tarjeta bg-error-50 border border-error"
+        >
+          <span className="inline-flex items-start gap-2 text-secundario text-error">
+            <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+            {error}
+          </span>
           <button
             type="button"
             onClick={() => void onActualizar()}
-            className="min-h-[36px] px-3 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+            className={CLASE_BOTON_SECUNDARIO_COMPACTO}
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={16} aria-hidden="true" />
             <span>Reintentar</span>
           </button>
         </div>
       ) : !resumen && cargando ? (
-        <div className="skeleton-shimmer h-14 w-full rounded-lg" aria-hidden />
+        <div className="skeleton-shimmer h-14 w-full rounded-control" aria-hidden />
       ) : resumen ? (
         <div className="space-y-4">
           <div className="space-y-2">
-            <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-              Cuentas con acceso
-            </span>
+            <h3 className="m-0 text-secundario font-semibold text-tinta">Cuentas con acceso</h3>
             {resumen.miembros.map((m) => {
               const especialista = m.estilistaId
                 ? especialistaPorId.get(m.estilistaId)?.nombre
@@ -182,61 +214,65 @@ export default function PanelAccesoEquipo({
               return (
                 <div
                   key={m.id}
-                  className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2"
+                  className="min-h-16 p-3 rounded-tarjeta bg-lienzo border border-borde flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                      <span className="text-secundario font-semibold text-tinta truncate">
                         {m.nombre ?? m.email ?? 'Cuenta sin nombre'}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#E4E4E7] text-[10px] font-semibold text-[#52525B]">
+                      <ChipAire tono="neutro" icono={ICONO_ROL[m.role]}>
                         {ETIQUETA_ROL_CUENTA[m.role]}
-                      </span>
+                      </ChipAire>
                       {m.esTuCuenta && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111]">
+                        <ChipAire tono="neutro-tinta" icono={UserRound}>
                           Tu cuenta
-                        </span>
+                        </ChipAire>
                       )}
                     </div>
-                    <div className="text-[11px] text-[#71717A] mt-0.5 truncate">
+                    <div className="text-secundario text-tinta-2 mt-0.5 truncate">
                       {m.nombre && m.email ? m.email : null}
                       {especialista ? `${m.nombre && m.email ? ' · ' : ''}Ficha: ${especialista}` : null}
                     </div>
                   </div>
 
                   {!m.esTuCuenta && puedeGestionar(m.role) && (
-                    <div className="flex items-center gap-1.5">
-                      {enConfirmacion ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={procesando === m.id}
-                            onClick={() => void revocarAcceso(m)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer border-none disabled:opacity-60"
-                          >
-                            <ShieldOff size={13} />
-                            <span>{procesando === m.id ? 'Revocando…' : 'Sí, revocar'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={procesando === m.id}
-                            onClick={() => setConfirmando(null)}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                        </>
-                      ) : (
+                    enConfirmacion ? (
+                      // Confirmación en línea: el único lugar con relleno de error.
+                      <div
+                        role="alertdialog"
+                        aria-label={`Revocar el acceso de ${m.nombre ?? m.email ?? 'esta cuenta'}`}
+                        className="basis-full sm:basis-auto flex flex-wrap items-center justify-end gap-2"
+                      >
+                        <span className="text-secundario text-tinta">¿Revocar el acceso?</span>
                         <button
                           type="button"
-                          onClick={() => setConfirmando(m.id)}
-                          className="min-h-[36px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                          disabled={procesando === m.id}
+                          onClick={() => setConfirmando(null)}
+                          className={CLASE_BOTON_FANTASMA}
                         >
-                          <ShieldOff size={13} />
-                          <span>Revocar acceso</span>
+                          Cancelar
                         </button>
-                      )}
-                    </div>
+                        <button
+                          type="button"
+                          disabled={procesando === m.id}
+                          onClick={() => void revocarAcceso(m)}
+                          className={CLASE_BOTON_DESTRUCTIVO_CONFIRMAR}
+                        >
+                          <ShieldOff size={16} aria-hidden="true" />
+                          <span>{procesando === m.id ? 'Revocando…' : 'Sí, revocar'}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmando(m.id)}
+                        className={CLASE_BOTON_DESTRUCTIVO}
+                      >
+                        <ShieldOff size={16} aria-hidden="true" />
+                        <span>Revocar acceso</span>
+                      </button>
+                    )
                   )}
                 </div>
               );
@@ -244,11 +280,9 @@ export default function PanelAccesoEquipo({
           </div>
 
           <div className="space-y-2">
-            <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-              Invitaciones pendientes
-            </span>
+            <h3 className="m-0 text-secundario font-semibold text-tinta">Invitaciones pendientes</h3>
             {resumen.invitaciones.length === 0 ? (
-              <p className="m-0 text-xs text-[#71717A]">
+              <p className="m-0 text-secundario text-tinta-2">
                 No hay invitaciones abiertas. Usa «Dar acceso» en un especialista o «Invitar una cuenta».
               </p>
             ) : (
@@ -260,25 +294,26 @@ export default function PanelAccesoEquipo({
                 return (
                   <div
                     key={inv.id}
-                    className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2"
+                    className="min-h-16 p-3 rounded-tarjeta bg-lienzo border border-borde flex flex-wrap items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">{inv.email}</span>
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-[#E4E4E7] text-[10px] font-semibold text-[#52525B]">
+                        <span className="text-secundario font-semibold text-tinta truncate">{inv.email}</span>
+                        <ChipAire tono="neutro" icono={ICONO_ROL[inv.role]}>
                           {ETIQUETA_ROL_INVITACION[inv.role]}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                            vencida
-                              ? 'bg-[#FEF2F2] border-[#DC2626]/30 text-[#DC2626]'
-                              : 'bg-[#FFFBEB] border-[#B45309]/30 text-[#B45309]'
-                          }`}
-                        >
-                          {vencida ? 'Vencida' : 'Pendiente'}
-                        </span>
+                        </ChipAire>
+                        {/* Vencer es un estado, no un error: neutro con ícono. */}
+                        {vencida ? (
+                          <ChipAire tono="neutro" icono={CalendarX}>
+                            Vencida
+                          </ChipAire>
+                        ) : (
+                          <ChipAire tono="aviso" icono={Clock}>
+                            Pendiente
+                          </ChipAire>
+                        )}
                       </div>
-                      <div className="text-[11px] text-[#71717A] mt-0.5 tabular-nums">
+                      <div className="text-secundario text-tinta-2 mt-0.5 tabular-nums">
                         {vencida ? 'Venció el ' : 'Vence el '}
                         {formatearVencimiento(inv.expiresAt)}
                         {especialista ? ` · Ficha: ${especialista}` : ''}
@@ -292,18 +327,18 @@ export default function PanelAccesoEquipo({
                           onClick={() =>
                             onInvitar({ especialista: ficha, correo: inv.email, rol: inv.role })
                           }
-                          className="min-h-[36px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                          className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                         >
-                          <RefreshCw size={13} />
+                          <RefreshCw size={16} aria-hidden="true" />
                           <span>Nuevo enlace</span>
                         </button>
                         <button
                           type="button"
                           disabled={procesando === inv.id}
                           onClick={() => void revocarInvitacion(inv)}
-                          className="min-h-[36px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                          className={CLASE_BOTON_DESTRUCTIVO}
                         >
-                          <X size={13} />
+                          <X size={16} aria-hidden="true" />
                           <span>{procesando === inv.id ? 'Revocando…' : 'Revocar invitación'}</span>
                         </button>
                       </div>

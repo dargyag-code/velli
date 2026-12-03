@@ -2,14 +2,12 @@
 
 import React, { useRef } from 'react';
 import { PESTANAS_VITRINA, type PestanaVitrina } from '@/lib/vitrina/panel';
+import { clasePestanaSubrayada } from '@/components/aire/clases';
 
-// Control segmentado táctil de las 3 pestañas de «Vitrina y pedidos»
-// (Figma «Pestañas de Vitrina»): cápsula Cielo Cobalto y pestaña activa en
-// Cobalto Estudio con labio táctil inferior y texto blanco. En móvil 390px
-// corre en 1 sola fila con scroll horizontal sin desborde.
-
-const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+// Pestañas de «Vitrina y pedidos» · Dirección «Aire» (DESIGN.md §5.7 y §5.9):
+// subrayado de 2 px coral en la activa (texto tinta 600) e inactivas en
+// `tinta-2` 500 sobre una línea base de 1 px. En móvil 390 px corren en una
+// sola fila con scroll horizontal sin desborde.
 
 export function idPestanaVitrina(pestana: PestanaVitrina): string {
   return `vitrina-pestana-${pestana}`;
@@ -42,7 +40,7 @@ export default function PestanasVitrina({
     <div
       role="tablist"
       aria-label="Secciones de Vitrina y pedidos"
-      className="flex gap-1 p-1 rounded-full bg-cielo overflow-x-auto v-noscroll max-w-full"
+      className="flex gap-6 border-b border-borde overflow-x-auto v-noscroll max-w-full"
     >
       {pestanas.map((pestana, indice) => {
         const activo = pestana.key === activa;
@@ -67,11 +65,7 @@ export default function PestanasVitrina({
               else return;
               e.preventDefault();
             }}
-            className={`shrink-0 lg:flex-1 h-9 px-4 rounded-full text-[13px] leading-none whitespace-nowrap cursor-pointer transition-colors ${FOCO_VISIBLE} ${
-              activo
-                ? 'tactil bg-primary border-primary-lip text-primary-fg font-semibold hover:bg-primary-hover'
-                : 'bg-transparent border-0 text-ink-muted font-medium hover:text-ink'
-            }`}
+            className={`shrink-0 border-x-0 border-t-0 ${clasePestanaSubrayada(activo)}`}
           >
             {pestana.label}
           </button>

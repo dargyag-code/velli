@@ -1,8 +1,17 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Mail, MessageCircle, Send } from 'lucide-react';
+import { Check, CircleAlert, Copy, Mail, MessageCircle, Send, TriangleAlert } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
+import {
+  CLASE_AVISO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_CAMPO,
+  CLASE_DESHABILITADO,
+  CLASE_ETIQUETA_CAMPO,
+  claseSegmento,
+} from '@/components/aire/clases';
 import { showToast } from '@/lib/toast';
 import {
   ETIQUETA_ROL_INVITACION,
@@ -129,8 +138,8 @@ export default function ModalInvitacionEquipo({
     <Modal open={Boolean(solicitud)} onClose={onCerrar} title={titulo} size="md">
       {resultado ? (
         <div className="space-y-4">
-          <p className="m-0 text-sm text-[#52525B] leading-relaxed">
-            Envía este enlace a <strong className="text-[#111111]">{resultado.invitacion.email}</strong>{' '}
+          <p className="m-0 text-secundario text-tinta-2">
+            Envía este enlace a <strong className="text-tinta">{resultado.invitacion.email}</strong>{' '}
             ({ETIQUETA_ROL_INVITACION[resultado.invitacion.role]}). Vence el{' '}
             <span className="tabular-nums">{formatearVencimiento(resultado.invitacion.expiresAt)}</span>.
             Solo se muestra ahora: si lo pierdes, genera uno nuevo.
@@ -140,56 +149,60 @@ export default function ModalInvitacionEquipo({
             value={resultado.enlaces.enlace}
             aria-label="Enlace de invitación"
             onFocus={(e) => e.currentTarget.select()}
-            className="w-full min-h-[44px] px-3.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] font-mono text-xs text-[#111111]"
+            className={CLASE_CAMPO}
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => void copiar()}
-              className="min-h-[44px] px-4 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className={CLASE_BOTON_SECUNDARIO}
             >
-              {copiado ? <Check size={14} /> : <Copy size={14} />}
+              {copiado ? (
+                <Check size={18} aria-hidden="true" />
+              ) : (
+                <Copy size={18} aria-hidden="true" />
+              )}
               <span>{copiado ? 'Enlace copiado' : 'Copiar enlace'}</span>
             </button>
             <a
               href={resultado.enlaces.urlWhatsApp}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 no-underline"
+              className={CLASE_BOTON_SECUNDARIO}
             >
-              <MessageCircle size={14} />
+              <MessageCircle size={18} aria-hidden="true" />
               <span>Enviar por WhatsApp</span>
             </a>
           </div>
           <a
             href={resultado.enlaces.urlCorreo}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#111111] underline underline-offset-4"
+            className="inline-flex items-center gap-1.5 min-h-[44px] text-secundario font-semibold text-tinta underline underline-offset-4"
           >
-            <Mail size={13} />
+            <Mail size={16} aria-hidden="true" />
             <span>Enviar por correo</span>
           </a>
         </div>
       ) : (
         <form onSubmit={enviar} className="space-y-4">
           <label className="block">
-            <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-              Correo de la cuenta
-            </span>
+            <span className={CLASE_ETIQUETA_CAMPO}>Correo de la cuenta</span>
             <input
               type="email"
               autoComplete="off"
               value={correo}
               onChange={(e) => setCorreo(e.target.value)}
               placeholder="correo@ejemplo.com"
-              className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+              className={CLASE_CAMPO}
             />
           </label>
 
           <div>
-            <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-              Rol
-            </span>
-            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Rol de la cuenta">
+            <span className={CLASE_ETIQUETA_CAMPO}>Rol</span>
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro"
+              role="radiogroup"
+              aria-label="Rol de la cuenta"
+            >
               {ROLES_INVITACION.map((opcion) => {
                 const deshabilitado = opcion === 'manager' && !administracionDisponible;
                 const activo = rol === opcion;
@@ -201,18 +214,14 @@ export default function ModalInvitacionEquipo({
                     aria-checked={activo}
                     disabled={deshabilitado}
                     onClick={() => setRol(opcion)}
-                    className={`min-h-[44px] px-3 rounded-lg border text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                      activo
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-[#FAFAFA] text-[#111111] border-[#E4E4E7] hover:bg-[#F4F4F5]'
-                    }`}
+                    className={`${claseSegmento(activo)} ${CLASE_DESHABILITADO}`}
                   >
                     {ETIQUETA_ROL_INVITACION[opcion]}
                   </button>
                 );
               })}
             </div>
-            <p className="m-0 mt-1.5 text-[11px] text-[#71717A] leading-relaxed">
+            <p className="m-0 mt-1.5 text-secundario text-tinta-2">
               {rol === 'specialist'
                 ? 'Especialista: ve su agenda, atiende y cotiza a sus clientes, sin costos, comisiones ni reportes del estudio.'
                 : 'Administración: gestiona agenda, servicios, insumos, equipo y reportes; no cambia el plan.'}
@@ -221,40 +230,40 @@ export default function ModalInvitacionEquipo({
           </div>
 
           {especialista ? (
-            <p className="m-0 text-xs text-[#52525B] leading-relaxed">
-              Al aceptar, la cuenta queda vinculada a <strong className="text-[#111111]">{especialista.nombre}</strong>
+            <p className="m-0 text-secundario text-tinta-2">
+              Al aceptar, la cuenta queda vinculada a <strong className="text-tinta">{especialista.nombre}</strong>
               {especialista.activo ? '.' : ', que se reactivará en tu equipo.'}
             </p>
           ) : rol === 'specialist' ? (
-            <p className="m-0 text-xs text-[#52525B] leading-relaxed">
+            <p className="m-0 text-secundario text-tinta-2">
               Al aceptar, se crea su ficha de especialista con el nombre de su cuenta.
             </p>
           ) : null}
 
           {bloqueadoPorCupo && (
-            <div
-              role="status"
-              className="p-3 rounded-lg bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] text-xs font-medium leading-relaxed"
-            >
-              {mensajeErrorInvitacion('tope_especialistas')}
+            <div role="status" className={CLASE_AVISO}>
+              <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+              <p className="m-0">{mensajeErrorInvitacion('tope_especialistas')}</p>
             </div>
           )}
 
           {error && (
             <div
               role="alert"
-              className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] text-xs font-medium leading-relaxed"
+              className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-error text-secundario flex items-start gap-2.5"
             >
-              {error}
+              <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+              <p className="m-0 font-semibold">{error}</p>
             </div>
           )}
 
           <button
             type="submit"
             disabled={enviando || bloqueadoPorCupo}
-            className="w-full min-h-[46px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer border-none"
+            aria-disabled={enviando || bloqueadoPorCupo}
+            className={CLASE_BOTON_PRIMARIO_BLOQUE}
           >
-            <Send size={14} />
+            <Send size={18} aria-hidden="true" />
             <span>{enviando ? 'Generando enlace…' : 'Generar enlace de invitación'}</span>
           </button>
         </form>

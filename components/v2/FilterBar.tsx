@@ -3,19 +3,21 @@
 // ══════════════════════════════════════════════════════════════════════════
 // FilterBar · buscador + control segmentado + píldoras de categoría
 //
-// Primitiva Base Neutra (kit D2): buscador con lupa y botón para limpiar,
-// control segmentado opcional sobre `surface-subtle` y píldoras horizontales
-// de categoría. Es controlada: quien la usa guarda el texto y la selección y
-// decide cómo filtrar.
+// Dirección «Aire» (DESIGN.md §5.3 y §5.9): buscador de 48 px en móvil y
+// 44 px en escritorio con texto de 16 px y borde `borde-control`; segmentado
+// sobre pista neutro con segmento activo blanco; píldoras de categoría de
+// 44 px marcadas en tinta (nunca coral ni Cobalto). Es controlada: quien la
+// usa guarda el texto y la selección y decide cómo filtrar.
 // ══════════════════════════════════════════════════════════════════════════
 
 import React from 'react';
 import { Search, X } from 'lucide-react';
+import { claseChipOpcion, claseSegmento } from '@/components/aire/clases';
 
 export interface OpcionFiltro<T extends string = string> {
   readonly id: T;
   readonly etiqueta: string;
-  /** Cantidad de elementos de la opción; se muestra atenuada junto a la etiqueta. */
+  /** Cantidad de elementos de la opción; se muestra junto a la etiqueta. */
   readonly conteo?: number;
 }
 
@@ -66,7 +68,7 @@ export default function FilterBar<
         <div
           role="group"
           aria-label={etiquetaSegmentos}
-          className="inline-flex items-center gap-1 p-1 rounded-lg bg-surface-subtle border border-border"
+          className="inline-flex items-center gap-1 p-1 rounded-control bg-neutro max-w-full overflow-x-auto v-noscroll"
         >
           {segmentos.map((segmento) => {
             const activo = segmento.id === segmentoActivo;
@@ -76,15 +78,11 @@ export default function FilterBar<
                 type="button"
                 aria-pressed={activo}
                 onClick={() => onSegmentoChange?.(segmento.id)}
-                className={`min-h-[36px] px-3 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
-                  activo
-                    ? 'bg-surface text-ink border-border'
-                    : 'bg-transparent text-ink-muted border-transparent hover:text-ink'
-                }`}
+                className={`shrink-0 whitespace-nowrap ${claseSegmento(activo)}`}
               >
                 {segmento.etiqueta}
                 {typeof segmento.conteo === 'number' && (
-                  <span className="ml-1.5 tabular-nums text-ink-subtle">{segmento.conteo}</span>
+                  <span className="ml-1.5 tabular-nums text-tinta-2">{segmento.conteo}</span>
                 )}
               </button>
             );
@@ -94,9 +92,9 @@ export default function FilterBar<
 
       <div
         role="search"
-        className="h-11 flex items-center gap-2 pl-3.5 pr-1.5 rounded-lg bg-surface border border-border focus-within:border-ink transition-colors"
+        className="h-12 sm:h-11 flex items-center gap-2 pl-3.5 pr-1 rounded-control bg-lienzo border border-borde-control focus-within:border-tinta transition-colors"
       >
-        <Search size={16} aria-hidden className="shrink-0 text-ink-subtle" />
+        <Search size={18} aria-hidden className="shrink-0 text-tinta-2" />
         <input
           type="text"
           inputMode="search"
@@ -106,16 +104,16 @@ export default function FilterBar<
           onChange={(e) => onBusquedaChange(e.target.value)}
           placeholder={placeholder}
           aria-label={etiquetaBusqueda ?? placeholder}
-          className="flex-1 min-w-0 h-full bg-transparent border-none outline-none font-sans text-sm text-ink placeholder:text-ink-subtle"
+          className="flex-1 min-w-0 h-full bg-transparent border-none outline-none font-sans text-cuerpo text-tinta placeholder:text-tinta-2"
         />
         {busqueda && (
           <button
             type="button"
             onClick={() => onBusquedaChange('')}
             aria-label="Limpiar búsqueda"
-            className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border-none bg-transparent text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer transition-colors"
+            className="shrink-0 w-11 h-11 rounded-control flex items-center justify-center border-none bg-transparent text-tinta-2 hover:text-tinta hover:bg-neutro cursor-pointer transition-colors"
           >
-            <X size={15} aria-hidden />
+            <X size={16} aria-hidden />
           </button>
         )}
         {acciones}
@@ -135,19 +133,11 @@ export default function FilterBar<
                 type="button"
                 aria-pressed={activa}
                 onClick={() => onCategoriaChange?.(categoria.id)}
-                className={`min-h-[44px] shrink-0 px-4 rounded-lg border text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
-                  activa
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-surface text-ink-muted border-border hover:bg-surface-subtle hover:text-ink'
-                }`}
+                className={`shrink-0 whitespace-nowrap ${claseChipOpcion(activa)}`}
               >
                 {categoria.etiqueta}
                 {typeof categoria.conteo === 'number' && (
-                  <span
-                    className={`ml-1.5 tabular-nums ${activa ? 'text-white/70' : 'text-ink-subtle'}`}
-                  >
-                    {categoria.conteo}
-                  </span>
+                  <span className="tabular-nums">{categoria.conteo}</span>
                 )}
               </button>
             );

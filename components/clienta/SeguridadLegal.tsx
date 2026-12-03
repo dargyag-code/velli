@@ -17,11 +17,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  ShieldCheck, ShieldAlert, FlaskConical, ExternalLink, Plus,
+  CircleCheck, ExternalLink, FlaskConical, Plus, ShieldCheck, TriangleAlert,
 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
-import { Btn, Chip } from '@/components/v2';
+import { Btn } from '@/components/v2';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_AVISO,
+  CLASE_DESHABILITADO,
+  CLASE_TARJETA,
+  clasePerillaInterruptor,
+  clasePistaInterruptor,
+} from '@/components/aire/clases';
 import { Clienta } from '@/lib/types';
 import { updateClienta } from '@/lib/db';
 import { showToast } from '@/lib/toast';
@@ -114,14 +122,14 @@ function ModalParche({
 
   return (
     <Modal open onClose={onClose} title="Registrar prueba de sensibilidad">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-secundario text-tinta-2">
           Parche cutáneo en la nuca baja. El servicio de color solo se puede
-          confirmar con un resultado <strong>sin reacción</strong> aplicado al
+          confirmar con un resultado <strong className="text-tinta">sin reacción</strong> aplicado al
           menos {PARCHE_MIN_HORAS} horas antes de la cita (validez{' '}
           {PARCHE_VALIDEZ_DIAS} días).
         </p>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="grid grid-cols-2 gap-3">
           <Input
             label="Fecha de aplicación *"
             type="date"
@@ -136,39 +144,28 @@ function ModalParche({
           />
         </div>
         <div>
-          <p className="v-caps" style={{ marginBottom: 8 }}>Resultado de la lectura</p>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <span className="block text-secundario text-tinta mb-1.5">Resultado de la lectura</span>
+          <div
+            role="group"
+            aria-label="Resultado de la lectura"
+            className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro"
+          >
             {([
               { v: 'negativo' as const, label: 'Sin reacción (negativo)' },
               { v: 'positivo' as const, label: 'Con reacción (positivo)' },
             ]).map(({ v, label }) => {
               const on = resultado === v;
-              const esAlerta = v === 'positivo';
               return (
                 <button
                   key={v}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => setResultado(v)}
-                  style={{
-                    flex: 1,
-                    padding: '10px 8px',
-                    borderRadius: 12,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    fontFamily: 'var(--font-sans)',
-                    background: on
-                      ? esAlerta ? '#FEF2F2' : '#F4F4F5'
-                      : '#FFFFFF',
-                    color: on
-                      ? esAlerta ? '#DC2626' : '#111111'
-                      : '#52525B',
-                    border: `1px solid ${
-                      on
-                        ? esAlerta ? 'rgba(220,38,38,0.35)' : '#111111'
-                        : '#E4E4E7'
-                    }`,
-                    cursor: 'pointer',
-                  }}
+                  className={`min-h-[44px] px-2.5 py-2 rounded-control border text-secundario text-center cursor-pointer transition-colors duration-150 ${
+                    on
+                      ? 'bg-lienzo border-borde-control text-tinta font-semibold'
+                      : 'bg-transparent border-transparent text-tinta-2 font-medium hover:text-tinta'
+                  }`}
                 >
                   {label}
                 </button>
@@ -177,15 +174,12 @@ function ModalParche({
           </div>
         </div>
         {resultado === 'positivo' && (
-          <p
-            style={{
-              margin: 0, padding: '10px 12px', borderRadius: 12,
-              background: '#FEF2F2', border: '1px solid rgba(220,38,38,0.2)',
-              fontSize: 11.5, color: '#DC2626', lineHeight: 1.45,
-            }}
-          >
-            Con reacción positiva el procedimiento químico queda suspendido: sugiere
-            valoración médica al cliente y no apliques el producto.
+          <p className={`m-0 ${CLASE_AVISO}`}>
+            <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+            <span>
+              Con reacción positiva el procedimiento químico queda suspendido: sugiere
+              valoración médica al cliente y no apliques el producto.
+            </span>
           </p>
         )}
         <Input
@@ -257,107 +251,94 @@ export default function SeguridadLegal({
   return (
     <>
       {/* ── Consentimientos ─────────────────────────────────────────────── */}
-      <article className="v-card" style={{ padding: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <ShieldCheck size={14} style={{ color: 'var(--primary)' }} />
-          <div className="v-caps">Consentimientos digitales</div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <section className={`${CLASE_TARJETA} p-4 sm:p-5`} aria-labelledby="seguridad-consentimientos">
+        <h2
+          id="seguridad-consentimientos"
+          className="m-0 mb-1 inline-flex items-center gap-2 text-subtitulo text-tinta"
+        >
+          <ShieldCheck size={18} aria-hidden="true" />
+          Consentimientos digitales
+        </h2>
+        <ul className="m-0 p-0 list-none">
           {(Object.keys(DOCS) as TipoConsentimiento[]).map((tipo) => {
             const vigente = tieneConsentimientoVigente(consentimientos, tipo);
             const ultima = consentimientos.find((c) => c.tipo === tipo);
             return (
-              <div
+              <li
                 key={tipo}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  paddingBottom: 10,
-                  borderBottom: '1px solid var(--border-soft)',
-                }}
+                className="min-h-16 py-3 flex items-center gap-2 border-b border-borde last:border-b-0"
               >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, color: 'var(--text-main)', fontWeight: 600 }}>
+                <div className="flex-1 min-w-0">
+                  <p className="m-0 text-secundario font-semibold text-tinta">
                     {DOCS[tipo].titulo}
-                    <Link
-                      href={DOCS[tipo].href}
-                      aria-label={`Ver documento: ${DOCS[tipo].titulo}`}
-                      style={{ marginLeft: 6, color: 'var(--text-tertiary)', verticalAlign: 'middle' }}
-                    >
-                      <ExternalLink size={11} style={{ display: 'inline' }} />
-                    </Link>
-                  </div>
-                  <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', marginTop: 2 }}>
+                  </p>
+                  <p className="m-0 mt-0.5 text-leyenda text-tinta-2 tabular-nums">
                     {vigente && ultima
                       ? `Firmado por ${ultima.nombreFirmante} · ${fechaCorta(ultima.firmadoAt)} · v. ${ultima.versionAceptada}`
                       : ultima
                         ? `Firma de versión anterior (${ultima.versionAceptada}) — se requiere re-firma`
                         : 'Sin firma registrada'}
-                  </div>
+                  </p>
                 </div>
+                <Link
+                  href={DOCS[tipo].href}
+                  aria-label={`Ver documento: ${DOCS[tipo].titulo}`}
+                  className="w-11 h-11 shrink-0 rounded-control inline-flex items-center justify-center text-tinta-2 hover:text-tinta hover:bg-neutro transition-colors"
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                </Link>
                 {vigente ? (
-                  <Chip tone="green" dot>Vigente</Chip>
+                  <ChipAire tono="exito" icono={CircleCheck}>
+                    Vigente
+                  </ChipAire>
                 ) : (
                   <Btn variant="soft" size="sm" onClick={() => setFirmando(tipo)}>
                     Firmar
                   </Btn>
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
-        <p style={{ margin: '10px 0 0', fontSize: 10.5, color: 'var(--text-tertiary)', lineHeight: 1.45 }}>
+        </ul>
+        <p className="m-0 mt-2 text-leyenda text-tinta-2">
           El registro fotográfico de evolución requiere el consentimiento de imágenes vigente, y los procedimientos de decoloración requieren el consentimiento químico firmado.
         </p>
-      </article>
+      </section>
 
       {/* ── Seguridad química ───────────────────────────────────────────── */}
-      <article className="v-card" style={{ padding: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <FlaskConical size={14} style={{ color: '#111111' }} />
-          <div className="v-caps">Seguridad química</div>
-        </div>
+      <section className={`${CLASE_TARJETA} p-4 sm:p-5`} aria-labelledby="seguridad-quimica">
+        <h2
+          id="seguridad-quimica"
+          className="m-0 mb-3 inline-flex items-center gap-2 text-subtitulo text-tinta"
+        >
+          <FlaskConical size={18} aria-hidden="true" />
+          Seguridad química
+        </h2>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="flex flex-col gap-2">
           {([
             { campo: 'nuevaEnColor' as const, label: 'Primera vez en color', sub: 'Primer servicio de color en el estudio' },
             { campo: 'cambioMarcaQuimica' as const, label: 'Cambio de marca química', sub: 'Se cambió la marca del producto químico' },
           ]).map(({ campo, label, sub }) => {
             const on = !!clienta[campo];
+            const guardando = guardandoFlag === campo;
             return (
               <button
                 key={campo}
                 type="button"
+                role="switch"
+                aria-checked={on}
                 onClick={() => toggleFlag(campo)}
-                disabled={guardandoFlag === campo}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', borderRadius: 12, textAlign: 'left',
-                  background: on ? '#F4F4F5' : '#FFFFFF',
-                  border: `1px solid ${on ? '#111111' : '#E4E4E7'}`,
-                  cursor: 'pointer',
-                }}
+                disabled={guardando}
+                aria-disabled={guardando}
+                className={`w-full min-h-[56px] px-3.5 py-2.5 rounded-control border border-borde-control bg-lienzo hover:bg-bento flex items-center gap-3 text-left cursor-pointer transition-colors ${CLASE_DESHABILITADO}`}
               >
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111111' }}>
-                    {label}
-                  </div>
-                  <div style={{ fontSize: 10.5, color: '#71717A', marginTop: 1 }}>{sub}</div>
-                </div>
-                <span
-                  aria-hidden
-                  style={{
-                    width: 34, height: 20, borderRadius: 999, position: 'relative',
-                    background: on ? '#111111' : '#E4E4E7',
-                    transition: 'background 0.15s ease', flexShrink: 0,
-                  }}
-                >
-                  <span
-                    style={{
-                      position: 'absolute', top: 2, left: on ? 16 : 2,
-                      width: 16, height: 16, borderRadius: '50%',
-                      background: '#fff', transition: 'left 0.15s ease',
-                    }}
-                  />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-secundario font-semibold text-tinta">{label}</span>
+                  <span className="block text-leyenda text-tinta-2 mt-0.5">{sub}</span>
+                </span>
+                <span aria-hidden="true" className={clasePistaInterruptor(on, guardando)}>
+                  <span className={clasePerillaInterruptor(on)} />
                 </span>
               </button>
             );
@@ -365,16 +346,9 @@ export default function SeguridadLegal({
         </div>
 
         {marcada && (
-          <div
-            style={{
-              display: 'flex', gap: 8, alignItems: 'flex-start',
-              margin: '10px 0 0', padding: '10px 12px', borderRadius: 12,
-              background: '#FFFBEB',
-              border: '1px solid rgba(180, 83, 9, 0.25)',
-            }}
-          >
-            <ShieldAlert size={14} style={{ color: '#B45309', flexShrink: 0, marginTop: 1 }} />
-            <p style={{ margin: 0, fontSize: 11, color: '#B45309', lineHeight: 1.45 }}>
+          <div className={`mt-3 ${CLASE_AVISO}`}>
+            <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+            <p className="m-0">
               Los servicios de color para este cliente requieren una prueba de
               sensibilidad negativa aplicada al menos {PARCHE_MIN_HORAS} h antes
               de la cita. La agenda bloquea la confirmación sin ese registro.
@@ -382,49 +356,43 @@ export default function SeguridadLegal({
           </div>
         )}
 
-        <div style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span className="v-caps">Pruebas de sensibilidad</span>
+        <div className="mt-4 pt-3 border-t border-borde">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h3 className="m-0 text-secundario font-semibold text-tinta">Pruebas de sensibilidad</h3>
             <Btn
               variant="soft"
               size="sm"
-              icon={<Plus size={12} />}
+              icon={<Plus size={16} aria-hidden="true" />}
               onClick={() => setRegistrandoParche(true)}
             >
               Registrar parche
             </Btn>
           </div>
           {pruebas.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-              Sin pruebas registradas.
-            </p>
+            <p className="m-0 text-secundario text-tinta-2">Sin pruebas registradas.</p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <ul className="m-0 p-0 list-none flex flex-col gap-2">
               {pruebas.slice(0, 5).map((p) => (
-                <div
-                  key={p.id}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 8,
-                    fontSize: 11.5, color: 'var(--text-main)',
-                  }}
-                >
-                  <Chip tone={p.resultado === 'negativo' ? 'green' : 'gold'}>
-                    {p.resultado === 'negativo' ? 'Sin reacción' : 'Con reacción'}
-                  </Chip>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-secondary)' }}>
-                    {fechaHora(p.aplicadoAt)}
-                  </span>
-                  {p.notas && (
-                    <span style={{ fontSize: 10.5, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      · {p.notas}
-                    </span>
+                <li key={p.id} className="flex flex-wrap items-center gap-2 text-secundario text-tinta">
+                  {p.resultado === 'negativo' ? (
+                    <ChipAire tono="exito" icono={CircleCheck}>
+                      Sin reacción
+                    </ChipAire>
+                  ) : (
+                    <ChipAire tono="aviso" icono={TriangleAlert}>
+                      Con reacción
+                    </ChipAire>
                   )}
-                </div>
+                  <span className="text-tinta-2 tabular-nums">{fechaHora(p.aplicadoAt)}</span>
+                  {p.notas && (
+                    <span className="min-w-0 text-tinta-2 truncate">· {p.notas}</span>
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
-      </article>
+      </section>
 
       {firmando && (
         <ModalFirmaConsentimiento

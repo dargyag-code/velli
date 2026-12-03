@@ -1802,7 +1802,7 @@ describe('Paso 5 · #02: seguridad, dependencias y conexión de la interfaz', ()
     );
     expect(precios.match(/\{puedeImportarCatalogo && \(/g)).toHaveLength(2);
     expect(precios).toContain('{puedeImportarCatalogo && organizacionId && (');
-    expect(precios.match(/<FileUp size=\{13\} \/> Importar CSV/g)).toHaveLength(2);
+    expect(precios.match(/<FileUp size=\{16\} aria-hidden="true" \/> Importar CSV/g)).toHaveLength(2);
     expect(precios).toContain("setImportadorCsv('servicios')");
     expect(precios).toContain("setImportadorCsv('insumos')");
     expect(precios).toContain('<ImportadorServiciosCsv');

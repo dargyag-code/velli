@@ -4,23 +4,40 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Phone,
-  MessageCircle,
-  Trash2,
-  Pencil,
-  Check,
-  X,
-  Image as ImageIcon,
   ArrowLeft,
-  MoreHorizontal,
-  Sparkles,
-  CheckCircle2,
-  ShieldCheck,
-  UserCheck,
-  Clock,
+  Baby,
+  Calculator,
+  Check,
+  CircleCheck,
   FileText,
+  FlaskConical,
+  Image as ImageIcon,
+  MessageCircle,
+  Pencil,
+  Phone,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+  UserCheck,
+  UserPlus,
+  Waves,
+  X,
 } from 'lucide-react';
-import { Btn, Chip, VelvetTopHeader } from '@/components/v2';
+import { Btn, VelvetTopHeader } from '@/components/v2';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_DESTRUCTIVO_CONFIRMAR,
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_TARJETA,
+  CLASE_TITULO_SECCION,
+  claseSegmento,
+  clasePestanaSubrayada,
+} from '@/components/aire/clases';
+import ChipEstadoCotizacion from '@/components/cotizador/ChipEstadoCotizacion';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import HistorialTimeline from '@/components/clienta/HistorialTimeline';
@@ -39,6 +56,7 @@ import {
   type CotizacionAjuste,
   type VariablesCotizacion,
 } from '@/lib/cotizador';
+import { ultimaFormulaDeCotizaciones } from '@/lib/cotizador/ultimaFormula';
 import { canPerformOrgAction } from '@/lib/organizations';
 import { Clienta, Consulta } from '@/lib/types';
 import { formatDate, getRizoLabel } from '@/lib/utils';
@@ -48,6 +66,9 @@ import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@
 import { enlaceWhatsApp } from '@/lib/whatsapp';
 
 type Tab = 'info' | 'historial' | 'galeria';
+
+const ID_PESTANA = (tab: Tab) => `ficha-pestana-${tab}`;
+const ID_PANEL = (tab: Tab) => `ficha-panel-${tab}`;
 
 function etiquetaVariable<T extends string>(
   opciones: ReadonlyArray<{ valor: T; etiqueta: string }>,
@@ -72,68 +93,64 @@ function chipsVariablesCapilares(variables?: VariablesCotizacion): string[] {
   return res;
 }
 
+/** Especialista que más veces atendió al cliente (sin contar anuladas). */
+function especialistaHabitual(cotizaciones: Cotizacion[]): string | null {
+  const conteo = new Map<string, number>();
+  for (const cot of cotizaciones) {
+    if (cot.estado === 'anulada') continue;
+    const nombre = cot.estilistaNombre?.trim();
+    if (nombre) conteo.set(nombre, (conteo.get(nombre) ?? 0) + 1);
+  }
+  let mejor: string | null = null;
+  let maximo = 0;
+  for (const [nombre, veces] of conteo) {
+    if (veces > maximo) {
+      mejor = nombre;
+      maximo = veces;
+    }
+  }
+  return mejor;
+}
+
 function SeccionCotizacionesClienta({
   cotizaciones,
   ajustesPorCotizacion,
   clientaId,
   mostrarChipsCapilares,
   etiquetaShortWorkspace,
-  limite,
-  onVerTodas,
 }: {
   cotizaciones: Cotizacion[];
   ajustesPorCotizacion: Record<string, CotizacionAjuste[]>;
   clientaId: string;
   mostrarChipsCapilares: boolean;
   etiquetaShortWorkspace: string;
-  limite?: number;
-  onVerTodas?: () => void;
 }) {
-  const visibles = limite ? cotizaciones.slice(0, limite) : cotizaciones;
-
   if (cotizaciones.length === 0) {
     return (
-      <article className="bg-white rounded-xl border border-[#E4E4E7] p-6 text-center">
-        <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] mx-auto mb-3 flex items-center justify-center">
-          <Sparkles size={20} />
+      <section className="bg-bento rounded-bento border border-borde px-5 py-8 text-center">
+        <div className="w-12 h-12 rounded-full bg-neutro text-tinta mx-auto mb-3 flex items-center justify-center">
+          <FileText size={22} aria-hidden="true" />
         </div>
-        <h3 className="m-0 font-sans text-base font-bold tracking-tight text-[#111111]">
-          Sin cotizaciones ni cierres aún
-        </h3>
-        <p className="text-xs text-[#52525B] mt-1 mb-4 max-w-xs mx-auto leading-relaxed">
+        <h2 className="m-0 text-subtitulo text-tinta">Sin cotizaciones ni cierres aún</h2>
+        <p className="text-secundario text-tinta-2 mt-1 mb-4 max-w-xs mx-auto">
           Genera una cotización para registrar tarifas, insumos y cierres financieros de este cliente.
         </p>
-        <Link
-          href={`/?clientaId=${clientaId}`}
-          className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold no-underline transition-colors"
-        >
-          <Sparkles size={14} /> Cotizar en {etiquetaShortWorkspace}
+        <Link href={`/?clientaId=${clientaId}`} className={CLASE_BOTON_SECUNDARIO}>
+          <Calculator size={18} aria-hidden="true" />
+          <span>Cotizar en {etiquetaShortWorkspace}</span>
         </Link>
-      </article>
+      </section>
     );
   }
 
   return (
-    <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
-            Historial de cotizaciones ({cotizaciones.length})
-          </h2>
-        </div>
-        {limite && cotizaciones.length > limite && onVerTodas && (
-          <button
-            type="button"
-            onClick={onVerTodas}
-            className="min-h-[40px] px-3 rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] cursor-pointer transition-colors"
-          >
-            Ver todas →
-          </button>
-        )}
-      </div>
+    <section className="space-y-3">
+      <h2 className={`${CLASE_TITULO_SECCION} tabular-nums`}>
+        Historial de cotizaciones ({cotizaciones.length})
+      </h2>
 
-      <div className="space-y-3">
-        {visibles.map((cot) => {
+      <ul className="m-0 p-0 list-none border-t border-borde">
+        {cotizaciones.map((cot) => {
           const instanteCobro = cot.cobradoAt || cot.createdAt || '';
           const fechaLegible = instanteCobro ? formatDate(instanteCobro) : 'Reciente';
           const ajustesCot = ajustesPorCotizacion[cot.id] ?? [];
@@ -150,86 +167,57 @@ function SeccionCotizacionesClienta({
           const especialista = cot.estilistaNombre?.trim() || 'Especialista del estudio';
 
           return (
-            <div
+            <li
               key={cot.id}
-              className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5"
+              className="min-h-16 py-3 border-b border-borde flex items-start justify-between gap-3"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="m-0 font-sans text-sm font-bold text-[#111111]">
-                      {cot.servicioNombre}
-                    </h3>
-                    {cot.estado === 'cobrada' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] text-[10px] font-bold">
-                        <CheckCircle2 size={11} /> Cobrada
-                      </span>
-                    ) : cot.estado === 'enviada' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] text-[10px] font-bold">
-                        <Clock size={11} /> Por cobrar
-                      </span>
-                    ) : cot.estado === 'anulada' ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#E4E4E7] text-[#52525B] text-[10px] font-bold">
-                        Anulada
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10px] font-bold">
-                        Borrador
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#52525B] mt-1">
-                    <span className="font-mono font-semibold tabular-nums text-[#71717A]">
-                      {fechaLegible}
-                    </span>
-                    <span>·</span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#111111]">
-                      <UserCheck size={12} className="text-[#111111]" />
-                      {especialista}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <div className="font-display text-lg font-bold text-[#111111] tabular-nums tracking-tight">
-                    {formatearPrecioCop(montoMostrado)}
-                  </div>
-                  <div className="text-[10px] text-[#71717A] font-semibold uppercase tracking-[0.06em]">
-                    {cot.estado === 'cobrada' ? 'Valor cobrado' : 'Valor cotizado'}
-                  </div>
+              <div className="min-w-0">
+                <h3 className="m-0 text-cuerpo font-semibold text-tinta">{cot.servicioNombre}</h3>
+                <p className="m-0 mt-0.5 text-secundario text-tinta-2 tabular-nums">
+                  {fechaLegible} · con {especialista}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                  <ChipEstadoCotizacion estado={cot.estado} />
+                  {consentimientoDigital && (
+                    <ChipAire tono="info" icono={ShieldCheck}>
+                      Confirmación digital registrada
+                    </ChipAire>
+                  )}
+                  {etiquetasVars.map((v) => (
+                    <ChipAire key={v} tono="neutro" icono={SlidersHorizontal}>
+                      {v}
+                    </ChipAire>
+                  ))}
                 </div>
               </div>
 
-              {etiquetasVars.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {etiquetasVars.map((v) => (
-                    <span
-                      key={v}
-                      className="px-2.5 py-0.5 rounded-full bg-white border border-[#E4E4E7] text-[11px] text-[#52525B] font-semibold"
-                    >
-                      {v}
-                    </span>
-                  ))}
+              <div className="text-right shrink-0">
+                <div className="text-cuerpo font-semibold text-tinta tabular-nums">
+                  {formatearPrecioCop(montoMostrado)}
                 </div>
-              )}
-
-              {consentimientoDigital && (
-                <div className="pt-1">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F0FDF4] border border-[#15803D]/25 text-[11px] font-bold text-[#15803D]">
-                    <ShieldCheck size={12} /> Confirmación digital registrada
-                  </span>
+                <div className="text-leyenda text-tinta-2">
+                  {cot.estado === 'cobrada' ? 'Valor cobrado' : 'Valor cotizado'}
                 </div>
-              )}
-            </div>
+              </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }
 
 function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
   const [lightbox, setLightbox] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(null);
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [lightbox]);
 
   const visitasConFotos = [...consultas]
     .reverse()
@@ -245,51 +233,53 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
 
   if (visitasConFotos.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-[#E4E4E7] text-center py-12 px-5">
-        <div className="w-14 h-14 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto mb-3.5 flex items-center justify-center">
-          <ImageIcon size={24} className="text-[#111111]" />
+      <section className="bg-bento rounded-bento border border-borde text-center py-12 px-5">
+        <div className="w-12 h-12 rounded-full bg-neutro text-tinta mx-auto mb-3.5 flex items-center justify-center">
+          <ImageIcon size={22} aria-hidden="true" />
         </div>
-        <h3 className="m-0 font-sans text-base font-bold text-[#111111]">
-          Aún no hay fotografías
-        </h3>
-        <p className="text-xs text-[#52525B] mt-1 mb-0">
+        <h2 className="m-0 text-subtitulo text-tinta">Aún no hay fotografías</h2>
+        <p className="text-secundario text-tinta-2 mt-1 mb-0">
           Los registros visuales de antes y después por visita aparecerán aquí.
         </p>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <p className="m-0 text-secundario text-tinta-2">
+        Fotos privadas de seguimiento técnico: solo se ven dentro del estudio.
+      </p>
+
       {fotoP && fotoU && (
-        <section className="bg-white border border-[#E4E4E7] relative overflow-hidden rounded-xl p-5 text-[#111111]">
-          <div className="font-sans text-xs font-semibold text-[#52525B] mb-3">
+        <section className={CLASE_BENTO}>
+          <h2 className="m-0 mb-3 text-subtitulo text-tinta">
             Evolución entre primera y última visita
-          </div>
+          </h2>
           <div className="grid grid-cols-2 gap-3">
             {[
               { foto: fotoP, label: 'Primera', sub: formatDate(primera!.fecha) },
               { foto: fotoU, label: 'Última', sub: formatDate(ultima!.fecha) },
             ].map(({ foto, label, sub }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setLightbox(foto!)}
-                className="relative bg-transparent border-none p-0 cursor-pointer active:scale-[0.98] transition-transform"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={foto}
-                  alt={label}
-                  className="w-full aspect-square object-cover rounded-xl border border-[#E4E4E7]"
-                />
-                <div className="absolute bottom-0 left-0 right-0 bg-white/90 backdrop-blur-sm border-t border-[#E4E4E7] rounded-b-xl px-3 py-2 text-left">
-                  <p className="m-0 text-xs font-bold text-[#111111]">{label}</p>
-                  <p className="m-0 font-mono text-[10px] text-[#52525B] tabular-nums">
-                    {sub}
-                  </p>
-                </div>
-              </button>
+              <figure key={label} className="m-0">
+                <button
+                  type="button"
+                  onClick={() => setLightbox(foto!)}
+                  aria-label={`Ampliar foto · ${label} visita`}
+                  className="block w-full bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={foto}
+                    alt={`${label} visita`}
+                    className="block w-full aspect-square object-cover rounded-foto"
+                  />
+                </button>
+                <figcaption className="mt-2 text-secundario text-tinta">
+                  <span className="font-semibold">{label}</span>{' '}
+                  <span className="text-tinta-2 tabular-nums">· {sub}</span>
+                </figcaption>
+              </figure>
             ))}
           </div>
         </section>
@@ -304,59 +294,57 @@ function GaleriaTab({ consultas }: { consultas: Consulta[] }) {
         );
 
         return (
-          <article
-            key={c.id}
-            className="bg-white rounded-xl border border-[#E4E4E7] p-4"
-          >
-            <div className="flex items-center gap-2 mb-3">
-              <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
-                VISITA · {c.numeroConsulta}
-              </span>
-              <span className="text-xs text-[#71717A] tabular-nums">· {formatDate(c.fecha)}</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
+          <section key={c.id}>
+            <h3 className="m-0 mb-3 text-secundario font-semibold text-tinta tabular-nums">
+              Visita {c.numeroConsulta}{' '}
+              <span className="font-medium text-tinta-2">· {formatDate(c.fecha)}</span>
+            </h3>
+            <div className="grid grid-cols-3 gap-2.5">
               {fotos.map(({ url, label }, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => setLightbox(url)}
-                  className="relative bg-transparent border-none p-0 cursor-pointer"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={url}
-                    alt={label}
-                    className="w-full aspect-square object-cover rounded-xl border border-[#E4E4E7]"
-                  />
-                  <div className="absolute bottom-0 left-0 right-0 bg-[#111111]/70 rounded-b-xl py-1 text-center">
-                    <p className="m-0 text-[10px] text-white font-semibold">{label}</p>
-                  </div>
-                </button>
+                <figure key={i} className="m-0">
+                  <button
+                    type="button"
+                    onClick={() => setLightbox(url)}
+                    aria-label={`Ampliar foto · ${label}`}
+                    className="block w-full bg-transparent border-0 p-0 cursor-pointer"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={label}
+                      className="block w-full aspect-square object-cover rounded-foto"
+                    />
+                  </button>
+                  <figcaption className="mt-1.5 text-leyenda text-tinta-2">{label}</figcaption>
+                </figure>
               ))}
             </div>
-          </article>
+          </section>
         );
       })}
 
       {lightbox && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto ampliada"
           onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-50 bg-[#111111]/95 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-tinta flex items-center justify-center p-4 veli-fade-enter"
         >
           <button
             type="button"
             onClick={() => setLightbox(null)}
             aria-label="Cerrar"
-            className="absolute top-4 right-4 min-w-[44px] min-h-[44px] rounded-full bg-white/15 border border-[#E4E4E7]/30 text-white flex items-center justify-center cursor-pointer"
+            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-lienzo hover:bg-bento border border-borde text-tinta flex items-center justify-center cursor-pointer transition-colors"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={lightbox}
             alt="Foto completa"
             onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-full object-contain rounded-xl"
+            className="max-w-full max-h-full object-contain rounded-foto"
           />
         </div>
       )}
@@ -481,6 +469,9 @@ export default function ClientaPage() {
     };
   }, [cotizaciones, ajustesPorCotizacion]);
 
+  const ultimaFormula = useMemo(() => ultimaFormulaDeCotizaciones(cotizaciones), [cotizaciones]);
+  const especialistaFrecuente = useMemo(() => especialistaHabitual(cotizaciones), [cotizaciones]);
+
   const startEditing = () => {
     if (!clienta) return;
     setEditData({
@@ -562,17 +553,18 @@ export default function ClientaPage() {
     window.open(url, '_blank');
   };
 
+  const botonIcono =
+    'w-11 h-11 shrink-0 rounded-control inline-flex items-center justify-center cursor-pointer transition-colors';
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-canvas font-sans">
-        <div className="h-56 bg-[#F4F4F5] border-b border-[#E4E4E7] relative animate-pulse">
-          <div className="absolute top-12 left-4 min-w-[44px] min-h-[44px] rounded-lg bg-white border border-[#E4E4E7] flex items-center justify-center">
-            <ArrowLeft size={16} className="text-[#111111]" />
-          </div>
-        </div>
-        <main className="max-w-3xl mx-auto px-4 py-5 space-y-3">
+      <div className="min-h-screen bg-lienzo" aria-busy="true">
+        <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 space-y-4">
+          <div className="skeleton-shimmer h-11 w-11 rounded-control" />
+          <div className="skeleton-shimmer h-9 w-64 rounded-control" />
+          <div className="skeleton-shimmer h-5 w-48 rounded-control" />
           {[0, 1, 2].map((i) => (
-            <div key={i} className="skeleton-shimmer h-20 rounded-xl" />
+            <div key={i} className="skeleton-shimmer h-16 rounded-control" />
           ))}
         </main>
       </div>
@@ -581,27 +573,25 @@ export default function ClientaPage() {
 
   if (!clienta) {
     return (
-      <div className="min-h-screen bg-canvas font-sans">
-        <header className="pt-12 pb-3.5 px-4 bg-[#FAFAFA] border-b border-[#E4E4E7]">
+      <div className="min-h-screen bg-lienzo">
+        <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6">
           <button
             type="button"
             onClick={() => router.back()}
             aria-label="Volver"
-            className="min-w-[44px] min-h-[44px] rounded-full bg-white border border-[#E4E4E7] text-[#111111] flex items-center justify-center cursor-pointer"
+            className={`${botonIcono} bg-transparent hover:bg-neutro border-0 text-tinta`}
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={20} aria-hidden="true" />
           </button>
-        </header>
-        <main className="max-w-3xl mx-auto px-4 py-12 text-center">
-          <h1 className="m-0 font-display text-2xl font-semibold text-[#111111]">
-            Cliente no encontrado
-          </h1>
-          <Link
-            href="/clientas"
-            className="inline-block mt-4 text-sm font-bold text-[#111111] underline"
-          >
-            Volver a clientes
-          </Link>
+          <div className="py-12 text-center">
+            <h1 className="m-0 text-titulo-pagina text-tinta">Cliente no encontrado</h1>
+            <Link
+              href="/clientas"
+              className="inline-flex items-center min-h-[44px] mt-4 text-secundario font-semibold text-tinta underline underline-offset-[3px]"
+            >
+              Volver a clientes
+            </Link>
+          </div>
         </main>
       </div>
     );
@@ -611,157 +601,179 @@ export default function ClientaPage() {
   const totalEventosHistorial = hairClinical.packActivo
     ? cotizaciones.length + consultas.length
     : cotizaciones.length;
+  const atenciones = clienta.totalVisitas || resumenFinanciero.cantidadCierres;
+  const clienteActivo = resumenFinanciero.cantidadCierres > 0 || clienta.totalVisitas > 0;
+  const puedeEliminar = canPerformOrgAction(
+    orgActiva ? { role: orgActiva.role, active: true } : null,
+    'clients:delete'
+  );
+  const tabsFicha: { key: Tab; label: string }[] = [
+    { key: 'info', label: 'Info' },
+    { key: 'historial', label: `Historial · ${totalEventosHistorial}` },
+    { key: 'galeria', label: 'Galería' },
+  ];
+
+  const datosContacto: { label: string; value: string; tabular?: boolean }[] = [
+    { label: 'WhatsApp / Teléfono', value: clienta.telefono || '—', tabular: true },
+    { label: 'Email', value: clienta.email || '—' },
+    ...(especialistaFrecuente ? [{ label: 'Especialista habitual', value: especialistaFrecuente }] : []),
+    { label: 'Edad', value: clienta.edad ? `${clienta.edad} años` : '—', tabular: true },
+    ...(hairClinical.packActivo
+      ? [
+          {
+            label: 'Nivel de estrés',
+            value: clienta.nivelEstres
+              ? clienta.nivelEstres.charAt(0).toUpperCase() + clienta.nivelEstres.slice(1)
+              : '—',
+          },
+        ]
+      : []),
+    { label: 'Registro', value: formatDate(clienta.fechaRegistro), tabular: true },
+  ];
 
   return (
-    <div className="min-h-screen bg-canvas text-[#111111] font-sans relative pb-16">
+    <div className="min-h-screen bg-lienzo text-tinta relative pb-16">
+      {/* «Cotizar» es la acción coral de la ficha: la cabecera va en secundario. */}
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}
         verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
+        accionPrimariaEnPagina
       />
 
-      <section className="bg-white border-b border-[#E4E4E7] relative pt-6 pb-6 px-4 sm:px-6 text-[#111111]">
-        <div className="max-w-3xl mx-auto">
-          <div className="flex items-center justify-between mb-4">
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6">
+        {/* Cabecera contextual */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2 min-w-0">
             <button
               type="button"
               onClick={() => router.back()}
               aria-label="Volver"
-              className="min-w-[40px] min-h-[40px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
+              className={`${botonIcono} -ml-2 bg-transparent hover:bg-neutro border-0 text-tinta`}
             >
-              <ArrowLeft size={17} />
+              <ArrowLeft size={20} aria-hidden="true" />
             </button>
-
-            <div className="flex items-center gap-2">
-              {editing ? (
-                <button
-                  type="button"
-                  onClick={cancelEditing}
-                  aria-label="Cancelar edición"
-                  className="min-w-[40px] min-h-[40px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <X size={17} />
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={startEditing}
-                    aria-label="Editar"
-                    className="min-w-[40px] min-h-[40px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  {canPerformOrgAction(
-                    orgActiva ? { role: orgActiva.role, active: true } : null,
-                    'clients:delete'
-                  ) && (
-                    <button
-                      type="button"
-                      onClick={() => setShowDelete(true)}
-                      aria-label="Eliminar"
-                      className="min-w-[40px] min-h-[40px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
-                    >
-                      <MoreHorizontal size={17} />
-                    </button>
-                  )}
-                </>
-              )}
+            <div className="min-w-0">
+              <h1 className="m-0 text-titulo-pagina text-tinta truncate">{clienta.nombre}</h1>
+              <p className="m-0 mt-1 text-secundario text-tinta-2 tabular-nums">
+                Cliente desde {clienta.fechaRegistro.slice(0, 4)} · {atenciones}{' '}
+                {atenciones === 1 ? 'atención' : 'atenciones'}
+              </p>
             </div>
           </div>
 
-          <div className="font-sans text-xs font-medium text-[#71717A] tabular-nums">
-            Cliente desde {clienta.fechaRegistro.slice(0, 4)}
-          </div>
-          <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold text-[#111111] tracking-tight mt-1 mb-3 truncate">
-            {clienta.nombre}
-          </h1>
-
-          <div className="flex flex-wrap gap-2">
-            {hairClinical.packActivo && clienta.tipoRizoPrincipal && (
-              <span className="px-3 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold">
-                {getRizoLabel(clienta.tipoRizoPrincipal)}
-              </span>
-            )}
-            <span className="px-3 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] text-xs font-semibold">
-              {resumenFinanciero.cantidadCierres > 0 || clienta.totalVisitas > 0
-                ? 'Cliente activo'
-                : 'Cliente nuevo'}
-            </span>
-            {resumenFinanciero.cantidadCierres > 0 && (
-              <span className="px-3 py-1 rounded-lg bg-[#F0FDF4] border border-[#15803D]/30 text-[#15803D] text-xs font-bold tabular-nums">
-                {resumenFinanciero.cantidadCierres}{' '}
-                {resumenFinanciero.cantidadCierres === 1 ? 'cierre' : 'cierres'}
-              </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {editing ? (
+              <button
+                type="button"
+                onClick={cancelEditing}
+                aria-label="Cancelar edición"
+                className={`${botonIcono} bg-transparent hover:bg-neutro border-0 text-tinta`}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  aria-label="Editar"
+                  className={`${botonIcono} bg-transparent hover:bg-neutro border-0 text-tinta`}
+                >
+                  <Pencil size={18} aria-hidden="true" />
+                </button>
+                {puedeEliminar && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDelete(true)}
+                    aria-label="Eliminar cliente"
+                    className={`${botonIcono} bg-lienzo hover:bg-error-50 border border-error text-error`}
+                  >
+                    <Trash2 size={18} aria-hidden="true" />
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
-      </section>
 
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-5">
-        <div className="grid grid-cols-3 bg-white rounded-xl border border-[#E4E4E7] overflow-hidden mb-5">
-          <div className="py-3.5 px-2.5 text-center border-r border-[#E4E4E7]">
-            <div className="font-sans text-xs font-medium text-[#52525B]">
-              Servicios cobrados
-            </div>
-            <div className="font-sans text-xl font-bold text-[#111111] tabular-nums mt-0.5">
+        <div className="flex flex-wrap gap-1.5 mt-3">
+          {hairClinical.packActivo && clienta.tipoRizoPrincipal && (
+            <ChipAire tono="neutro-tinta" icono={Waves}>
+              {getRizoLabel(clienta.tipoRizoPrincipal)}
+            </ChipAire>
+          )}
+          {clienteActivo ? (
+            <ChipAire tono="neutro-tinta" icono={UserCheck}>
+              Cliente activo
+            </ChipAire>
+          ) : (
+            <ChipAire tono="neutro" icono={UserPlus}>
+              Cliente nuevo
+            </ChipAire>
+          )}
+          {resumenFinanciero.cantidadCierres > 0 && (
+            <ChipAire tono="exito" icono={CircleCheck} className="tabular-nums">
+              {resumenFinanciero.cantidadCierres}{' '}
+              {resumenFinanciero.cantidadCierres === 1 ? 'cierre' : 'cierres'}
+            </ChipAire>
+          )}
+        </div>
+
+        <dl className="m-0 mt-5 grid grid-cols-3 bg-bento rounded-bento border border-borde divide-x divide-borde">
+          <div className="py-3.5 px-2.5 text-center min-w-0">
+            <dt className="text-secundario text-tinta-2">Servicios cobrados</dt>
+            <dd className="m-0 text-cifra-kpi text-tinta tabular-nums mt-0.5 sm:text-cifra-kpi-escritorio">
               {resumenFinanciero.cantidadCierres}
-            </div>
-            <div className="text-[11px] text-[#71717A] tabular-nums">
+            </dd>
+            <dd className="m-0 text-leyenda text-tinta-2 tabular-nums">
               {cotizaciones.length} cotiz.
-            </div>
+            </dd>
           </div>
 
-          <div className="py-3.5 px-2.5 text-center border-r border-[#E4E4E7]">
-            <div className="font-sans text-xs font-medium text-[#52525B]">
-              Inversión total
-            </div>
-            <div className="font-sans text-base sm:text-xl font-bold text-[#15803D] tabular-nums mt-0.5 truncate">
+          <div className="py-3.5 px-2.5 text-center min-w-0">
+            <dt className="text-secundario text-tinta-2">Inversión total</dt>
+            <dd className="m-0 text-cuerpo font-semibold text-tinta tabular-nums mt-1 truncate">
               {formatearPrecioCop(resumenFinanciero.totalInvertido)}
-            </div>
-            <div className="text-[11px] text-[#71717A]">en el estudio</div>
+            </dd>
+            <dd className="m-0 text-leyenda text-tinta-2">en el estudio</dd>
           </div>
 
-          <div className="py-3.5 px-2.5 text-center">
-            <div className="font-sans text-xs font-medium text-[#52525B]">
-              Última visita
-            </div>
-            <div className="font-display text-sm sm:text-base font-bold text-[#111111] tabular-nums mt-1 truncate">
+          <div className="py-3.5 px-2.5 text-center min-w-0">
+            <dt className="text-secundario text-tinta-2">Última visita</dt>
+            <dd className="m-0 text-cuerpo font-semibold text-tinta tabular-nums mt-1 truncate">
               {clienta.ultimaVisita
                 ? formatDate(clienta.ultimaVisita).split(' ').slice(0, 2).join(' ')
                 : '—'}
-            </div>
-            <div className="text-[11px] text-[#71717A] tabular-nums">
-              {clienta.totalVisitas || resumenFinanciero.cantidadCierres}{' '}
-              {(clienta.totalVisitas || resumenFinanciero.cantidadCierres) === 1
-                ? 'atención'
-                : 'atenciones'}
-            </div>
+            </dd>
+            <dd className="m-0 text-leyenda text-tinta-2 tabular-nums">
+              {atenciones} {atenciones === 1 ? 'atención' : 'atenciones'}
+            </dd>
           </div>
-        </div>
+        </dl>
 
         {!editing && (
-          <div className="flex gap-2.5 flex-wrap mb-5">
-            <Link href={`/?clientaId=${clienta.id}`} className="basis-full no-underline">
-              <Btn variant="primary" size="lg" fullWidth icon={<Sparkles size={15} />}>
-                Cotizar en {etiquetaWorkspace.shortLabel}
-              </Btn>
+          <div className="flex flex-wrap gap-2.5 mt-5">
+            <Link
+              href={`/?clientaId=${clienta.id}`}
+              className={`basis-full sm:basis-auto ${CLASE_BOTON_PRIMARIO}`}
+            >
+              <Calculator size={18} aria-hidden="true" />
+              <span>Cotizar en {etiquetaWorkspace.shortLabel}</span>
             </Link>
             {clienta.telefono && (
               <>
-                <a href={`tel:${clienta.telefono}`} className="flex-1 min-w-0 no-underline">
-                  <Btn variant="outline" size="md" fullWidth icon={<Phone size={14} />}>
-                    Llamar
-                  </Btn>
+                <a href={`tel:${clienta.telefono}`} className={`flex-1 sm:flex-none ${CLASE_BOTON_SECUNDARIO}`}>
+                  <Phone size={18} aria-hidden="true" />
+                  <span>Llamar</span>
                 </a>
                 <button
                   type="button"
                   onClick={handleWhatsApp}
-                  className="flex-1 bg-transparent border-none p-0"
+                  className={`flex-1 sm:flex-none ${CLASE_BOTON_SECUNDARIO}`}
                 >
-                  <Btn variant="soft" size="md" fullWidth icon={<MessageCircle size={14} />}>
-                    WhatsApp
-                  </Btn>
+                  <MessageCircle size={18} aria-hidden="true" />
+                  <span>WhatsApp</span>
                 </button>
               </>
             )}
@@ -769,7 +781,10 @@ export default function ClientaPage() {
         )}
 
         {editing ? (
-          <div className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+          <section className={`${CLASE_BENTO} mt-5 space-y-4`} aria-labelledby="ficha-editar-titulo">
+            <h2 id="ficha-editar-titulo" className={CLASE_TITULO_SECCION}>
+              Editar cliente
+            </h2>
             <Input
               label="Nombre completo *"
               value={String(editData.nombre ?? '')}
@@ -780,6 +795,7 @@ export default function ClientaPage() {
               <Input
                 label="Edad"
                 type="number"
+                inputMode="numeric"
                 value={edadTexto}
                 onChange={(e) => setEdadTexto(e.target.value)}
                 placeholder="Años"
@@ -805,22 +821,21 @@ export default function ClientaPage() {
             {hairClinical.packActivo ? (
               <>
                 <div>
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2">
-                    Nivel de estrés
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
+                  <span className="block text-secundario text-tinta mb-1.5">Nivel de estrés</span>
+                  <div
+                    role="group"
+                    aria-label="Nivel de estrés"
+                    className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro"
+                  >
                     {(['bajo', 'medio', 'alto'] as const).map((nivel) => {
                       const active = editData.nivelEstres === nivel;
                       return (
                         <button
                           key={nivel}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setEditData((p) => ({ ...p, nivelEstres: nivel }))}
-                          className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
-                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                          }`}
+                          className={claseSegmento(active)}
                         >
                           {nivel.charAt(0).toUpperCase() + nivel.slice(1)}
                         </button>
@@ -829,16 +844,18 @@ export default function ClientaPage() {
                   </div>
                 </div>
 
-                <div className="border-t border-[#E4E4E7] pt-4 space-y-4">
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
-                    Datos de salud capilar
-                  </span>
+                <div className="border-t border-borde pt-4 space-y-4">
+                  <h3 className="m-0 text-subtitulo text-tinta">Datos de salud capilar</h3>
 
                   <div>
-                    <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2">
+                    <span className="block text-secundario text-tinta mb-1.5">
                       ¿Embarazo o lactancia?
                     </span>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div
+                      role="group"
+                      aria-label="¿Embarazo o lactancia?"
+                      className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro"
+                    >
                       {[
                         { v: true, label: 'Sí' },
                         { v: false, label: 'No' },
@@ -848,12 +865,9 @@ export default function ClientaPage() {
                           <button
                             key={String(v)}
                             type="button"
+                            aria-pressed={active}
                             onClick={() => setEditData((p) => ({ ...p, embarazo: v }))}
-                            className={`min-h-[46px] px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                            }`}
+                            className={claseSegmento(active)}
                           >
                             {label}
                           </button>
@@ -885,10 +899,10 @@ export default function ClientaPage() {
                 </div>
               </>
             ) : (
-              <div className="border-t border-[#E4E4E7] pt-4 space-y-4">
-                <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+              <div className="border-t border-borde pt-4 space-y-4">
+                <h3 className="m-0 text-subtitulo text-tinta">
                   Sensibilidades, alergias y notas del servicio
-                </span>
+                </h3>
 
                 <Input
                   label="Sensibilidades o alergias conocidas"
@@ -919,14 +933,14 @@ export default function ClientaPage() {
               fullWidth
               onClick={saveEditing}
               disabled={saving}
-              icon={saveOk ? <Check size={16} /> : undefined}
+              icon={saveOk ? <Check size={18} aria-hidden="true" /> : undefined}
             >
               {saveOk ? '¡Guardado!' : saving ? 'Guardando…' : 'Guardar cambios'}
             </Btn>
-          </div>
+          </section>
         ) : (
           <>
-            <div className="mb-4">
+            <div className="mt-6 mb-2">
               <ListaPorCobrar
                 clientaId={clienta.id}
                 clientaNombre={clienta.nombre}
@@ -938,119 +952,98 @@ export default function ClientaPage() {
               />
             </div>
 
-            {(() => {
-              const tieneFotosHistoricas = consultas.some(
-                (c) => (c.fotoAnalisis && c.fotoAnalisis.length > 0) || c.fotoAntes || c.fotoDespues
-              );
-              const tabsFicha = [
-                {
-                  key: 'info' as const,
-                  label: hairClinical.packActivo ? 'Resumen y consentimientos' : 'Resumen y notas',
-                },
-                { key: 'historial' as const, label: `Historial · ${totalEventosHistorial}` },
-                ...(tieneFotosHistoricas
-                  ? [{ key: 'galeria' as const, label: 'Galería' }]
-                  : []),
-              ];
-              return (
-                <div
-                  className={`grid ${
-                    tabsFicha.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-                  } gap-1.5 p-1.5 rounded-xl bg-white border border-[#E4E4E7] mb-5`}
-                >
-                  {tabsFicha.map(({ key, label }) => {
-                    const active = tab === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setTab(key)}
-                        className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer border-none ${
-                          active
-                            ? 'bg-[#111111] text-white'
-                            : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })()}
+            <div
+              role="tablist"
+              aria-label="Secciones de la ficha"
+              className="flex gap-6 border-b border-borde mt-4 mb-5 overflow-x-auto v-noscroll"
+            >
+              {tabsFicha.map(({ key, label }) => {
+                const active = tab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    id={ID_PESTANA(key)}
+                    aria-selected={active}
+                    aria-controls={ID_PANEL(key)}
+                    onClick={() => setTab(key)}
+                    className={`shrink-0 border-x-0 border-t-0 tabular-nums ${clasePestanaSubrayada(active)}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
 
             {tab === 'info' && (
-              <div className="space-y-4">
-                <SeccionCotizacionesClienta
-                  cotizaciones={cotizaciones}
-                  ajustesPorCotizacion={ajustesPorCotizacion}
-                  clientaId={clienta.id}
-                  mostrarChipsCapilares={hairClinical.packActivo}
-                  etiquetaShortWorkspace={etiquetaWorkspace.shortLabel}
-                  limite={4}
-                  onVerTodas={() => setTab('historial')}
-                />
-
-                {ultimaConsulta?.notasEstilista && (
-                  <article className="p-5 bg-white rounded-xl border border-[#E4E4E7] border-l-4 border-l-[#111111]">
-                    <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                      Notas de la última atención
-                    </span>
-                    <p className="m-0 mt-1.5 font-display italic text-sm leading-relaxed text-[#111111]">
-                      «{ultimaConsulta.notasEstilista}»
-                    </p>
-                    <div className="mt-2 font-mono text-[10px] font-semibold text-[#71717A] tracking-[0.08em] tabular-nums">
-                      — {formatDate(ultimaConsulta.fecha).toUpperCase()}
-                    </div>
-                  </article>
-                )}
-
-                <article className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6">
-                  <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-3">
+              <div
+                role="tabpanel"
+                id={ID_PANEL('info')}
+                aria-labelledby={ID_PESTANA('info')}
+                className="space-y-4"
+              >
+                <section className={`${CLASE_TARJETA} p-4 sm:p-5`} aria-labelledby="ficha-contacto">
+                  <h2 id="ficha-contacto" className="m-0 mb-2 text-subtitulo text-tinta">
                     Datos de contacto
-                  </span>
-                  <div className="space-y-2.5">
-                    {[
-                      {
-                        label: 'WhatsApp / Teléfono',
-                        value: clienta.telefono || '—',
-                        mono: !!clienta.telefono,
-                      },
-                      { label: 'Email', value: clienta.email || '—' },
-                      {
-                        label: 'Edad',
-                        value: clienta.edad ? `${clienta.edad} años` : '—',
-                        tabular: true,
-                      },
-                      ...(hairClinical.packActivo
-                        ? [
-                            {
-                              label: 'Nivel de estrés',
-                              value: clienta.nivelEstres
-                                ? clienta.nivelEstres.charAt(0).toUpperCase() +
-                                  clienta.nivelEstres.slice(1)
-                                : '—',
-                            },
-                          ]
-                        : []),
-                      { label: 'Registro', value: formatDate(clienta.fechaRegistro), mono: true },
-                    ].map(({ label, value, mono, tabular }) => (
+                  </h2>
+                  <dl className="m-0">
+                    {datosContacto.map(({ label, value, tabular }) => (
                       <div
                         key={label}
-                        className="flex justify-between items-baseline gap-3 pb-2 border-b border-[#FAFAFA] last:border-none last:pb-0"
+                        className="min-h-12 py-2.5 flex justify-between items-center gap-3 border-b border-borde last:border-b-0"
                       >
-                        <span className="text-xs text-[#52525B]">{label}</span>
-                        <span
-                          className={`text-sm font-semibold text-[#111111] text-right truncate ${
-                            mono ? 'font-mono text-xs tabular-nums' : ''
-                          } ${tabular ? 'tabular-nums' : ''}`}
+                        <dt className="text-secundario text-tinta-2">{label}</dt>
+                        <dd
+                          className={`m-0 text-secundario font-semibold text-tinta text-right truncate ${
+                            tabular ? 'tabular-nums' : ''
+                          }`}
                         >
                           {value}
-                        </span>
+                        </dd>
                       </div>
                     ))}
-                  </div>
-                </article>
+                  </dl>
+                </section>
+
+                {ultimaFormula && (
+                  <section className={CLASE_BENTO} aria-labelledby="ficha-ultima-formula">
+                    <div className="flex items-start justify-between gap-3">
+                      <h2
+                        id="ficha-ultima-formula"
+                        className="m-0 inline-flex items-center gap-2 text-subtitulo text-tinta"
+                      >
+                        <FlaskConical size={18} aria-hidden="true" />
+                        Última fórmula
+                      </h2>
+                      <span className="text-secundario text-tinta-2 tabular-nums shrink-0">
+                        {ultimaFormula.fecha ? formatDate(ultimaFormula.fecha) : 'Reciente'}
+                      </span>
+                    </div>
+                    <p className="m-0 mt-1 text-secundario text-tinta-2">
+                      {ultimaFormula.servicioNombre}
+                    </p>
+                    <ul className="m-0 mt-3 p-0 list-none space-y-1">
+                      {ultimaFormula.lineas.map((linea) => (
+                        <li key={linea} className="font-mono text-codigo text-tinta tabular-nums">
+                          {linea}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {ultimaConsulta?.notasEstilista && (
+                  <section className={`${CLASE_TARJETA} p-4 sm:p-5`}>
+                    <h2 className="m-0 text-subtitulo text-tinta">Notas de la última atención</h2>
+                    <p className="m-0 mt-1.5 text-cuerpo text-tinta">
+                      «{ultimaConsulta.notasEstilista}»
+                    </p>
+                    <p className="m-0 mt-2 text-leyenda text-tinta-2 tabular-nums">
+                      {formatDate(ultimaConsulta.fecha)}
+                    </p>
+                  </section>
+                )}
 
                 {hairClinical.packActivo ? (
                   <>
@@ -1058,60 +1051,52 @@ export default function ClientaPage() {
                       clienta.condicionesMedicas ||
                       clienta.medicamentos ||
                       clienta.embarazo) && (
-                      <article className="p-5 rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 space-y-2.5">
-                        <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#B45309] block">
+                      <section className="rounded-tarjeta bg-aviso-50 text-aviso p-4 space-y-2.5">
+                        <h2 className="m-0 inline-flex items-center gap-2 text-secundario font-semibold">
+                          <TriangleAlert size={16} aria-hidden="true" />
                           Salud capilar y antecedentes
-                        </span>
+                        </h2>
                         {clienta.alergias && (
                           <div>
-                            <p className="m-0 text-[11px] font-bold text-[#B45309]">Alergias</p>
-                            <p className="m-0 mt-0.5 text-sm text-[#111111]">{clienta.alergias}</p>
+                            <p className="m-0 text-etiqueta">Alergias</p>
+                            <p className="m-0 mt-0.5 text-secundario text-tinta">{clienta.alergias}</p>
                           </div>
                         )}
                         {clienta.condicionesMedicas && (
                           <div>
-                            <p className="m-0 text-[11px] font-bold text-[#B45309]">
-                              Condiciones médicas
-                            </p>
-                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                            <p className="m-0 text-etiqueta">Condiciones médicas</p>
+                            <p className="m-0 mt-0.5 text-secundario text-tinta">
                               {clienta.condicionesMedicas}
                             </p>
                           </div>
                         )}
                         {clienta.medicamentos && (
                           <div>
-                            <p className="m-0 text-[11px] font-bold text-[#B45309]">
-                              Medicamentos
-                            </p>
-                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                            <p className="m-0 text-etiqueta">Medicamentos</p>
+                            <p className="m-0 mt-0.5 text-secundario text-tinta">
                               {clienta.medicamentos}
                             </p>
                           </div>
                         )}
                         {clienta.embarazo && (
-                          <div className="pt-2 border-t border-[#B45309]/20">
-                            <Chip tone="amber" dot>
-                              Embarazo o lactancia
-                            </Chip>
-                          </div>
+                          <p className="m-0 pt-2 border-t border-aviso inline-flex items-center gap-1.5 text-secundario font-semibold">
+                            <Baby size={16} aria-hidden="true" />
+                            Embarazo o lactancia
+                          </p>
                         )}
-                      </article>
+                      </section>
                     )}
 
                     <SeguridadLegal clienta={clienta} onClientaChange={setClienta} />
                   </>
                 ) : (
-                  <article className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-3">
+                  <section className={`${CLASE_TARJETA} p-4 sm:p-5 space-y-3`}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                        <FileText size={13} className="text-[#111111]" />
+                      <h2 className="m-0 inline-flex items-center gap-2 text-subtitulo text-tinta">
+                        <FileText size={18} aria-hidden="true" />
                         Sensibilidades, alergias y notas del servicio
-                      </span>
-                      <button
-                        type="button"
-                        onClick={startEditing}
-                        className="text-xs font-bold text-[#111111] hover:underline bg-transparent border-none cursor-pointer p-0"
-                      >
+                      </h2>
+                      <button type="button" onClick={startEditing} className={CLASE_BOTON_FANTASMA}>
                         Editar notas
                       </button>
                     </div>
@@ -1120,45 +1105,46 @@ export default function ClientaPage() {
                       <div className="space-y-2.5 pt-1">
                         {clienta.alergias && (
                           <div>
-                            <p className="m-0 text-[11px] font-bold text-[#52525B]">
-                              Sensibilidades o alergias
-                            </p>
-                            <p className="m-0 mt-0.5 text-sm text-[#111111]">{clienta.alergias}</p>
+                            <p className="m-0 text-etiqueta text-tinta-2">Sensibilidades o alergias</p>
+                            <p className="m-0 mt-0.5 text-secundario text-tinta">{clienta.alergias}</p>
                           </div>
                         )}
                         {clienta.condicionesMedicas && (
                           <div>
-                            <p className="m-0 text-[11px] font-bold text-[#52525B]">
-                              Antecedentes o cuidados
-                            </p>
-                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                            <p className="m-0 text-etiqueta text-tinta-2">Antecedentes o cuidados</p>
+                            <p className="m-0 mt-0.5 text-secundario text-tinta">
                               {clienta.condicionesMedicas}
                             </p>
                           </div>
                         )}
                         {clienta.medicamentos && (
                           <div>
-                            <p className="m-0 text-[11px] font-bold text-[#52525B]">
+                            <p className="m-0 text-etiqueta text-tinta-2">
                               Preferencias y notas del servicio
                             </p>
-                            <p className="m-0 mt-0.5 text-sm text-[#111111]">
+                            <p className="m-0 mt-0.5 text-secundario text-tinta">
                               {clienta.medicamentos}
                             </p>
                           </div>
                         )}
                       </div>
                     ) : (
-                      <p className="m-0 text-xs text-[#71717A] leading-relaxed">
+                      <p className="m-0 text-secundario text-tinta-2">
                         Sin alergias, sensibilidades ni preferencias especiales registradas aún.
                       </p>
                     )}
-                  </article>
+                  </section>
                 )}
               </div>
             )}
 
             {tab === 'historial' && (
-              <div className="space-y-6">
+              <div
+                role="tabpanel"
+                id={ID_PANEL('historial')}
+                aria-labelledby={ID_PESTANA('historial')}
+                className="space-y-8"
+              >
                 <SeccionCotizacionesClienta
                   cotizaciones={cotizaciones}
                   ajustesPorCotizacion={ajustesPorCotizacion}
@@ -1168,12 +1154,10 @@ export default function ClientaPage() {
                 />
 
                 {hairClinical.packActivo && (
-                  <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6">
-                    <div className="mb-4">
-                      <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
-                        Diagnósticos capilares ({consultas.length})
-                      </h2>
-                    </div>
+                  <section className="space-y-3">
+                    <h2 className={`${CLASE_TITULO_SECCION} tabular-nums`}>
+                      Diagnósticos capilares ({consultas.length})
+                    </h2>
                     <HistorialTimeline
                       consultas={consultas}
                       clienta={clienta}
@@ -1184,16 +1168,20 @@ export default function ClientaPage() {
               </div>
             )}
 
-            {tab === 'galeria' && <GaleriaTab consultas={consultas} />}
+            {tab === 'galeria' && (
+              <div role="tabpanel" id={ID_PANEL('galeria')} aria-labelledby={ID_PESTANA('galeria')}>
+                <GaleriaTab consultas={consultas} />
+              </div>
+            )}
           </>
         )}
       </main>
 
       <Modal open={showDelete} onClose={() => setShowDelete(false)} title="Eliminar cliente">
-        <p className="m-0 text-sm text-[#111111] leading-relaxed">
+        <p className="m-0 text-secundario text-tinta">
           Esto borrará toda la información de <strong>{clienta.nombre}</strong> y su historial.
         </p>
-        <p className="mt-2.5 mb-5 text-xs text-[#52525B]">
+        <p className="mt-2.5 mb-5 text-secundario text-tinta-2">
           La acción no se puede deshacer. ¿Deseas continuar?
         </p>
         <div className="flex gap-2.5">
@@ -1204,9 +1192,10 @@ export default function ClientaPage() {
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#B45309] hover:opacity-95 text-white font-sans text-xs font-bold border-none inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-[0.98] transition-all"
+            aria-disabled={deleting}
+            className={`flex-1 ${CLASE_BOTON_DESTRUCTIVO_CONFIRMAR}`}
           >
-            <Trash2 size={14} />
+            <Trash2 size={16} aria-hidden="true" />
             {deleting ? 'Eliminando…' : 'Eliminar'}
           </button>
         </div>

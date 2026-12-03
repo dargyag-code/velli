@@ -2,15 +2,32 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
+  Ban,
+  CalendarCheck,
   Check,
-  Edit3,
-  XCircle,
-  Sparkles,
-  UserCheck,
-  TrendingUp,
-  ShieldCheck,
+  CircleCheck,
+  FlaskConical,
+  Hourglass,
   MessageCircle,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  TrendingUp,
+  TriangleAlert,
+  UserCheck,
 } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import ChipEstadoCotizacion from '@/components/cotizador/ChipEstadoCotizacion';
+import {
+  CLASE_BOTON_DESTRUCTIVO,
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  CLASE_CAMPO,
+  CLASE_ETIQUETA_CAMPO,
+  claseChipOpcion,
+} from '@/components/aire/clases';
 import type { Clienta } from '@/lib/types';
 import { getAllClientas } from '@/lib/db';
 import type { VerticalSalon } from '@/lib/flags/verticales';
@@ -349,8 +366,10 @@ export default function ListaPorCobrar({
   if (cargando) {
     if (!mostrarVacio) return null;
     return (
-      <section className="bg-white rounded-xl p-8 border border-[#E4E4E7] text-center">
-        <p className="font-sans text-sm text-[#52525B]">Cargando servicios por cobrar…</p>
+      <section className="bg-bento rounded-bento p-8 border border-borde text-center">
+        <p className="m-0 text-secundario text-tinta-2" role="status">
+          Cargando servicios por cobrar…
+        </p>
       </section>
     );
   }
@@ -358,25 +377,20 @@ export default function ListaPorCobrar({
   if (cotizaciones.length === 0) {
     if (!mostrarVacio) return null;
     return (
-      <section className="bg-white rounded-xl p-10 border border-[#E4E4E7] text-center">
-        <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111111] mx-auto flex items-center justify-center mb-4">
-          <Sparkles size={22} />
+      <section className="bg-bento rounded-bento px-6 py-10 border border-borde text-center">
+        <div className="w-12 h-12 rounded-full bg-neutro text-tinta mx-auto flex items-center justify-center mb-4">
+          <CircleCheck size={22} aria-hidden="true" />
         </div>
-        <h2 className="font-sans text-xl font-bold tracking-tight text-[#111111] mt-1">
-          Todo al día en caja
-        </h2>
-        <p className="font-sans text-sm text-[#52525B] mt-2 max-w-md mx-auto">
+        <h2 className="m-0 text-titulo-seccion text-tinta">Todo al día en caja</h2>
+        <p className="m-0 text-secundario text-tinta-2 mt-2 max-w-md mx-auto">
           {rolEfectivo === 'specialist'
             ? 'No hay servicios pendientes de cierre en este momento.'
             : 'No hay cotizaciones pendientes por cobrar en este momento. Crea una cotización para registrar insumos, comisión y ganancia neta.'}
         </p>
         {onIrACotizar && (
-          <button
-            type="button"
-            onClick={onIrACotizar}
-            className="mt-6 min-h-[46px] px-6 py-3 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold transition-colors cursor-pointer"
-          >
-            Nueva cotización
+          <button type="button" onClick={onIrACotizar} className={`mt-6 ${CLASE_BOTON_PRIMARIO}`}>
+            <Plus size={18} aria-hidden="true" />
+            <span>Nueva cotización</span>
           </button>
         )}
       </section>
@@ -386,14 +400,12 @@ export default function ListaPorCobrar({
   return (
     <section className="mb-8">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] tabular-nums">
-            Servicios por cobrar ({cotizaciones.length})
-          </h2>
-        </div>
+        <h2 className="m-0 text-titulo-seccion text-tinta tabular-nums">
+          Servicios por cobrar ({cotizaciones.length})
+        </h2>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {cotizaciones.map((cot) => {
           const nombreFormula =
             typeof cot.formula?.['clientaNombre'] === 'string'
@@ -438,75 +450,70 @@ export default function ListaPorCobrar({
             snapPreview.usaSinBascula && snapPreview.costoDetalle.gramosTinte > 0
               ? Math.round(snapPreview.costoDetalle.gramosTinte)
               : null;
+          const idValorFinal = `cobro-valor-${cot.id}`;
 
           return (
             <article
               key={cot.id}
-              className="bg-white rounded-xl p-5 border border-[#E4E4E7] flex flex-col justify-between gap-4"
+              className="bg-lienzo rounded-tarjeta p-4 sm:p-5 border border-borde flex flex-col justify-between gap-4"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     {!clientaId && (
-                      <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                      <span className="block text-secundario font-semibold text-tinta truncate">
                         {nombreCli}
                       </span>
                     )}
-                    <h3 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111] leading-snug mt-0.5">
-                      {cot.servicioNombre}
-                    </h3>
+                    <h3 className="m-0 text-subtitulo text-tinta mt-0.5">{cot.servicioNombre}</h3>
                     <div className="flex flex-wrap items-center gap-2 mt-2">
+                      <ChipEstadoCotizacion estado={cot.estado} />
+                      {consentimientoAceptado ? (
+                        <ChipAire tono="info" icono={ShieldCheck}>
+                          Confirmada
+                        </ChipAire>
+                      ) : enviadaPorWhatsApp ? (
+                        <ChipAire tono="info" icono={MessageCircle}>
+                          Enviada por WhatsApp
+                        </ChipAire>
+                      ) : null}
+                      {obtenerAppointmentIdDeCotizacion(cot) && (
+                        <ChipAire tono="info" icono={CalendarCheck}>
+                          Cita vinculada
+                        </ChipAire>
+                      )}
                       {nombreEst && (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F4F5] text-xs font-semibold text-[#111111]">
-                          <UserCheck className="text-[#111111]" size={13} />
-                          <span>{nombreEst}</span>
-                        </div>
+                        <ChipAire tono="neutro-tinta" icono={UserCheck}>
+                          {nombreEst}
+                        </ChipAire>
                       )}
                       {gramosEstimados !== null && (
-                        <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
-                          {gramosEstimados}g
-                        </span>
+                        <ChipAire tono="neutro-tinta" icono={FlaskConical} className="font-mono">
+                          {gramosEstimados} g
+                        </ChipAire>
                       )}
-                      {obtenerAppointmentIdDeCotizacion(cot) && (
-                        <span className="px-2.5 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] font-sans text-[11px] font-semibold">
-                          Cita vinculada
-                        </span>
-                      )}
-                      {consentimientoAceptado ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F0FDF4] text-[#15803D] text-[11px] font-bold">
-                          <ShieldCheck size={12} />
-                          Confirmada
-                        </span>
-                      ) : enviadaPorWhatsApp ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F4F5] text-[#111111] text-[11px] font-semibold">
-                          <MessageCircle size={12} />
-                          Enviada por WhatsApp
-                        </span>
-                      ) : null}
                     </div>
                   </div>
 
                   {rolEfectivo !== 'specialist' ? (
-                    <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 tabular-nums ${
-                        esRentable
-                          ? 'bg-[#F0FDF4] text-[#15803D]'
-                          : 'bg-[#FFFBEB] text-[#B45309]'
-                      }`}
+                    <ChipAire
+                      tono={esRentable ? 'exito' : 'aviso'}
+                      icono={esRentable ? TrendingUp : TriangleAlert}
+                      className="tabular-nums"
                     >
-                      <TrendingUp size={13} /> {margenPct}%
-                    </span>
+                      Margen {margenPct}%
+                    </ChipAire>
                   ) : (
-                    <span className="font-display text-lg font-bold text-[#111111] shrink-0 tabular-nums">
+                    <span className="text-cifra-kpi text-tinta shrink-0 tabular-nums sm:text-cifra-kpi-escritorio">
                       {formatearPrecioCop(cot.precioCotizado)}
                     </span>
                   )}
                 </div>
 
                 {rolEfectivo !== 'specialist' && (
-                  <div className="mt-4 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] grid grid-cols-3 gap-2 text-xs tabular-nums">
+                  <dl className="m-0 mt-4 p-3.5 rounded-tarjeta bg-bento border border-borde grid grid-cols-3 gap-2 text-secundario tabular-nums">
                     <div>
-                      <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+                      <dt className="text-leyenda text-tinta-2">
                         {snapPreview.usaSinBascula ||
                         esModoSinBasculaServicio(
                           cot.servicioId ? serviciosMap[cot.servicioId] ?? null : null,
@@ -518,43 +525,35 @@ export default function ListaPorCobrar({
                         )
                           ? 'Química'
                           : 'Insumos'}
-                      </span>
-                      <span className="font-bold text-[#111111] mt-0.5 block">
+                      </dt>
+                      <dd className="m-0 font-semibold text-tinta mt-0.5">
                         {formatearPrecioCop(snapPreview.costoProductoEstimado)}
-                      </span>
+                      </dd>
                     </div>
                     <div>
-                      <span className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
-                        Comisión
-                      </span>
-                      <span className="font-bold text-[#111111] mt-0.5 block">
+                      <dt className="text-leyenda text-tinta-2">Comisión</dt>
+                      <dd className="m-0 font-semibold text-tinta mt-0.5">
                         {formatearPrecioCop(snapPreview.comisionEstimada)}
-                      </span>
+                      </dd>
                     </div>
                     <div>
-                      <span className="font-sans text-[11px] font-semibold text-[#52525B] block">
-                        Ganancia neta
-                      </span>
-                      <span
-                        className={`font-bold mt-0.5 block ${
-                          esRentable ? 'text-[#15803D]' : 'text-[#B45309]'
-                        }`}
-                      >
+                      <dt className="text-leyenda text-tinta-2">Ganancia neta</dt>
+                      <dd className="m-0 font-semibold text-tinta mt-0.5">
                         {formatearPrecioCop(utilidadNeta)}
-                      </span>
+                      </dd>
                     </div>
-                  </div>
+                  </dl>
                 )}
 
                 {rolEfectivo !== 'specialist' &&
                   !enEdicion &&
                   !cot.estilistaId &&
                   estilistas.length > 0 && (
-                    <div className="mt-3.5">
-                      <label className="flex items-center gap-1.5 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
-                        <UserCheck size={13} className="text-[#111111]" />
+                    <div className="mt-3.5" role="group" aria-label="Especialista para liquidación">
+                      <span className="flex items-center gap-1.5 text-secundario text-tinta mb-2">
+                        <UserCheck size={16} aria-hidden="true" />
                         Especialista para liquidación
-                      </label>
+                      </span>
                       <div className="flex flex-wrap gap-2">
                         {estilistas.map((e) => {
                           const activa = seleccionTarjeta === e.id;
@@ -562,6 +561,7 @@ export default function ListaPorCobrar({
                             <button
                               key={e.id}
                               type="button"
+                              aria-pressed={activa}
                               onClick={() => {
                                 setEstilistaPorCotizacion((prev) => ({
                                   ...prev,
@@ -569,11 +569,7 @@ export default function ListaPorCobrar({
                                 }));
                                 setEstilistaOverrideId(e.id);
                               }}
-                              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                                activa
-                                  ? 'bg-[#F4F4F5] border-[#111111] text-[#111111]'
-                                  : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:text-[#111111]'
-                              }`}
+                              className={claseChipOpcion(activa)}
                             >
                               {e.nombre}
                             </button>
@@ -585,9 +581,9 @@ export default function ListaPorCobrar({
               </div>
 
               {rolEfectivo === 'specialist' ? (
-                <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2 text-xs text-[#52525B]">
+                <div className="pt-3 border-t border-borde flex flex-wrap items-center justify-between gap-2 text-secundario text-tinta-2">
                   <span>En espera de cierre en recepción</span>
-                  <span className="font-mono font-semibold text-[#111111] tabular-nums">
+                  <span className="font-semibold text-tinta tabular-nums">
                     Válida hasta {cot.vigenciaHasta}
                   </span>
                 </div>
@@ -596,48 +592,56 @@ export default function ListaPorCobrar({
                   <button
                     type="button"
                     disabled={ocupado}
+                    aria-disabled={ocupado}
                     onClick={() => handleConfirmarCobro(cot)}
-                    className="flex-1 min-h-[46px] py-3 px-4 rounded-xl bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-sans font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer tabular-nums"
+                    className={`flex-1 tabular-nums ${CLASE_BOTON_SECUNDARIO}`}
                   >
-                    {ocupado ? <Sparkles size={16} /> : <Check size={16} />}
+                    {ocupado ? (
+                      <Hourglass size={18} aria-hidden="true" />
+                    ) : (
+                      <Check size={18} aria-hidden="true" />
+                    )}
                     <span>Cobrado {formatearPrecioCop(cot.precioCotizado)}</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={ocupado}
+                    aria-disabled={ocupado}
                     onClick={() => {
                       setEditandoId(cot.id);
                       setOtroValorTexto(String(cot.precioCotizado));
                       setEstilistaOverrideId(cot.estilistaId || seleccionTarjeta || '');
                     }}
-                    className="min-h-[46px] py-3 px-4 rounded-xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                    className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                   >
-                    <Edit3 size={14} />
+                    <Pencil size={16} aria-hidden="true" />
                     <span>Ajustar</span>
                   </button>
                 </div>
               ) : (
-                <div className="pt-3 border-t border-[#E4E4E7] space-y-3.5">
+                <div className="pt-3 border-t border-borde space-y-3.5">
                   <div>
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <label htmlFor={idValorFinal} className={CLASE_ETIQUETA_CAMPO}>
                       Valor final cobrado ($ COP)
                     </label>
                     <input
+                      id={idValorFinal}
                       type="number"
+                      inputMode="numeric"
                       min={0}
                       step={1000}
                       value={otroValorTexto}
                       onChange={(e) => setOtroValorTexto(e.target.value)}
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm font-bold text-[#111111] tabular-nums"
+                      className={`${CLASE_CAMPO} tabular-nums`}
                     />
                   </div>
 
                   {estilistas.length > 0 && (
-                    <div>
-                      <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <div role="group" aria-label="Especialista para liquidación">
+                      <span className="block text-secundario text-tinta mb-1.5">
                         Especialista para liquidación
-                      </label>
+                      </span>
                       <div className="flex flex-wrap gap-2">
                         {estilistas.map((e) => {
                           const activa = estilistaOverrideId === e.id;
@@ -645,6 +649,7 @@ export default function ListaPorCobrar({
                             <button
                               key={e.id}
                               type="button"
+                              aria-pressed={activa}
                               onClick={() => {
                                 setEstilistaOverrideId(e.id);
                                 setEstilistaPorCotizacion((prev) => ({
@@ -652,11 +657,7 @@ export default function ListaPorCobrar({
                                   [cot.id]: e.id,
                                 }));
                               }}
-                              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                                activa
-                                  ? 'bg-[#F4F4F5] border-[#111111] text-[#111111]'
-                                  : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:text-[#111111]'
-                              }`}
+                              className={claseChipOpcion(activa)}
                             >
                               {e.nombre}
                             </button>
@@ -667,26 +668,29 @@ export default function ListaPorCobrar({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={ocupado}
+                        aria-disabled={ocupado}
                         onClick={() =>
                           handleConfirmarCobro(
                             cot,
                             Number(otroValorTexto.replace(/\D/g, ''))
                           )
                         }
-                        className="min-h-[44px] py-2.5 px-4 rounded-xl bg-[#15803D] hover:opacity-95 text-white font-sans font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                       >
-                        <Check size={15} /> Confirmar cierre
+                        <Check size={16} aria-hidden="true" />
+                        <span>Confirmar cierre</span>
                       </button>
 
                       <button
                         type="button"
                         disabled={ocupado}
+                        aria-disabled={ocupado}
                         onClick={() => setEditandoId(null)}
-                        className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] font-sans font-bold text-xs cursor-pointer"
+                        className={CLASE_BOTON_FANTASMA}
                       >
                         Cancelar
                       </button>
@@ -695,10 +699,12 @@ export default function ListaPorCobrar({
                     <button
                       type="button"
                       disabled={ocupado}
+                      aria-disabled={ocupado}
                       onClick={() => handleAnular(cot)}
-                      className="min-h-[44px] px-3 text-xs font-bold text-[#B45309] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className={CLASE_BOTON_DESTRUCTIVO}
                     >
-                      <XCircle size={14} /> Anular
+                      <Ban size={16} aria-hidden="true" />
+                      <span>Anular</span>
                     </button>
                   </div>
                 </div>

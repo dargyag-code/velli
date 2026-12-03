@@ -1,5 +1,13 @@
 'use client';
 import React from 'react';
+import { CircleAlert } from 'lucide-react';
+import {
+  CLASE_AYUDA_CAMPO,
+  CLASE_CAMPO,
+  CLASE_CAMPO_INVALIDO,
+  CLASE_ERROR_CAMPO,
+  CLASE_ETIQUETA_CAMPO,
+} from '@/components/aire/clases';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -7,28 +15,42 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
 }
 
+/**
+ * Campo · Dirección «Aire» (DESIGN.md §5.3): etiqueta visible encima en
+ * 14 px/500, texto de 16 px (iOS no hace zoom), 48 px en móvil y 44 px en
+ * escritorio. El error suma borde `error`, mensaje con `CircleAlert`,
+ * `aria-invalid` y `aria-describedby`.
+ */
 export default function Input({ label, error, hint, className = '', id, ...props }: InputProps) {
   const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
+  const idMensaje = inputId ? `${inputId}-mensaje` : undefined;
+  const tieneMensaje = Boolean(error || hint);
   return (
-    <div className="flex flex-col gap-1.5 font-sans">
+    <div className="flex flex-col font-sans">
       {label && (
-        <label
-          htmlFor={inputId}
-          className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]"
-        >
+        <label htmlFor={inputId} className={CLASE_ETIQUETA_CAMPO}>
           {label}
-          {props.required && <span className="text-[#B45309] ml-1">*</span>}
+          {props.required && <span className="text-tinta-2 ml-1">*</span>}
         </label>
       )}
       <input
         id={inputId}
-        className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl border text-sm font-sans bg-[#FAFAFA] focus:bg-white text-[#111111] placeholder-[#71717A] transition-all duration-200 ${
-          error ? 'border-[#B45309] bg-[#FFFBEB]' : 'border-[#E4E4E7]'
-        } ${className}`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={tieneMensaje ? idMensaje : undefined}
+        className={`${error ? CLASE_CAMPO_INVALIDO : CLASE_CAMPO} ${className}`.trim()}
         {...props}
       />
-      {error && <p className="m-0 text-xs font-medium text-[#B45309]">{error}</p>}
-      {hint && !error && <p className="m-0 text-xs text-[#71717A]">{hint}</p>}
+      {error && (
+        <p id={idMensaje} className={CLASE_ERROR_CAMPO}>
+          <CircleAlert size={16} aria-hidden="true" className="shrink-0" />
+          <span>{error}</span>
+        </p>
+      )}
+      {hint && !error && (
+        <p id={idMensaje} className={CLASE_AYUDA_CAMPO}>
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

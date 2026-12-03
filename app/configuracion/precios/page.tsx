@@ -4,8 +4,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Plus,
   Check,
-  Sparkles,
-  AlertTriangle,
+  BookOpen,
+  CircleAlert,
+  CircleCheck,
+  TrendingUp,
+  TriangleAlert,
+  UserX,
   Users,
   Package,
   Percent,
@@ -27,6 +31,16 @@ import {
   type OpcionFiltro,
   type OpcionSelectorBuscable,
 } from '@/components/v2';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  CLASE_ETIQUETA_CAMPO,
+  claseChipOpcion,
+  clasePestanaSubrayada,
+  claseSegmento,
+} from '@/components/aire/clases';
 import { getProfile } from '@/lib/profile';
 import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscription/estado';
 import { showToast } from '@/lib/toast';
@@ -1405,19 +1419,27 @@ export default function ConfiguracionPreciosPage() {
   }, [prodCantidad, prodCosto]);
 
   return (
-    <div className="min-h-screen bg-canvas text-[#111111] font-sans pb-36 lg:pb-12">
+    <div className="min-h-screen bg-lienzo text-tinta font-sans pb-36 lg:pb-12">
+      {/* La pestaña activa trae su propia acción coral (guardar, agregar o
+          publicar): mientras exista, la cabecera pasa a secundario. */}
       <VelvetTopHeader
         verticalOrganizacion={cargandoVertical ? undefined : verticalOrg}
         verticalesActivasOrganizacion={cargandoVertical ? undefined : verticalesOrg}
+        accionPrimariaEnPagina={
+          pestana !== 'servicios' ||
+          Boolean(servicioActual) ||
+          creandoServicio ||
+          importandoCatalogo
+        }
       />
 
-      <div className="border-b border-[#E4E4E7] px-4 sm:px-6 pt-6 pb-4">
+      <div className="border-b border-borde px-4 sm:px-6 pt-6 pb-4">
         <div className="max-w-5xl mx-auto flex items-center gap-3.5">
           <div className="min-w-0">
             {cargandoVertical ? (
-              <div className="skeleton-shimmer h-8 w-72 max-w-full rounded-lg" aria-hidden />
+              <div className="skeleton-shimmer h-8 w-72 max-w-full rounded-control" aria-hidden />
             ) : (
-              <h1 className="m-0 font-display text-2xl md:text-3xl font-semibold tracking-tight text-[#111111] leading-tight truncate">
+              <h1 className="m-0 text-titulo-pagina text-tinta truncate">
                 {hairClinical.packActivo
                   ? 'Servicios, catálogo químico y comisiones'
                   : 'Servicios, insumos y comisiones'}
@@ -1428,56 +1450,58 @@ export default function ConfiguracionPreciosPage() {
       </div>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-white border border-[#E4E4E7]">
-          <button
-            type="button"
-            onClick={() => setPestana('servicios')}
-            className={`min-h-[46px] px-4 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-none ${
-              pestana === 'servicios'
-                ? 'bg-[#111111] text-white'
-                : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-            }`}
-          >
-            Servicios y tarifas
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPestana('quimica')}
-            className={`min-h-[46px] px-4 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-none inline-flex items-center justify-center gap-1.5 ${
-              pestana === 'quimica'
-                ? 'bg-[#111111] text-white'
-                : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-            }`}
-          >
-            <span>
-              {hairClinical.packActivo
-                ? 'Catálogo químico ($/g y $/ml)'
-                : 'Insumos y costos'}
-            </span>
-            {!tienePlanPro && <Lock size={12} />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPestana('comisiones')}
-            className={`min-h-[46px] px-4 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-none inline-flex items-center justify-center gap-1.5 ${
-              pestana === 'comisiones'
-                ? 'bg-[#111111] text-white'
-                : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-            }`}
-          >
-            <span>Equipo y comisiones</span>
-            {!tienePlanPro && <Lock size={12} />}
-          </button>
+        <div
+          role="tablist"
+          aria-label="Secciones de servicios, insumos y comisiones"
+          className="flex gap-6 border-b border-borde overflow-x-auto v-noscroll"
+        >
+          {(
+            [
+              { clave: 'servicios', etiqueta: 'Servicios y tarifas', bloqueada: false },
+              {
+                clave: 'quimica',
+                etiqueta: hairClinical.packActivo
+                  ? 'Catálogo químico ($/g y $/ml)'
+                  : 'Insumos y costos',
+                bloqueada: !tienePlanPro,
+              },
+              { clave: 'comisiones', etiqueta: 'Equipo y comisiones', bloqueada: !tienePlanPro },
+            ] as const
+          ).map(({ clave, etiqueta, bloqueada }) => {
+            const activa = pestana === clave;
+            return (
+              <button
+                key={clave}
+                id={`precios-pestana-${clave}`}
+                type="button"
+                role="tab"
+                aria-selected={activa}
+                aria-controls="precios-panel"
+                onClick={() => setPestana(clave)}
+                className={`shrink-0 border-x-0 border-t-0 inline-flex items-center gap-1.5 ${clasePestanaSubrayada(activa)}`}
+              >
+                <span>{etiqueta}</span>
+                {bloqueada && (
+                  <>
+                    <Lock size={16} aria-hidden="true" />
+                    <span className="sr-only">(requiere plan Pro)</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
         </div>
 
+        <div
+          id="precios-panel"
+          role="tabpanel"
+          aria-labelledby={`precios-pestana-${pestana}`}
+          className="space-y-5"
+        >
         {pestana === 'servicios' && (
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 space-y-3.5">
+          <section className="bg-lienzo rounded-tarjeta border border-borde p-5 space-y-3.5">
             <div className="flex flex-wrap justify-between items-center gap-2">
-              <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                Servicios de tu estudio
-              </span>
+              <h2 className="m-0 text-titulo-seccion text-tinta">Servicios de tu estudio</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1489,9 +1513,10 @@ export default function ConfiguracionPreciosPage() {
                     });
                     setCreandoServicio(false);
                   }}
-                  className="min-h-[40px] px-3.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  aria-expanded={importandoCatalogo}
+                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                 >
-                  <Sparkles size={13} /> Importar desde catálogo Colombia
+                  <BookOpen size={16} aria-hidden="true" /> Importar desde catálogo Colombia
                 </button>
                 {puedeImportarCatalogo && (
                   <button
@@ -1502,9 +1527,9 @@ export default function ConfiguracionPreciosPage() {
                       setCreandoServicio(false);
                     }}
                     disabled={cargando}
-                    className="min-h-[40px] px-3.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                   >
-                    <FileUp size={13} /> Importar CSV
+                    <FileUp size={16} aria-hidden="true" /> Importar CSV
                   </button>
                 )}
                 <button
@@ -1513,9 +1538,10 @@ export default function ConfiguracionPreciosPage() {
                     setCreandoServicio((v) => !v);
                     setImportandoCatalogo(false);
                   }}
-                  className="min-h-[40px] px-3.5 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7]/60 border border-[#E4E4E7] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  aria-expanded={creandoServicio}
+                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                 >
-                  <Plus size={14} /> Nuevo servicio
+                  <Plus size={16} aria-hidden="true" /> Nuevo servicio
                 </button>
               </div>
             </div>
@@ -1536,10 +1562,10 @@ export default function ConfiguracionPreciosPage() {
             )}
 
             {creandoServicio && (
-              <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+              <div className="p-4 rounded-tarjeta bg-bento border border-borde space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <label className="block font-sans text-secundario text-tinta mb-1.5">
                       Nombre del servicio
                     </label>
                     <input
@@ -1547,17 +1573,17 @@ export default function ConfiguracionPreciosPage() {
                       value={nuevoServicioNombre}
                       onChange={(e) => setNuevoServicioNombre(e.target.value)}
                       placeholder={ESPECIALIDADES[especialidadNuevoServicio].ejemplos.servicio}
-                      className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                      className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     />
                   </div>
                   <div>
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <label className="block font-sans text-secundario text-tinta mb-1.5">
                       Duración (múltiplo 15 min)
                     </label>
                     <select
                       value={nuevoServicioDuracion}
                       onChange={(e) => setNuevoServicioDuracion(Number(e.target.value))}
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                      className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     >
                       {DURACIONES_SERVICIO_MINUTOS.map((min) => (
                         <option key={min} value={min}>
@@ -1569,7 +1595,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
                 {esHibrido && (
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <span className="block font-sans text-secundario text-tinta mb-1.5">
                       Especialidad del servicio
                     </span>
                     <div className="flex flex-wrap gap-2">
@@ -1586,11 +1612,7 @@ export default function ConfiguracionPreciosPage() {
                                 ESPECIALIDADES[esp].categoriasServicio[0]?.valor ?? 'otro'
                               );
                             }}
-                            className={`min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                            }`}
+                            className={claseChipOpcion(active)}
                           >
                             {ESPECIALIDADES[esp].nombre}
                           </button>
@@ -1600,7 +1622,7 @@ export default function ConfiguracionPreciosPage() {
                   </div>
                 )}
                 <div>
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Categoría del servicio
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -1611,11 +1633,8 @@ export default function ConfiguracionPreciosPage() {
                           key={`${cat.valor}-${cat.etiqueta}`}
                           type="button"
                           onClick={() => setNuevoServicioCategoria(cat.valor)}
-                          className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                          }`}
+                          aria-pressed={active}
+                          className={claseChipOpcion(active)}
                         >
                           {cat.etiqueta}
                         </button>
@@ -1634,16 +1653,17 @@ export default function ConfiguracionPreciosPage() {
                 {errorRestriccionServicio && (
                   <div
                     role="alert"
-                    className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626]"
+                    className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
                   >
-                    {errorRestriccionServicio}
+                    <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                    <span>{errorRestriccionServicio}</span>
                   </div>
                 )}
               </div>
             )}
 
             {cargando ? (
-              <div className="skeleton-shimmer h-12 rounded-xl" />
+              <div className="skeleton-shimmer h-12 rounded-control" />
             ) : (
               <SelectorBuscable
                 etiqueta="Servicio a editar"
@@ -1660,33 +1680,33 @@ export default function ConfiguracionPreciosPage() {
 
         {pestana === 'servicios' && servicioActual && (
           <div className="space-y-5">
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-5">
+            <section className="bg-lienzo rounded-tarjeta border border-borde p-5 sm:p-6 space-y-5">
               <div className="flex justify-between items-center flex-wrap gap-2">
                 <div>
-                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                  <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                     {servicioActual.nombre}
                   </h2>
                 </div>
                 <div className="flex items-center gap-2">
                   {plantillasMap[servicioActual.id] && servicioActual.activo && (
-                    <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] text-xs font-bold">
+                    <ChipAire tono="exito" icono={CircleCheck}>
                       Tarifa vigente
-                    </span>
+                    </ChipAire>
                   )}
                   <button
                     type="button"
                     disabled={guardandoServicio}
                     onClick={() => handleToggleActivoServicio(servicioActual)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] hover:text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                    className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                   >
                     {servicioActual.activo ? (
                       <>
-                        <Archive size={13} />
+                        <Archive size={16} aria-hidden="true" />
                         <span>Desactivar</span>
                       </>
                     ) : (
                       <>
-                        <RotateCcw size={13} />
+                        <RotateCcw size={16} aria-hidden="true" />
                         <span>Reactivar</span>
                       </>
                     )}
@@ -1695,9 +1715,9 @@ export default function ConfiguracionPreciosPage() {
               </div>
 
               {/* Edición de nombre, categoría y duración en agenda */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 p-4 rounded-tarjeta bg-bento border border-borde">
                 <div className="md:col-span-5">
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Nombre del servicio
                   </label>
                   <input
@@ -1708,13 +1728,13 @@ export default function ConfiguracionPreciosPage() {
                       setServicioNombreEdit(e.target.value);
                       if (errorEditServicio) setErrorEditServicio(null);
                     }}
-                    className="w-full min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
 
                 {esHibrido && (
                   <div className="md:col-span-12">
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <label className="block font-sans text-secundario text-tinta mb-1.5">
                       Especialidad
                     </label>
                     <select
@@ -1732,7 +1752,7 @@ export default function ConfiguracionPreciosPage() {
                           );
                         }
                       }}
-                      className="w-full sm:max-w-sm min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                      className="w-full sm:max-w-sm h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     >
                       {verticalesOrg.map((esp) => (
                         <option key={esp} value={esp}>
@@ -1744,7 +1764,7 @@ export default function ConfiguracionPreciosPage() {
                 )}
 
                 <div className="md:col-span-4">
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Categoría
                   </label>
                   <select
@@ -1752,7 +1772,7 @@ export default function ConfiguracionPreciosPage() {
                     onChange={(e) =>
                       setServicioCategoriaEdit(e.target.value as CategoriaServicioDB)
                     }
-                    className="w-full min-h-[46px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   >
                     {categoriasDisponibles.map((cat) => (
                       <option key={`${cat.valor}-${cat.etiqueta}`} value={cat.valor}>
@@ -1766,18 +1786,19 @@ export default function ConfiguracionPreciosPage() {
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Duración en agenda
                   </label>
                   <div className="relative">
                     <Clock
-                      size={14}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
+                      size={16}
+                      aria-hidden="true"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-tinta-2 pointer-events-none"
                     />
                     <select
                       value={servicioDuracionEdit}
                       onChange={(e) => setServicioDuracionEdit(Number(e.target.value))}
-                      className="w-full min-h-[46px] pl-8 pr-3 py-2 rounded-lg border border-[#E4E4E7] bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                      className="w-full pl-9 tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     >
                       {DURACIONES_SERVICIO_MINUTOS.map((min) => (
                         <option key={min} value={min}>
@@ -1795,15 +1816,16 @@ export default function ConfiguracionPreciosPage() {
               {errorEditServicio && (
                 <div
                   role="alert"
-                  className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626]"
+                  className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
                 >
-                  {errorEditServicio}
+                  <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                  <span>{errorEditServicio}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Precio base ($ COP)
                   </label>
                   <input
@@ -1812,15 +1834,15 @@ export default function ConfiguracionPreciosPage() {
                     step={1000}
                     value={precioBase}
                     onChange={(e) => setPrecioBase(Number(e.target.value) || 0)}
-                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-base font-bold text-[#111111] tabular-nums"
+                    className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
 
                 <div>
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Redondeo comercial
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-control bg-neutro">
                     {OPCIONES_REDONDEO.map((op) => {
                       const active = redondeo === op.valor;
                       return (
@@ -1829,11 +1851,7 @@ export default function ConfiguracionPreciosPage() {
                           type="button"
                           onClick={() => setRedondeo(op.valor)}
                           aria-pressed={active}
-                          className={`min-h-[48px] px-2 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
-                          }`}
+                          className={`tabular-nums ${claseSegmento(active)}`}
                         >
                           {op.etiqueta}
                         </button>
@@ -1843,7 +1861,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
 
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Vigencia de cotización (días)
                   </label>
                   <input
@@ -1852,7 +1870,7 @@ export default function ConfiguracionPreciosPage() {
                     max={90}
                     value={vigenciaDias}
                     onChange={(e) => setVigenciaDias(Math.max(1, Number(e.target.value) || 15))}
-                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-base font-bold text-[#111111] tabular-nums"
+                    className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
               </div>
@@ -1860,7 +1878,7 @@ export default function ConfiguracionPreciosPage() {
               {mostrarControlesCapilares && (
                 <>
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
+                    <span className="block font-sans text-secundario text-tinta mb-2">
                       Factores capilares que ajustan el precio en silla
                     </span>
                     <div className="flex gap-2 flex-wrap">
@@ -1870,14 +1888,15 @@ export default function ConfiguracionPreciosPage() {
                           <button
                             key={clave}
                             type="button"
+                            aria-pressed={activa}
                             onClick={() => toggleVariableActiva(clave)}
-                            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                              activa
-                                ? 'bg-[#F4F4F5] text-[#111111] border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:border-[#E4E4E7] hover:text-[#111111]'
-                            }`}
+                            className={claseChipOpcion(activa)}
                           >
-                            {activa ? '✓ ' : '+ '}
+                            {activa ? (
+                              <Check size={16} aria-hidden="true" />
+                            ) : (
+                              <Plus size={16} aria-hidden="true" />
+                            )}
                             {ETIQUETAS_VARIABLE[clave]}
                           </button>
                         );
@@ -1895,9 +1914,9 @@ export default function ConfiguracionPreciosPage() {
                       return (
                         <div
                           key={clave}
-                          className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3"
+                          className="p-4 rounded-tarjeta bg-bento border border-borde space-y-3"
                         >
-                          <h3 className="m-0 font-sans text-sm font-bold text-[#111111]">
+                          <h3 className="m-0 font-sans text-secundario font-semibold text-tinta">
                             {ETIQUETAS_VARIABLE[clave]}
                           </h3>
                           <div className="space-y-2.5">
@@ -1906,16 +1925,16 @@ export default function ConfiguracionPreciosPage() {
                               return (
                                 <div
                                   key={op.valor}
-                                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-white p-3 rounded-xl border border-[#E4E4E7]"
+                                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-lienzo p-3 rounded-tarjeta border border-borde"
                                 >
                                   <div className="sm:col-span-5">
-                                    <div className="text-xs font-bold text-[#111111]">
+                                    <div className="text-secundario font-semibold text-tinta">
                                       {op.etiqueta}
                                     </div>
-                                    <div className="text-[11px] text-[#71717A]">{op.guia}</div>
+                                    <div className="text-leyenda text-tinta-2">{op.guia}</div>
                                   </div>
                                   <div className="sm:col-span-4">
-                                    <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                    <label className="block font-sans text-secundario text-tinta mb-1">
                                       + Suma ($ COP)
                                     </label>
                                     <input
@@ -1925,11 +1944,11 @@ export default function ConfiguracionPreciosPage() {
                                       onChange={(e) =>
                                         cambiarAjusteOpcion(clave, op.valor, 'suma', e.target.value)
                                       }
-                                      className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs font-bold text-[#111111] text-right tabular-nums"
+                                      className="w-full text-right tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                                     />
                                   </div>
                                   <div className="sm:col-span-3">
-                                    <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                                    <label className="block font-sans text-secundario text-tinta mb-1">
                                       + Porcentaje (%)
                                     </label>
                                     <input
@@ -1944,7 +1963,7 @@ export default function ConfiguracionPreciosPage() {
                                           e.target.value
                                         )
                                       }
-                                      className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-xs font-bold text-[#111111] text-right tabular-nums"
+                                      className="w-full text-right tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                                     />
                                   </div>
                                 </div>
@@ -1959,13 +1978,14 @@ export default function ConfiguracionPreciosPage() {
               )}
 
               <div className="pt-2">
+                {/* Con el alta o la importación abiertas, la acción coral es la de ese panel. */}
                 <Btn
-                  variant="primary"
+                  variant={creandoServicio || importandoCatalogo ? 'outline' : 'primary'}
                   size="lg"
                   fullWidth
                   disabled={guardandoServicio}
                   onClick={handleGuardarServicio}
-                  icon={guardandoServicio ? <Sparkles size={16} /> : <Check size={16} />}
+                  icon={guardandoServicio ? undefined : <Check size={18} aria-hidden="true" />}
                 >
                   {guardandoServicio
                     ? 'Guardando cambios…'
@@ -1979,13 +1999,13 @@ export default function ConfiguracionPreciosPage() {
         {pestana === 'quimica' && (
           <div className="space-y-5">
             {servicioActual && (
-              <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+              <section className="bg-lienzo rounded-tarjeta border border-borde p-5 sm:p-6 space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                    <Sliders size={17} className="text-[#111111]" />
+                  <div className="w-10 h-10 rounded-control bg-neutro border border-borde flex items-center justify-center shrink-0">
+                    <Sliders size={17} className="text-tinta" />
                   </div>
                   <div>
-                    <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                       {capilarServicioActual
                         ? `Consumo base · ${servicioActual.nombre}`
                         : `Insumos del servicio · ${servicioActual.nombre}`}
@@ -1994,14 +2014,14 @@ export default function ConfiguracionPreciosPage() {
                 </div>
 
                 <label className="block">
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Servicio
                   </span>
                   <select
                     value={servicioId}
                     onChange={(e) => setServicioId(e.target.value)}
                     aria-label="Elegir el servicio cuyos insumos quieres editar"
-                    className="w-full sm:max-w-md min-h-[44px] px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-sm font-semibold text-[#111111]"
+                    className="w-full sm:max-w-md h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   >
                     {gruposServiciosPorCategoria.map((grupo) => (
                       <optgroup key={grupo.id} label={grupo.etiqueta}>
@@ -2018,19 +2038,19 @@ export default function ConfiguracionPreciosPage() {
 
                 {capilarServicioActual ? (
                   <>
-                    <label className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center gap-3 text-xs font-bold text-[#111111] cursor-pointer">
+                    <label className="min-h-[48px] px-4 py-2.5 rounded-control bg-lienzo border border-borde-control flex items-center gap-3 text-secundario font-semibold text-tinta cursor-pointer">
                       <input
                         type="checkbox"
                         checked={usaFormulaColor}
                         onChange={(e) => setUsaFormulaColor(e.target.checked)}
-                        className="w-5 h-5 accent-[#111111] cursor-pointer"
+                        className="w-5 h-5 accent-tinta cursor-pointer"
                       />
                       <span>Este servicio consume tinte / decolorante + oxidante</span>
                     </label>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                       <div>
-                        <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                        <label className="block font-sans text-secundario text-tinta mb-1.5">
                           Gramos base (g)
                         </label>
                         <input
@@ -2038,11 +2058,11 @@ export default function ConfiguracionPreciosPage() {
                           min={0}
                           value={gramosTinteBase}
                           onChange={(e) => setGramosTinteBase(Number(e.target.value) || 0)}
-                          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                          className="w-full font-mono tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                         />
                       </div>
                       <div>
-                        <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                        <label className="block font-sans text-secundario text-tinta mb-1.5">
                           Prop. oxidante (1:X)
                         </label>
                         <input
@@ -2051,11 +2071,11 @@ export default function ConfiguracionPreciosPage() {
                           step={0.5}
                           value={proporcionOxidante}
                           onChange={(e) => setProporcionOxidante(Number(e.target.value) || 0)}
-                          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                          className="w-full font-mono tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                         />
                       </div>
                       <div>
-                        <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                        <label className="block font-sans text-secundario text-tinta mb-1.5">
                           Insumos fijos ($)
                         </label>
                         <input
@@ -2064,14 +2084,14 @@ export default function ConfiguracionPreciosPage() {
                           step={500}
                           value={insumosFijos}
                           onChange={(e) => setInsumosFijos(Number(e.target.value) || 0)}
-                          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
+                          className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                         />
                       </div>
                     </div>
                   </>
                 ) : (
                   <div>
-                    <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <label className="block font-sans text-secundario text-tinta mb-1.5">
                       Costo estimado de insumos o kit por servicio ($ COP)
                     </label>
                     <input
@@ -2081,9 +2101,9 @@ export default function ConfiguracionPreciosPage() {
                       value={insumosFijos}
                       onChange={(e) => setInsumosFijos(Number(e.target.value) || 0)}
                       placeholder="0"
-                      className="w-full max-w-sm min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
+                      className="w-full max-w-sm tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     />
-                    <p className="m-0 mt-1.5 text-xs text-[#71717A] leading-relaxed">
+                    <p className="m-0 mt-1.5 text-secundario text-tinta-2">
                       Opcional. Si lo dejas en $0, el servicio se cotiza sobre su tarifa base limpia y puedes afinarlo cuando quieras.
                     </p>
                   </div>
@@ -2104,14 +2124,14 @@ export default function ConfiguracionPreciosPage() {
               </section>
             )}
 
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+            <section className="bg-lienzo rounded-tarjeta border border-borde p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                    <Package size={17} className="text-[#111111]" />
+                  <div className="w-10 h-10 rounded-control bg-neutro border border-borde flex items-center justify-center shrink-0">
+                    <Package size={17} className="text-tinta" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                    <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                       {hairClinical.packActivo
                         ? 'Catálogo químico ($/g y $/ml)'
                         : 'Catálogo de insumos del estudio'}
@@ -2123,16 +2143,16 @@ export default function ConfiguracionPreciosPage() {
                     type="button"
                     onClick={() => setImportadorCsv('insumos')}
                     disabled={cargando}
-                    className="min-h-[40px] px-3.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                   >
-                    <FileUp size={13} /> Importar CSV
+                    <FileUp size={16} aria-hidden="true" /> Importar CSV
                   </button>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Nombre del insumo
                   </label>
                   <input
@@ -2140,11 +2160,11 @@ export default function ConfiguracionPreciosPage() {
                     value={prodNombre}
                     onChange={(e) => setProdNombre(e.target.value)}
                     placeholder={ESPECIALIDADES[verticalOrg].ejemplos.insumo}
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Marca comercial
                   </label>
                   <input
@@ -2152,13 +2172,13 @@ export default function ConfiguracionPreciosPage() {
                     value={prodMarca}
                     onChange={(e) => setProdMarca(e.target.value)}
                     placeholder={ESPECIALIDADES[verticalOrg].ejemplos.marca}
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
               </div>
 
               <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                <span className="block font-sans text-secundario text-tinta mb-1.5">
                   Tipo de insumo
                 </span>
                 <div className="flex flex-wrap gap-2">
@@ -2169,11 +2189,8 @@ export default function ConfiguracionPreciosPage() {
                         key={`${t.valor}-${t.etiqueta}`}
                         type="button"
                         onClick={() => setProdTipo(t.valor)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
+                        aria-pressed={active}
+                        className={claseChipOpcion(active)}
                       >
                         {t.etiqueta}
                       </button>
@@ -2184,10 +2201,10 @@ export default function ConfiguracionPreciosPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Unidad de medida
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro">
                     {(
                       [
                         { v: 'g', label: 'g' },
@@ -2202,11 +2219,7 @@ export default function ConfiguracionPreciosPage() {
                           type="button"
                           onClick={() => setProdUnidad(v)}
                           aria-pressed={active}
-                          className={`min-h-[46px] rounded-xl font-mono text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
-                          }`}
+                          className={claseSegmento(active)}
                         >
                           {label}
                         </button>
@@ -2216,7 +2229,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
 
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Presentación ({prodUnidad})
                   </label>
                   <input
@@ -2225,12 +2238,12 @@ export default function ConfiguracionPreciosPage() {
                     value={prodCantidad}
                     onChange={(e) => setProdCantidad(e.target.value)}
                     placeholder="Ej. 15"
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm font-bold text-[#111111] tabular-nums"
+                    className="w-full font-mono tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Costo envase ($ COP)
                   </label>
                   <input
@@ -2240,23 +2253,25 @@ export default function ConfiguracionPreciosPage() {
                     value={prodCosto}
                     onChange={(e) => setProdCosto(e.target.value)}
                     placeholder="Ej. 28000"
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
+                    className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-between items-center flex-wrap gap-3 p-4 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
-                <span className="text-xs font-semibold text-[#52525B]">
+              <div className="flex justify-between items-center flex-wrap gap-3 p-4 rounded-tarjeta bg-bento border border-borde">
+                <span className="text-secundario text-tinta-2">
                   Costo unitario calculado:{' '}
-                  <strong className="font-mono text-sm font-bold text-[#111111] tabular-nums">
+                  <strong className="text-cuerpo font-semibold text-tinta tabular-nums">
                     {formatearPrecioCop(costoUnitarioPreview)} / {prodUnidad}
                   </strong>
                 </span>
+                {/* Si arriba se editan los insumos de un servicio, esa es la acción coral. */}
                 <Btn
                   size="md"
-                  variant="primary"
+                  variant={servicioActual ? 'outline' : 'primary'}
                   disabled={guardandoProd}
                   onClick={handleAgregarProducto}
+                  icon={<Plus size={18} aria-hidden="true" />}
                 >
                   Agregar insumo
                 </Btn>
@@ -2265,9 +2280,10 @@ export default function ConfiguracionPreciosPage() {
               {errorRestriccionProd && (
                 <div
                   role="alert"
-                  className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626]"
+                  className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
                 >
-                  {errorRestriccionProd}
+                  <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                  <span>{errorRestriccionProd}</span>
                 </div>
               )}
 
@@ -2282,11 +2298,11 @@ export default function ConfiguracionPreciosPage() {
                       return (
                         <div
                           key={p.id}
-                          className="p-4 rounded-xl bg-[#FAFAFA] border border-[#111111] space-y-3"
+                          className="p-4 rounded-tarjeta bg-bento border border-borde-control space-y-3"
                         >
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                              <label className="block font-sans text-secundario text-tinta mb-1">
                                 Nombre del insumo
                               </label>
                               <input
@@ -2296,11 +2312,11 @@ export default function ConfiguracionPreciosPage() {
                                   setEditProdNombre(e.target.value);
                                   if (errorEditProd) setErrorEditProd(null);
                                 }}
-                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-semibold text-[#111111]"
+                                className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                               />
                             </div>
                             <div>
-                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                              <label className="block font-sans text-secundario text-tinta mb-1">
                                 Marca comercial
                               </label>
                               <input
@@ -2310,14 +2326,14 @@ export default function ConfiguracionPreciosPage() {
                                   setEditProdMarca(e.target.value);
                                   if (errorEditProd) setErrorEditProd(null);
                                 }}
-                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs text-[#111111]"
+                                className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                               />
                             </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                              <label className="block font-sans text-secundario text-tinta mb-1">
                                 Unidad
                               </label>
                               <select
@@ -2325,7 +2341,7 @@ export default function ConfiguracionPreciosPage() {
                                 onChange={(e) =>
                                   setEditProdUnidad(e.target.value as 'g' | 'ml' | 'unidad')
                                 }
-                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white font-mono text-xs font-bold text-[#111111]"
+                                className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                               >
                                 <option value="g">g (gramos)</option>
                                 <option value="ml">ml (mililitros)</option>
@@ -2333,7 +2349,7 @@ export default function ConfiguracionPreciosPage() {
                               </select>
                             </div>
                             <div>
-                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                              <label className="block font-sans text-secundario text-tinta mb-1">
                                 Presentación ({editProdUnidad})
                               </label>
                               <input
@@ -2341,11 +2357,11 @@ export default function ConfiguracionPreciosPage() {
                                 min={1}
                                 value={editProdCantidad}
                                 onChange={(e) => setEditProdCantidad(e.target.value)}
-                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white font-mono text-xs font-bold text-[#111111] tabular-nums"
+                                className="w-full font-mono tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                               />
                             </div>
                             <div>
-                              <label className="block font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+                              <label className="block font-sans text-secundario text-tinta mb-1">
                                 Costo compra ($ COP)
                               </label>
                               <input
@@ -2354,7 +2370,7 @@ export default function ConfiguracionPreciosPage() {
                                 step={500}
                                 value={editProdCosto}
                                 onChange={(e) => setEditProdCosto(e.target.value)}
-                                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-bold text-[#111111] tabular-nums"
+                                className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                               />
                             </div>
                           </div>
@@ -2362,9 +2378,10 @@ export default function ConfiguracionPreciosPage() {
                           {errorEditProd && (
                             <div
                               role="alert"
-                              className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626]"
+                              className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
                             >
-                              {errorEditProd}
+                              <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                              <span>{errorEditProd}</span>
                             </div>
                           )}
 
@@ -2374,9 +2391,9 @@ export default function ConfiguracionPreciosPage() {
                                 type="button"
                                 disabled={ocupadoProd}
                                 onClick={handleGuardarEdicionProducto}
-                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                               >
-                                <Check size={14} />
+                                <Check size={16} aria-hidden="true" />
                                 <span>Guardar cambios</span>
                               </button>
                               <button
@@ -2386,7 +2403,7 @@ export default function ConfiguracionPreciosPage() {
                                   setEditProdId(null);
                                   setErrorEditProd(null);
                                 }}
-                                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                                className={CLASE_BOTON_FANTASMA}
                               >
                                 Cancelar
                               </button>
@@ -2395,9 +2412,9 @@ export default function ConfiguracionPreciosPage() {
                               type="button"
                               disabled={ocupadoProd}
                               onClick={() => handleToggleActivoProducto(p)}
-                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#B45309] inline-flex items-center gap-1 cursor-pointer"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              <Archive size={13} />
+                              <Archive size={16} aria-hidden="true" />
                               <span>{p.activo ? 'Desactivar insumo' : 'Reactivar insumo'}</span>
                             </button>
                           </div>
@@ -2411,26 +2428,24 @@ export default function ConfiguracionPreciosPage() {
                     return (
                       <div
                         key={p.id}
-                        className={`rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] ${
-                          !p.activo ? 'opacity-65' : ''
-                        }`}
+                        className="rounded-tarjeta bg-lienzo border border-borde"
                       >
                         <div className="flex flex-wrap justify-between items-center gap-3 p-3.5">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-bold text-[#111111] truncate">
+                              <span className="text-secundario font-semibold text-tinta truncate">
                                 {p.nombre}
                                 {p.marca ? (
-                                  <span className="font-normal text-[#52525B]"> · {p.marca}</span>
+                                  <span className="font-normal text-tinta-2"> · {p.marca}</span>
                                 ) : null}
                               </span>
                               {!p.activo && (
-                                <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#52525B]">
+                                <ChipAire tono="neutro" icono={Archive}>
                                   Archivado
-                                </span>
+                                </ChipAire>
                               )}
                             </div>
-                            <div className="text-xs text-[#71717A] tabular-nums mt-0.5">
+                            <div className="text-secundario text-tinta-2 tabular-nums mt-0.5">
                               Presentación:{' '}
                               <span className="font-mono font-semibold">
                                 {p.presentacionCantidad}
@@ -2441,7 +2456,7 @@ export default function ConfiguracionPreciosPage() {
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-xs font-semibold tabular-nums">
+                            <span className="text-secundario font-semibold text-tinta tabular-nums whitespace-nowrap">
                               {formatearPrecioCop(unitario)} / {p.unidad}
                             </span>
                             {historial.length > 0 && (
@@ -2450,9 +2465,9 @@ export default function ConfiguracionPreciosPage() {
                                 onClick={() => setHistorialAbiertoId(historialAbierto ? null : p.id)}
                                 aria-expanded={historialAbierto}
                                 aria-label={`Historial de precio de compra de ${p.nombre}`}
-                                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                                className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                               >
-                                <History size={13} />
+                                <History size={16} aria-hidden="true" />
                                 <span className="tabular-nums">Historial ({historial.length})</span>
                               </button>
                             )}
@@ -2461,9 +2476,9 @@ export default function ConfiguracionPreciosPage() {
                               disabled={ocupadoProd}
                               onClick={() => iniciarEdicionProducto(p)}
                               aria-label={`Editar ${p.nombre}`}
-                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              <Edit3 size={13} />
+                              <Edit3 size={16} aria-hidden="true" />
                               <span>Editar</span>
                             </button>
                             <button
@@ -2471,17 +2486,21 @@ export default function ConfiguracionPreciosPage() {
                               disabled={ocupadoProd}
                               onClick={() => handleToggleActivoProducto(p)}
                               aria-label={p.activo ? `Desactivar ${p.nombre}` : `Reactivar ${p.nombre}`}
-                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              {p.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
+                              {p.activo ? (
+                                <Archive size={16} aria-hidden="true" />
+                              ) : (
+                                <RotateCcw size={16} aria-hidden="true" />
+                              )}
                               <span>{p.activo ? 'Archivar' : 'Activar'}</span>
                             </button>
                           </div>
                         </div>
 
                         {historialAbierto && (
-                          <div className="border-t border-[#E4E4E7] px-3.5 py-3 space-y-2">
-                            <p className="m-0 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                          <div className="border-t border-borde px-3.5 py-3 space-y-2">
+                            <p className="m-0 text-secundario font-semibold text-tinta">
                               Historial de precio de compra
                             </p>
                             <ul className="m-0 p-0 list-none space-y-1.5">
@@ -2490,22 +2509,22 @@ export default function ConfiguracionPreciosPage() {
                                 return (
                                   <li
                                     key={mov.id}
-                                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs"
+                                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-secundario"
                                   >
-                                    <span className="text-[#52525B] tabular-nums">
+                                    <span className="text-tinta-2 tabular-nums">
                                       {formatDate(mov.createdAt)}
                                     </span>
-                                    <span className="font-semibold text-[#111111] tabular-nums">
+                                    <span className="font-semibold text-tinta tabular-nums">
                                       {formatearPrecioCop(mov.precioCompraAnterior)} →{' '}
                                       {formatearPrecioCop(mov.precioCompraNuevo)}
                                       {variacion && (
-                                        <span className="font-normal text-[#71717A]">
+                                        <span className="font-normal text-tinta-2">
                                           {' '}
                                           ({variacion})
                                         </span>
                                       )}
                                     </span>
-                                    <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                                    <span className="font-mono text-codigo text-tinta-2 tabular-nums">
                                       {formatearPresentacionInsumo(
                                         mov.presentacionCantidad,
                                         mov.unidad
@@ -2515,7 +2534,7 @@ export default function ConfiguracionPreciosPage() {
                                 );
                               })}
                             </ul>
-                            <p className="m-0 text-[11px] text-[#71717A]">
+                            <p className="m-0 text-leyenda text-tinta-2">
                               Cada cambio de costo queda registrado; no se edita ni se borra.
                             </p>
                           </div>
@@ -2531,17 +2550,17 @@ export default function ConfiguracionPreciosPage() {
 
         {pestana === 'comisiones' && (
           <div className="space-y-5">
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+            <section className="bg-lienzo rounded-tarjeta border border-borde p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                  <Users size={17} className="text-[#111111]" />
+                <div className="w-10 h-10 rounded-control bg-neutro border border-borde flex items-center justify-center shrink-0">
+                  <Users size={17} className="text-tinta" />
                 </div>
                 <div>
-                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                  <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                     Equipo de especialistas
                   </h2>
                   {resumenEquipo && (
-                    <p className="m-0 text-xs text-[#52525B] tabular-nums">
+                    <p className="m-0 text-secundario text-tinta-2 tabular-nums">
                       {describirCupoEspecialistas(resumenEquipo.cupo)}
                     </p>
                   )}
@@ -2550,7 +2569,7 @@ export default function ConfiguracionPreciosPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2.5 items-end">
                 <label className="block min-w-0">
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Nombre
                   </span>
                   <input
@@ -2559,11 +2578,11 @@ export default function ConfiguracionPreciosPage() {
                     value={nuevaEstilistaNombre}
                     onChange={(e) => setNuevaEstilistaNombre(e.target.value)}
                     placeholder="Nombre del especialista"
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111] placeholder-[#71717A]"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </label>
                 <label className="block min-w-0">
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     WhatsApp
                   </span>
                   <input
@@ -2572,17 +2591,17 @@ export default function ConfiguracionPreciosPage() {
                     value={nuevaEstilistaTelefono}
                     onChange={(e) => setNuevaEstilistaTelefono(e.target.value)}
                     placeholder="300 123 4567"
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white font-mono text-sm tabular-nums text-[#111111] placeholder-[#71717A]"
+                    className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </label>
                 <label className="block min-w-0">
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Cuenta de acceso
                   </span>
                   <select
                     value={nuevaEstilistaMemberId}
                     onChange={(e) => setNuevaEstilistaMemberId(e.target.value)}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm text-[#111111]"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   >
                     <option value="">Sin cuenta vinculada (solo nómina)</option>
                     <option value={CUENTA_INVITAR_POR_CORREO}>Invitar por correo al guardar…</option>
@@ -2601,9 +2620,9 @@ export default function ConfiguracionPreciosPage() {
                   type="button"
                   disabled={guardandoEstilista}
                   onClick={handleAgregarEstilista}
-                  className="min-h-[46px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer border-none transition-colors disabled:opacity-50 whitespace-nowrap"
+                  className={CLASE_BOTON_SECUNDARIO}
                 >
-                  <Plus size={14} />
+                  <Plus size={18} aria-hidden="true" />
                   <span>{guardandoEstilista ? 'Agregando…' : 'Agregar especialista'}</span>
                 </button>
               </div>
@@ -2620,29 +2639,37 @@ export default function ConfiguracionPreciosPage() {
                       return (
                         <div
                           key={e.id}
-                          className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#111111] space-y-2.5"
+                          className="p-3.5 rounded-tarjeta bg-bento border border-borde-control space-y-2.5"
                         >
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                            <input
-                              type="text"
-                              maxLength={80}
-                              value={editEstNombre}
-                              onChange={(ev) => setEditEstNombre(ev.target.value)}
-                              placeholder="Nombre del especialista"
-                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#111111]"
-                            />
-                            <input
-                              type="tel"
-                              maxLength={32}
-                              value={editEstTelefono}
-                              onChange={(ev) => setEditEstTelefono(ev.target.value)}
-                              placeholder="WhatsApp (ej. 300 123 4567)"
-                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] font-mono text-xs tabular-nums text-[#111111]"
-                            />
+                            <label className="block min-w-0">
+                              <span className={CLASE_ETIQUETA_CAMPO}>Nombre</span>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={editEstNombre}
+                                onChange={(ev) => setEditEstNombre(ev.target.value)}
+                                placeholder="Nombre del especialista"
+                                className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
+                              />
+                            </label>
+                            <label className="block min-w-0">
+                              <span className={CLASE_ETIQUETA_CAMPO}>WhatsApp</span>
+                              <input
+                                type="tel"
+                                maxLength={32}
+                                value={editEstTelefono}
+                                onChange={(ev) => setEditEstTelefono(ev.target.value)}
+                                placeholder="300 123 4567"
+                                className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
+                              />
+                            </label>
+                            <label className="block min-w-0">
+                            <span className={CLASE_ETIQUETA_CAMPO}>Cuenta de acceso</span>
                             <select
                               value={editEstMemberId}
                               onChange={(ev) => setEditEstMemberId(ev.target.value)}
-                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#111111]"
+                              className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                             >
                               <option value="">Sin cuenta vinculada</option>
                               {cuentasDeAcceso.map((m) => {
@@ -2664,15 +2691,16 @@ export default function ConfiguracionPreciosPage() {
                                 );
                               })}
                             </select>
+                            </label>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
                               disabled={ocupadoEst}
                               onClick={handleGuardarEdicionEstilista}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer border-none"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              <Check size={13} />
+                              <Check size={16} aria-hidden="true" />
                               <span>Guardar cambios</span>
                             </button>
                             <button
@@ -2684,7 +2712,7 @@ export default function ConfiguracionPreciosPage() {
                                 setEditEstTelefono('');
                                 setEditEstMemberId('');
                               }}
-                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                              className={CLASE_BOTON_FANTASMA}
                             >
                               Cancelar
                             </button>
@@ -2696,40 +2724,36 @@ export default function ConfiguracionPreciosPage() {
                     return (
                       <div
                         key={e.id}
-                        className={`p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2 ${
-                          !e.activo ? 'opacity-65' : ''
-                        }`}
+                        className="min-h-16 p-3 rounded-tarjeta bg-lienzo border border-borde flex flex-wrap items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                            <span className="text-secundario font-semibold text-tinta truncate">
                               {e.nombre}
                             </span>
                             {!e.activo && (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]">
+                              <ChipAire tono="neutro" icono={UserX}>
                                 Inactivo
-                              </span>
+                              </ChipAire>
                             )}
                             {miembroVinculado && (
-                              <span className="px-2 py-0.5 rounded-md bg-white border border-[#E4E4E7] text-[10px] font-semibold text-[#111111]">
+                              <ChipAire tono="neutro" icono={KeyRound}>
                                 Cuenta vinculada: {miembroVinculado.displayLabel}
-                              </span>
+                              </ChipAire>
                             )}
-                            {!miembroVinculado && invitacionAbierta && (
-                              <span
-                                className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold tabular-nums ${
-                                  invitacionAbierta.vencida
-                                    ? 'bg-[#FEF2F2] border-[#DC2626]/30 text-[#DC2626]'
-                                    : 'bg-[#FFFBEB] border-[#B45309]/30 text-[#B45309]'
-                                }`}
-                              >
-                                {invitacionAbierta.vencida
-                                  ? 'Invitación vencida'
-                                  : `Invitación pendiente · vence ${formatDate(invitacionAbierta.expiresAt)}`}
-                              </span>
-                            )}
+                            {!miembroVinculado &&
+                              invitacionAbierta &&
+                              (invitacionAbierta.vencida ? (
+                                <ChipAire tono="neutro" icono={Clock}>
+                                  Invitación vencida
+                                </ChipAire>
+                              ) : (
+                                <ChipAire tono="aviso" icono={Clock} className="tabular-nums">
+                                  {`Invitación pendiente · vence ${formatDate(invitacionAbierta.expiresAt)}`}
+                                </ChipAire>
+                              ))}
                           </div>
-                          <div className="text-[11px] text-[#71717A] mt-0.5 font-mono tabular-nums">
+                          <div className="text-secundario text-tinta-2 mt-0.5 tabular-nums">
                             {e.telefono ? `WA: ${e.telefono}` : 'Sin WhatsApp registrado'}
                           </div>
                         </div>
@@ -2749,9 +2773,9 @@ export default function ConfiguracionPreciosPage() {
                                   },
                                 })
                               }
-                              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              <KeyRound size={13} />
+                              <KeyRound size={16} aria-hidden="true" />
                               <span>{invitacionAbierta ? 'Nuevo enlace' : 'Dar acceso'}</span>
                             </button>
                           )}
@@ -2759,18 +2783,22 @@ export default function ConfiguracionPreciosPage() {
                             type="button"
                             disabled={ocupadoEst}
                             onClick={() => iniciarEdicionEstilista(e)}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                            className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                           >
-                            <Edit3 size={13} />
+                            <Edit3 size={16} aria-hidden="true" />
                             <span>Editar</span>
                           </button>
                           <button
                             type="button"
                             disabled={ocupadoEst}
                             onClick={() => handleToggleActivoEstilista(e)}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] inline-flex items-center gap-1 cursor-pointer"
+                            className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                           >
-                            {e.activo ? <Archive size={13} /> : <RotateCcw size={13} />}
+                            {e.activo ? (
+                              <Archive size={16} aria-hidden="true" />
+                            ) : (
+                              <RotateCcw size={16} aria-hidden="true" />
+                            )}
                             <span>{e.activo ? 'Desactivar' : 'Activar'}</span>
                           </button>
                         </div>
@@ -2779,7 +2807,7 @@ export default function ConfiguracionPreciosPage() {
                   })}
                 </div>
               ) : (
-                <p className="m-0 text-xs text-[#71717A]">
+                <p className="m-0 text-secundario text-tinta-2">
                   Agrega tus especialistas para liquidar comisiones automáticamente en Finanzas.
                 </p>
               )}
@@ -2795,38 +2823,35 @@ export default function ConfiguracionPreciosPage() {
               onActualizar={recargarEquipo}
             />
 
-            <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+            <section className="bg-lienzo rounded-tarjeta border border-borde p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                  <Percent size={17} className="text-[#111111]" />
+                <div className="w-10 h-10 rounded-control bg-neutro border border-borde flex items-center justify-center shrink-0">
+                  <Percent size={17} className="text-tinta" />
                 </div>
                 <div>
-                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                  <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                     Reglas de comisión
                   </h2>
                 </div>
               </div>
-              <p className="m-0 text-xs text-[#52525B] leading-relaxed">
+              <p className="m-0 text-secundario text-tinta-2">
                 Prioridad automática: regla por especialista + servicio → por especialista → por servicio → regla general del estudio.
               </p>
-              <p className="m-0 text-xs text-[#52525B] leading-relaxed">
-                <strong className="text-[#111111]">Nueva versión</strong> reemplaza la regla desde hoy: los cobros anteriores conservan la comisión con la que se calcularon.{' '}
-                <strong className="text-[#111111]">Desactivar</strong> la cierra sin borrar su historial.
+              <p className="m-0 text-secundario text-tinta-2">
+                <strong className="text-tinta">Nueva versión</strong> reemplaza la regla desde hoy: los cobros anteriores conservan la comisión con la que se calcularon.{' '}
+                <strong className="text-tinta">Desactivar</strong> la cierra sin borrar su historial.
               </p>
 
               <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                <span className="block font-sans text-secundario text-tinta mb-1.5">
                   Especialista aplicable
                 </span>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setComEstilistaId('')}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      comEstilistaId === ''
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                    }`}
+                    aria-pressed={comEstilistaId === ''}
+                    className={claseChipOpcion(comEstilistaId === '')}
                   >
                     Todo el equipo (regla general)
                   </button>
@@ -2837,11 +2862,8 @@ export default function ConfiguracionPreciosPage() {
                         key={e.id}
                         type="button"
                         onClick={() => setComEstilistaId(e.id)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
+                        aria-pressed={active}
+                        className={claseChipOpcion(active)}
                       >
                         {e.nombre}
                       </button>
@@ -2862,10 +2884,10 @@ export default function ConfiguracionPreciosPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 <div>
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Modalidad
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro">
                     {(
                       [
                         { v: 'porcentaje', label: 'Porcentaje (%)' },
@@ -2878,11 +2900,8 @@ export default function ConfiguracionPreciosPage() {
                           key={v}
                           type="button"
                           onClick={() => setComTipo(v)}
-                          className={`min-h-[46px] px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
-                          }`}
+                          aria-pressed={active}
+                          className={claseSegmento(active)}
                         >
                           {label}
                         </button>
@@ -2892,7 +2911,7 @@ export default function ConfiguracionPreciosPage() {
                 </div>
 
                 <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <label className="block font-sans text-secundario text-tinta mb-1.5">
                     Valor ({comTipo === 'porcentaje' ? '%' : '$ COP'})
                   </label>
                   <input
@@ -2901,15 +2920,15 @@ export default function ConfiguracionPreciosPage() {
                     value={comValor}
                     onChange={(e) => setComValor(e.target.value)}
                     placeholder="Ej. 40"
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] focus:bg-white text-sm font-bold text-[#111111] tabular-nums"
+                    className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </div>
 
                 <div>
-                  <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                  <span className="block font-sans text-secundario text-tinta mb-1.5">
                     Base de liquidación
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro">
                     {(
                       [
                         { v: 'precio', label: 'Sobre cobrado' },
@@ -2925,11 +2944,8 @@ export default function ConfiguracionPreciosPage() {
                           key={v}
                           type="button"
                           onClick={() => setComBase(v)}
-                          className={`min-h-[46px] px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-[#111111] text-white border-[#111111]'
-                              : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
-                          }`}
+                          aria-pressed={active}
+                          className={claseSegmento(active)}
                         >
                           {label}
                         </button>
@@ -2955,7 +2971,7 @@ export default function ConfiguracionPreciosPage() {
                     type="button"
                     disabled={guardandoCom}
                     onClick={() => setEditComReglaId(null)}
-                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-white border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+                    className={CLASE_BOTON_FANTASMA}
                   >
                     Cancelar edición
                   </button>
@@ -2977,15 +2993,15 @@ export default function ConfiguracionPreciosPage() {
                     return (
                       <div
                         key={c.id ?? 'regla-general'}
-                        className="flex justify-between items-center gap-3 p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs"
+                        className="min-h-16 flex flex-wrap justify-between items-center gap-3 p-3.5 rounded-tarjeta bg-lienzo border border-borde text-secundario"
                       >
                         <div className="min-w-0">
-                          <strong className="text-[#111111]">{nomEst}</strong>{' '}
-                          <span className="text-[#52525B]">· {nomSrv} →</span>{' '}
-                          <span className="font-bold text-[#111111] tabular-nums">
+                          <strong className="text-tinta">{nomEst}</strong>{' '}
+                          <span className="text-tinta-2">· {nomSrv} →</span>{' '}
+                          <span className="font-semibold text-tinta tabular-nums">
                             {c.tipo === 'porcentaje' ? `${c.valor}%` : formatearPrecioCop(c.valor)}
                           </span>{' '}
-                          <span className="text-[#71717A]">
+                          <span className="text-tinta-2">
                             (
                             {c.base === 'precio_menos_producto'
                               ? hairClinical.packActivo
@@ -2994,7 +3010,7 @@ export default function ConfiguracionPreciosPage() {
                               : 'Sobre cobrado'}
                             )
                           </span>
-                          <span className="block mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                          <span className="block mt-0.5 text-secundario text-tinta-2 tabular-nums">
                             {c.id
                               ? vigenteDesde
                                 ? `Versión vigente desde ${vigenteDesde}`
@@ -3008,18 +3024,18 @@ export default function ConfiguracionPreciosPage() {
                               type="button"
                               onClick={() => iniciarEdicionReglaComision(c)}
                               aria-label="Publicar una nueva versión de esta regla"
-                              className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              <Edit3 size={13} />
+                              <Edit3 size={16} aria-hidden="true" />
                               <span>Nueva versión</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleEliminarComision(c.id!)}
                               aria-label="Desactivar regla (se conserva su historial)"
-                              className="min-h-[38px] px-2.5 rounded-lg bg-white hover:bg-[#FFFBEB] border border-[#E4E4E7] text-xs font-bold text-[#B45309] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                              className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                             >
-                              <Archive size={13} />
+                              <Archive size={16} aria-hidden="true" />
                               <span>Desactivar</span>
                             </button>
                           </div>
@@ -3031,18 +3047,18 @@ export default function ConfiguracionPreciosPage() {
               )}
             </section>
 
-            <section className="bg-white border border-[#E4E4E7] rounded-xl p-5 sm:p-6 text-[#111111] space-y-4">
+            <section className="bg-lienzo border border-borde rounded-tarjeta p-5 sm:p-6 text-tinta space-y-4">
               <div className="flex justify-between items-center gap-3">
                 <div>
-                  <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                  <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
                     Simulador de rentabilidad
                   </h2>
-                  <p className="m-0 mt-0.5 text-xs text-[#52525B]">
+                  <p className="m-0 mt-0.5 text-secundario text-tinta-2">
                     {servicioActual?.nombre ?? 'Selecciona un servicio'}
                   </p>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                  <Calculator size={18} className="text-[#111111]" />
+                <div className="w-10 h-10 rounded-control bg-neutro border border-borde flex items-center justify-center shrink-0">
+                  <Calculator size={18} className="text-tinta" />
                 </div>
               </div>
 
@@ -3056,18 +3072,15 @@ export default function ConfiguracionPreciosPage() {
               />
 
               <div>
-                <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                <span className="block font-sans text-secundario text-tinta mb-1.5">
                   Especialista
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSimEstilistaId('')}
-                    className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      simEstilistaId === ''
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                    }`}
+                    aria-pressed={simEstilistaId === ''}
+                    className={claseChipOpcion(simEstilistaId === '')}
                   >
                     Regla general del estudio
                   </button>
@@ -3078,11 +3091,8 @@ export default function ConfiguracionPreciosPage() {
                         key={e.id}
                         type="button"
                         onClick={() => setSimEstilistaId(e.id)}
-                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                        }`}
+                        aria-pressed={active}
+                        className={claseChipOpcion(active)}
                       >
                         {e.nombre}
                       </button>
@@ -3094,10 +3104,10 @@ export default function ConfiguracionPreciosPage() {
               {mostrarControlesCapilares && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <span className="block font-sans text-secundario text-tinta mb-1.5">
                       Largo
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro">
                       {CATALOGO_VARIABLES.largo.map((o) => {
                         const active = simLargo === o.valor;
                         return (
@@ -3105,11 +3115,8 @@ export default function ConfiguracionPreciosPage() {
                             key={o.valor}
                             type="button"
                             onClick={() => setSimLargo(o.valor)}
-                            className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                            }`}
+                            aria-pressed={active}
+                            className={claseSegmento(active)}
                           >
                             {o.etiqueta}
                           </button>
@@ -3119,10 +3126,10 @@ export default function ConfiguracionPreciosPage() {
                   </div>
 
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <span className="block font-sans text-secundario text-tinta mb-1.5">
                       Densidad
                     </span>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro">
                       {CATALOGO_VARIABLES.densidad.map((o) => {
                         const active = simDensidad === o.valor;
                         return (
@@ -3130,11 +3137,8 @@ export default function ConfiguracionPreciosPage() {
                             key={o.valor}
                             type="button"
                             onClick={() => setSimDensidad(o.valor)}
-                            className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                            }`}
+                            aria-pressed={active}
+                            className={claseSegmento(active)}
                           >
                             {o.etiqueta}
                           </button>
@@ -3144,10 +3148,10 @@ export default function ConfiguracionPreciosPage() {
                   </div>
 
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <span className="block font-sans text-secundario text-tinta mb-1.5">
                       Estado de la fibra
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro">
                       {CATALOGO_VARIABLES.estado.map((o) => {
                         const active = simEstado === o.valor;
                         return (
@@ -3155,11 +3159,8 @@ export default function ConfiguracionPreciosPage() {
                             key={o.valor}
                             type="button"
                             onClick={() => setSimEstado(o.valor)}
-                            className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                            }`}
+                            aria-pressed={active}
+                            className={claseSegmento(active)}
                           >
                             {o.etiqueta}
                           </button>
@@ -3169,10 +3170,10 @@ export default function ConfiguracionPreciosPage() {
                   </div>
 
                   <div>
-                    <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+                    <span className="block font-sans text-secundario text-tinta mb-1.5">
                       Porcentaje de canas
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro">
                       {CATALOGO_VARIABLES.canas.map((o) => {
                         const active = simCanas === o.valor;
                         return (
@@ -3180,11 +3181,8 @@ export default function ConfiguracionPreciosPage() {
                             key={o.valor}
                             type="button"
                             onClick={() => setSimCanas(o.valor)}
-                            className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-bold tabular-nums border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                            }`}
+                            aria-pressed={active}
+                            className={`tabular-nums ${claseSegmento(active)}`}
                           >
                             {o.etiqueta}
                           </button>
@@ -3196,24 +3194,22 @@ export default function ConfiguracionPreciosPage() {
               )}
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    Precio al público
-                  </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
+                <div className="p-3.5 rounded-tarjeta bg-bento border border-borde">
+                  <div className="text-secundario text-tinta-2">Precio al público</div>
+                  <div className="text-cifra-kpi text-tinta tabular-nums mt-1 sm:text-cifra-kpi-escritorio">
                     {formatearPrecioCop(simulacion.resPrecio.precioCalculado)}
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                <div className="p-3.5 rounded-tarjeta bg-bento border border-borde">
+                  <div className="text-secundario text-tinta-2">
                     {mostrarControlesCapilares ? 'Química estimada' : 'Insumos estimados'}
                   </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
+                  <div className="text-cifra-kpi text-tinta tabular-nums mt-1 sm:text-cifra-kpi-escritorio">
                     {formatearPrecioCop(simulacion.resCosto.costoTotal)}
                   </div>
                   {mostrarControlesCapilares && simulacion.resCosto.gramosTinte > 0 && (
-                    <div className="font-mono text-[11px] font-semibold text-[#52525B] tabular-nums mt-1">
+                    <div className="font-mono text-etiqueta font-semibold text-tinta-2 tabular-nums mt-1">
                       {simulacion.resCosto.gramosTinte}g
                       {simulacion.usaOx
                         ? ` · ${simulacion.resCosto.mlOxidanteRedondeado}ml`
@@ -3222,49 +3218,50 @@ export default function ConfiguracionPreciosPage() {
                   )}
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    Comisión especialista
-                  </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
+                <div className="p-3.5 rounded-tarjeta bg-bento border border-borde">
+                  <div className="text-secundario text-tinta-2">Comisión especialista</div>
+                  <div className="text-cifra-kpi text-tinta tabular-nums mt-1 sm:text-cifra-kpi-escritorio">
                     {formatearPrecioCop(simulacion.resComision.comision)}
                   </div>
                 </div>
 
                 <div
-                  className={`p-3.5 rounded-xl border ${
+                  className={`p-3.5 rounded-tarjeta border ${
                     simulacion.resComision.alertaMargenBajo
-                      ? 'bg-[#FFFBEB] border-[#B45309]/40'
-                      : 'bg-[#FAFAFA] border-[#E4E4E7]'
+                      ? 'bg-aviso-50 border-aviso'
+                      : 'bg-bento border-borde'
                   }`}
                 >
-                  <div className="font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    Utilidad neta del estudio
-                  </div>
-                  <div className="font-display text-xl md:text-2xl font-bold text-[#111111] tabular-nums tracking-tight mt-1">
+                  <div className="text-secundario text-tinta-2">Utilidad neta del estudio</div>
+                  <div className="text-cifra-kpi text-tinta tabular-nums mt-1 sm:text-cifra-kpi-escritorio">
                     {formatearPrecioCop(simulacion.resComision.margenSalon)}
                   </div>
                   <div
-                    className={`font-mono text-xs font-semibold tabular-nums mt-0.5 ${
+                    className={`inline-flex items-center gap-1.5 text-secundario font-semibold tabular-nums mt-0.5 ${
                       simulacion.resComision.alertaMargenBajo
-                        ? 'text-[#B45309]'
-                        : 'text-[#15803D]'
+                        ? 'text-aviso'
+                        : 'text-exito'
                     }`}
                   >
+                    {simulacion.resComision.alertaMargenBajo ? (
+                      <TriangleAlert size={16} aria-hidden="true" />
+                    ) : (
+                      <TrendingUp size={16} aria-hidden="true" />
+                    )}
                     Margen: {simulacion.resComision.margenPorcentaje}%
                   </div>
                 </div>
               </div>
 
               {simulacion.resComision.alertaMargenBajo && (
-                <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#B45309]/40 text-[#111111] text-xs leading-relaxed space-y-1">
-                  <div className="flex items-center gap-2 font-bold text-[#B45309]">
-                    <AlertTriangle size={15} /> Margen neto inferior al 20%
+                <div className="p-4 rounded-tarjeta bg-aviso-50 text-tinta text-secundario space-y-1">
+                  <div className="flex items-center gap-2 font-semibold text-aviso">
+                    <TriangleAlert size={16} aria-hidden="true" /> Margen neto inferior al 20%
                   </div>
                   {Number.isFinite(simulacion.resComision.precioSugeridoProteccion) && (
                     <div>
                       • Precio sugerido para proteger un margen mínimo del 20%:{' '}
-                      <strong className="tabular-nums text-[#111111]">
+                      <strong className="tabular-nums text-tinta">
                         {formatearPrecioCop(simulacion.resComision.precioSugeridoProteccion)}
                       </strong>
                       .
@@ -3272,7 +3269,7 @@ export default function ConfiguracionPreciosPage() {
                   )}
                   <div>
                     • Si liquidas la comisión descontando primero los insumos, al estudio le quedarían{' '}
-                    <strong className="tabular-nums text-[#111111]">
+                    <strong className="tabular-nums text-tinta">
                       {formatearPrecioCop(simulacion.resComision.margenConComisionNeta)}
                     </strong>
                     .
@@ -3281,13 +3278,14 @@ export default function ConfiguracionPreciosPage() {
               )}
 
               {mostrarControlesCapilares && simulacion.avisos.length > 0 && (
-                <div className="text-xs text-[#52525B] leading-relaxed">
+                <div className="text-secundario text-tinta-2">
                   {simulacion.avisos.map((a) => a.mensaje).join(' · ')}
                 </div>
               )}
             </section>
           </div>
         )}
+        </div>
       </main>
 
       <ModalInvitacionEquipo

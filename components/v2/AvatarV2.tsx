@@ -8,19 +8,29 @@ interface AvatarV2Props {
   nombre: string;
   tone?: AvatarTone;
   size?: AvatarSize;
-  ring?: string;
+  /** Anillo de 2 px en un color de equipo (`ring-serie-N`), opcional. */
+  ringClassName?: string;
 }
 
-const toneMap: Record<AvatarTone, { bg: string; fg: string }> = {
-  '1': { bg: '#F4F4F5', fg: '#111111' },
-  '2': { bg: '#E4E4E7', fg: '#111111' },
-  '3': { bg: '#111111', fg: '#FAFAFA' },
-  '4': { bg: '#F4F4F5', fg: '#27272A' },
+/**
+ * Avatar de iniciales · Dirección «Aire»: neutros de la paleta (sin hex
+ * sueltos) y texto en tinta; el tono 3 es la píldora en tinta con texto blanco.
+ */
+const CLASES_TONO: Record<AvatarTone, string> = {
+  '1': 'bg-neutro text-tinta',
+  '2': 'bg-borde text-tinta',
+  '3': 'bg-tinta text-white',
+  '4': 'bg-bento text-tinta border border-borde',
 };
 
-const sizeMap: Record<AvatarSize, number> = { sm: 34, md: 44, lg: 56, xl: 72 };
+const CLASES_TAMANO: Record<AvatarSize, string> = {
+  sm: 'w-[34px] h-[34px] text-etiqueta',
+  md: 'w-11 h-11 text-secundario font-semibold',
+  lg: 'w-14 h-14 text-subtitulo',
+  xl: 'w-[72px] h-[72px] text-titulo-seccion',
+};
 
-/** Auto-asigna tono editorial a partir del tipo de rizo si no se pasa explícito */
+/** Auto-asigna tono a partir del tipo de rizo si no se pasa explícito */
 export function toneFromTipoRizo(tipoRizo?: string): AvatarTone {
   if (!tipoRizo) return '1';
   const g = tipoRizo[0];
@@ -31,27 +41,14 @@ export function toneFromTipoRizo(tipoRizo?: string): AvatarTone {
   return '1';
 }
 
-export default function AvatarV2({ nombre, tone = '1', size = 'md', ring }: AvatarV2Props) {
-  const c = toneMap[tone];
-  const dim = sizeMap[size];
+export default function AvatarV2({ nombre, tone = '1', size = 'md', ringClassName }: AvatarV2Props) {
   const initials = nombre ? getInitials(nombre) : '?';
   return (
     <div
-      style={{
-        width: dim,
-        height: dim,
-        borderRadius: '50%',
-        background: c.bg,
-        color: c.fg,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontFamily: 'var(--font-display)',
-        fontWeight: 600,
-        fontSize: dim * 0.4,
-        flexShrink: 0,
-        boxShadow: ring ? `0 0 0 3px ${ring}, 0 0 0 4px #FFFFFF` : undefined,
-      }}
+      aria-hidden="true"
+      className={`rounded-full flex items-center justify-center shrink-0 tabular-nums ${CLASES_TONO[tone]} ${CLASES_TAMANO[size]} ${
+        ringClassName ? `ring-2 ring-offset-2 ring-offset-lienzo ${ringClassName}` : ''
+      }`.trim()}
     >
       {initials}
     </div>

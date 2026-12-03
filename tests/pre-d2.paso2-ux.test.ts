@@ -498,7 +498,9 @@ describe('Paso 2 · #17: micro-UI de Servicios y tarifas y botón "Hoy" en Agend
       bloque('Redondeo comercial', 'Vigencia de cotización'),
       bloque('Unidad de medida', 'Presentación ({prodUnidad})'),
     ]) {
-      expect(seccion).toContain("? 'bg-[#111111] text-white border-[#111111]'");
+      // «Aire» (§5.3): control segmentado, activo blanco con borde de control; sin relleno negro.
+      expect(seccion).toContain('claseSegmento(active)');
+      expect(seccion).not.toContain("'bg-tinta text-white");
       expect(seccion).toContain('aria-pressed={active}');
       expect(seccion).not.toContain("? 'bg-[#F4F4F5]");
     }

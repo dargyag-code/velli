@@ -206,22 +206,22 @@ export default function ModalActivarEspecialidad({
                 aria-checked={activa}
                 disabled={aplicando}
                 onClick={() => setOpcion(op.id)}
-                className={`w-full text-left p-3.5 rounded-xl border flex items-start gap-3 cursor-pointer transition-colors ${
+                className={`w-full text-left p-3.5 rounded-tarjeta border flex items-start gap-3 cursor-pointer transition-colors ${
                   activa
-                    ? 'bg-[#FAFAFA] border-[#111111]'
-                    : 'bg-white border-[#E4E4E7] hover:bg-[#FAFAFA]'
+                    ? 'bg-bento border-tinta'
+                    : 'bg-lienzo border-borde hover:bg-bento'
                 }`}
               >
                 <span
-                  className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
-                    activa ? 'bg-[#111111] border-[#111111] text-white' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]'
+                  className={`w-8 h-8 rounded-control border flex items-center justify-center shrink-0 ${
+                    activa ? 'bg-tinta border-tinta text-white' : 'bg-neutro border-borde text-tinta'
                   }`}
                 >
                   <Icono size={15} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold text-[#111111]">{op.titulo}</span>
-                  <span className="block mt-0.5 text-xs text-[#52525B] leading-relaxed">
+                  <span className="block text-secundario font-semibold text-tinta">{op.titulo}</span>
+                  <span className="block mt-0.5 text-secundario text-tinta-2">
                     {op.descripcion}
                   </span>
                 </span>
@@ -232,23 +232,23 @@ export default function ModalActivarEspecialidad({
 
         {opcion === 'agregar_recomendados' && (
           <div className="space-y-2">
-            <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+            <span className="block font-sans text-etiqueta font-semibold text-tinta-2">
               Menú popular de {nombre}
             </span>
             {servicios === null ? (
-              <div className="skeleton-shimmer h-12 w-full rounded-lg" aria-hidden />
+              <div className="skeleton-shimmer h-12 w-full rounded-control" aria-hidden />
             ) : pack.length === 0 ? (
-              <p className="m-0 text-xs text-[#71717A]">
+              <p className="m-0 text-secundario text-tinta-2">
                 Tu menú ya tiene los servicios recomendados de {nombre}.
               </p>
             ) : (
-              <div className="max-h-56 overflow-y-auto rounded-xl border border-[#E4E4E7] divide-y divide-[#F4F4F5]">
+              <div className="max-h-56 overflow-y-auto rounded-control border border-borde divide-y divide-borde">
                 {pack.map((item) => {
                   const marcado = Boolean(seleccion[item.id]);
                   return (
                     <label
                       key={item.id}
-                      className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer hover:bg-[#FAFAFA]"
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer hover:bg-bento"
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <input
@@ -258,11 +258,11 @@ export default function ModalActivarEspecialidad({
                           onChange={(e) =>
                             setSeleccion((prev) => ({ ...prev, [item.id]: e.target.checked }))
                           }
-                          className="w-4 h-4 accent-[#111111] cursor-pointer shrink-0"
+                          className="w-4 h-4 accent-tinta cursor-pointer shrink-0"
                         />
-                        <span className="text-xs font-semibold text-[#111111] truncate">{item.nombre}</span>
+                        <span className="text-secundario font-semibold text-tinta truncate">{item.nombre}</span>
                       </span>
-                      <span className="text-xs text-[#52525B] tabular-nums shrink-0">
+                      <span className="text-secundario text-tinta-2 tabular-nums shrink-0">
                         {formatearPrecioCop(item.precioBaseCop)}
                       </span>
                     </label>
@@ -274,13 +274,13 @@ export default function ModalActivarEspecialidad({
         )}
 
         {opcion === 'cambiar_giro' && (
-          <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2 text-xs text-[#52525B] leading-relaxed">
+          <div className="p-3.5 rounded-tarjeta bg-bento border border-borde space-y-2 text-secundario text-tinta-2">
             {cargandoGiro || !datosGiro ? (
-              error ? null : <div className="skeleton-shimmer h-16 w-full rounded-lg" aria-hidden />
+              error ? null : <div className="skeleton-shimmer h-16 w-full rounded-control" aria-hidden />
             ) : (
               <>
                 <p className="m-0 flex items-start gap-2">
-                  <Archive size={14} className="mt-0.5 shrink-0 text-[#111111]" />
+                  <Archive size={14} className="mt-0.5 shrink-0 text-tinta" />
                   <span>
                     {datosGiro.plan.serviciosArchivar.length > 0
                       ? `Se archivan ${contarConPlural(datosGiro.plan.serviciosArchivar.length, 'servicio sin cobros', 'servicios sin cobros')}: ${listaCorta(datosGiro.plan.serviciosArchivar.map((s) => s.nombre))}.`
@@ -289,7 +289,7 @@ export default function ModalActivarEspecialidad({
                 </p>
                 {datosGiro.plan.serviciosConCobros.length > 0 && (
                   <p className="m-0 flex items-start gap-2">
-                    <Check size={14} className="mt-0.5 shrink-0 text-[#15803D]" />
+                    <Check size={14} className="mt-0.5 shrink-0 text-exito" />
                     <span>
                       Siguen activos {contarConPlural(datosGiro.plan.serviciosConCobros.length, 'servicio', 'servicios')} con cobros o por cobrar:{' '}
                       {listaCorta(datosGiro.plan.serviciosConCobros.map((s) => s.nombre))}. Puedes archivarlos tú desde Servicios y tarifas.
@@ -297,7 +297,7 @@ export default function ModalActivarEspecialidad({
                   </p>
                 )}
                 <p className="m-0 flex items-start gap-2">
-                  <Archive size={14} className="mt-0.5 shrink-0 text-[#111111]" />
+                  <Archive size={14} className="mt-0.5 shrink-0 text-tinta" />
                   <span>
                     {datosGiro.plan.insumosArchivar.length > 0
                       ? `Se archivan ${contarConPlural(datosGiro.plan.insumosArchivar.length, 'insumo semilla sin uso', 'insumos semilla sin uso')}: ${listaCorta(datosGiro.plan.insumosArchivar.map((p) => p.nombre), 3)}.`
@@ -305,14 +305,14 @@ export default function ModalActivarEspecialidad({
                   </span>
                 </p>
                 <p className="m-0 flex items-start gap-2">
-                  <PlusCircle size={14} className="mt-0.5 shrink-0 text-[#111111]" />
+                  <PlusCircle size={14} className="mt-0.5 shrink-0 text-tinta" />
                   <span>
                     {pack.length > 0
                       ? `Se agregan ${contarConPlural(pack.length, 'servicio', 'servicios')} del menú popular de ${nombre}.`
                       : `Tu menú ya tiene los servicios recomendados de ${nombre}.`}
                   </span>
                 </p>
-                <p className="m-0 pt-1 border-t border-[#E4E4E7] text-[11px] text-[#71717A]">
+                <p className="m-0 pt-1 border-t border-borde text-leyenda text-tinta-2">
                   Nada se borra: lo archivado se reactiva cuando quieras y tus cobros, precios y compras quedan intactos.
                 </p>
               </>
@@ -323,7 +323,7 @@ export default function ModalActivarEspecialidad({
         {error && (
           <div
             role="alert"
-            className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] text-xs font-medium leading-relaxed"
+            className="p-3 rounded-tarjeta bg-error-50 border border-error text-error text-secundario font-medium"
           >
             {error}
           </div>
@@ -334,7 +334,7 @@ export default function ModalActivarEspecialidad({
             type="button"
             disabled={aplicando}
             onClick={onCerrar}
-            className="min-h-[44px] px-4 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-bold text-[#52525B] cursor-pointer"
+            className="min-h-[44px] px-4 rounded-control bg-lienzo hover:bg-bento border border-borde-control text-secundario font-semibold text-tinta-2 cursor-pointer"
           >
             Cancelar
           </button>
@@ -346,7 +346,7 @@ export default function ModalActivarEspecialidad({
               (opcion === 'cambiar_giro' && (cargandoGiro || !datosGiro))
             }
             onClick={() => void aplicar()}
-            className="min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer border-none"
+            className="min-h-[44px] px-4 rounded-control bg-lienzo hover:bg-bento text-tinta text-secundario font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:bg-bento disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed border border-borde-control"
           >
             <Check size={14} />
             <span>{aplicando ? 'Aplicando…' : textoBoton}</span>

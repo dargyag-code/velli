@@ -3,8 +3,17 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Check, ArrowLeft, Sparkles, ShieldAlert, FileText, UserPlus } from 'lucide-react';
+import { ArrowLeft, Calculator, Check, CircleAlert, FileText, ShieldAlert } from 'lucide-react';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
+import Input from '@/components/ui/Input';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO_BLOQUE,
+  CLASE_ETIQUETA_CAMPO,
+  CLASE_TITULO_SECCION,
+  claseSegmento,
+} from '@/components/aire/clases';
 import { createClienta } from '@/lib/db';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { Clienta } from '@/lib/types';
@@ -12,6 +21,8 @@ import { generateId, todayISO } from '@/lib/utils';
 import { showToast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
 import { obtenerOrganizacionActivaPanel, type OrganizacionPanelResumen } from '@/lib/vitrina';
+
+const MENSAJE_NOMBRE_OBLIGATORIO = 'El nombre del cliente es obligatorio';
 
 export default function NuevaClientaPage() {
   const router = useRouter();
@@ -33,7 +44,8 @@ export default function NuevaClientaPage() {
   const [medicamentos, setMedicamentos] = useState('');
 
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [errorNombre, setErrorNombre] = useState('');
+  const [errorGuardado, setErrorGuardado] = useState('');
 
   useEffect(() => {
     obtenerOrganizacionActivaPanel()
@@ -43,10 +55,11 @@ export default function NuevaClientaPage() {
 
   const guardarClienta = async (irDirectoACotizar: boolean) => {
     if (!nombre.trim()) {
-      setError('El nombre del cliente es obligatorio');
+      setErrorNombre(MENSAJE_NOMBRE_OBLIGATORIO);
       return;
     }
-    setError('');
+    setErrorNombre('');
+    setErrorGuardado('');
     setSaving(true);
     try {
       const nueva: Clienta = {
@@ -73,7 +86,7 @@ export default function NuevaClientaPage() {
       }
     } catch (e) {
       console.error('[clientas.create]', e);
-      setError(friendlyError(e));
+      setErrorGuardado(friendlyError(e));
       showToast('No se pudo guardar el cliente', 'error');
     } finally {
       setSaving(false);
@@ -81,134 +94,116 @@ export default function NuevaClientaPage() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-[#111111] font-sans pb-16">
+    <div className="min-h-screen bg-lienzo text-tinta pb-16">
+      {/* «Guardar y cotizar» es la acción coral de la vista: la cabecera va en secundario. */}
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role ?? null}
         verticalOrganizacion={orgActiva?.vertical ?? null}
         verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
+        accionPrimariaEnPagina
       />
 
-      <div className="border-b border-[#E4E4E7] px-4 sm:px-6 py-4">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/clientas"
-              aria-label="Volver a clientes"
-              className="min-w-[44px] min-h-[44px] rounded-full bg-white border border-[#E4E4E7] text-[#111111] hover:bg-[#F4F4F5] flex items-center justify-center transition-colors shrink-0 no-underline"
-            >
-              <ArrowLeft size={18} />
-            </Link>
-            <div className="min-w-0">
-              <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111] truncate">
-                Registrar cliente
-              </h1>
-            </div>
+      <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 space-y-5">
+        {/* Cabecera contextual */}
+        <div className="flex items-start gap-2">
+          <Link
+            href="/clientas"
+            aria-label="Volver a clientes"
+            className="w-11 h-11 -ml-2 shrink-0 rounded-control inline-flex items-center justify-center text-tinta hover:bg-neutro transition-colors no-underline"
+          >
+            <ArrowLeft size={20} aria-hidden="true" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="m-0 text-titulo-pagina text-tinta">Nuevo cliente</h1>
+            <p className="m-0 mt-1 text-secundario text-tinta-2">
+              {hairClinical.packActivo
+                ? 'Datos de contacto y salud capilar'
+                : 'Datos de contacto y notas'}
+            </p>
           </div>
-
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-semibold">
-            <UserPlus size={13} />{' '}
-            {hairClinical.packActivo ? 'Datos de contacto y salud capilar' : 'Datos de contacto y notas'}
-          </span>
         </div>
-      </div>
 
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-5">
         {/* ── 1. Datos de contacto ──────────────────────────────────────── */}
-        <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
-          <div>
-            <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
-              Datos de contacto
-            </h2>
-          </div>
+        <section className={`${CLASE_BENTO} space-y-4`} aria-labelledby="nueva-contacto">
+          <h2 id="nueva-contacto" className={CLASE_TITULO_SECCION}>
+            Datos de contacto
+          </h2>
 
-          <div>
-            <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-              Nombre completo *
-            </label>
-            <input
-              type="text"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              placeholder="Ej. Valentina Gómez / Andrés Mejía"
-              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
+          <Input
+            id="nueva-nombre"
+            label="Nombre completo"
+            required
+            autoComplete="name"
+            value={nombre}
+            onChange={(e) => {
+              setNombre(e.target.value);
+              if (errorNombre && e.target.value.trim()) setErrorNombre('');
+            }}
+            placeholder="Ej. Valentina Gómez / Andrés Mejía"
+            error={errorNombre || undefined}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              id="nueva-telefono"
+              label="WhatsApp / Celular"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={telefono}
+              onChange={(e) => setTelefono(e.target.value)}
+              placeholder="+57 300 123 4567"
+              className="tabular-nums"
+            />
+            <Input
+              id="nueva-edad"
+              label="Edad (opcional)"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={120}
+              value={edad}
+              onChange={(e) => setEdad(e.target.value)}
+              placeholder="Años"
+              className="tabular-nums"
             />
           </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#B45309]/40 text-xs font-semibold text-[#B45309]"
-            >
-              {error}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                WhatsApp / Celular
-              </label>
-              <input
-                type="tel"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                placeholder="+57 300 123 4567"
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                Edad (opcional)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={120}
-                value={edad}
-                onChange={(e) => setEdad(e.target.value)}
-                placeholder="Años"
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-              Correo electrónico (opcional)
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="cliente@ejemplo.co"
-              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
-            />
-          </div>
+          <Input
+            id="nueva-email"
+            label="Correo electrónico (opcional)"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="cliente@ejemplo.co"
+          />
         </section>
 
         {/* ── 2. Bloque clínico capilar (solo hair_studio) vs. Sensibilidades y Notas (todas) ── */}
         {hairClinical.packActivo ? (
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-2">
+          <section className={`${CLASE_BENTO} space-y-4`} aria-labelledby="nueva-salud">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert size={20} aria-hidden="true" className="text-tinta shrink-0 mt-0.5" />
               <div>
-                <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                <h2 id="nueva-salud" className={CLASE_TITULO_SECCION}>
                   Antecedentes y salud capilar
                 </h2>
-                <p className="m-0 mt-0.5 text-xs text-[#52525B]">
+                <p className="m-0 mt-0.5 text-secundario text-tinta-2">
                   Se sincronizan automáticamente al cotizar procedimientos químicos.
                 </p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#B45309]/25 flex items-center justify-center shrink-0">
-                <ShieldAlert size={18} className="text-[#B45309]" />
               </div>
             </div>
 
             <div>
-              <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
+              <span id="nueva-embarazo" className={CLASE_ETIQUETA_CAMPO}>
                 ¿Embarazo o lactancia?
               </span>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div
+                role="group"
+                aria-labelledby="nueva-embarazo"
+                className="grid grid-cols-2 gap-1 p-1 rounded-control bg-neutro"
+              >
                 {(
                   [
                     { v: false, label: 'No' },
@@ -220,12 +215,9 @@ export default function NuevaClientaPage() {
                     <button
                       key={String(v)}
                       type="button"
+                      aria-pressed={activo}
                       onClick={() => setEmbarazo(v)}
-                      className={`min-h-[46px] py-2.5 px-4 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                        activo
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                      }`}
+                      className={claseSegmento(activo)}
                     >
                       {label}
                     </button>
@@ -235,22 +227,23 @@ export default function NuevaClientaPage() {
             </div>
 
             <div>
-              <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-2">
+              <span id="nueva-estres" className={CLASE_ETIQUETA_CAMPO}>
                 Nivel de estrés reportado
               </span>
-              <div className="grid grid-cols-3 gap-2">
+              <div
+                role="group"
+                aria-labelledby="nueva-estres"
+                className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro"
+              >
                 {(['bajo', 'medio', 'alto'] as const).map((nivel) => {
                   const activo = nivelEstres === nivel;
                   return (
                     <button
                       key={nivel}
                       type="button"
+                      aria-pressed={activo}
                       onClick={() => setNivelEstres(activo ? '' : nivel)}
-                      className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                        activo
-                          ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
-                          : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                      }`}
+                      className={claseSegmento(activo)}
                     >
                       {nivel.charAt(0).toUpperCase() + nivel.slice(1)}
                     </button>
@@ -259,115 +252,92 @@ export default function NuevaClientaPage() {
               </div>
             </div>
 
-            <div>
-              <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                Alergias o sensibilidad química
-              </label>
-              <input
-                type="text"
-                value={alergias}
-                onChange={(e) => setAlergias(e.target.value)}
-                placeholder="Opcional — ej. PPD, amoníaco, persulfatos…"
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
+            <Input
+              id="nueva-alergias"
+              label="Alergias o sensibilidad química"
+              value={alergias}
+              onChange={(e) => setAlergias(e.target.value)}
+              placeholder="Opcional — ej. PPD, amoníaco, persulfatos…"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                id="nueva-condiciones"
+                label="Condiciones relevantes"
+                value={condicionesMedicas}
+                onChange={(e) => setCondicionesMedicas(e.target.value)}
+                placeholder="Dermatitis, sensibilidad, etc."
               />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Condiciones relevantes
-                </label>
-                <input
-                  type="text"
-                  value={condicionesMedicas}
-                  onChange={(e) => setCondicionesMedicas(e.target.value)}
-                  placeholder="Dermatitis, sensibilidad, etc."
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Medicamentos o notas adicionales
-                </label>
-                <input
-                  type="text"
-                  value={medicamentos}
-                  onChange={(e) => setMedicamentos(e.target.value)}
-                  placeholder="Opcional"
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
-                />
-              </div>
+              <Input
+                id="nueva-medicamentos"
+                label="Medicamentos o notas adicionales"
+                value={medicamentos}
+                onChange={(e) => setMedicamentos(e.target.value)}
+                placeholder="Opcional"
+              />
             </div>
           </section>
         ) : (
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-2">
+          <section className={`${CLASE_BENTO} space-y-4`} aria-labelledby="nueva-notas">
+            <div className="flex items-start gap-2.5">
+              <FileText size={20} aria-hidden="true" className="text-tinta shrink-0 mt-0.5" />
               <div>
-                <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                <h2 id="nueva-notas" className={CLASE_TITULO_SECCION}>
                   Sensibilidades, alergias y notas del servicio
                 </h2>
-                <p className="m-0 mt-0.5 text-xs text-[#52525B]">
+                <p className="m-0 mt-0.5 text-secundario text-tinta-2">
                   Registra preferencias, sensibilidades de piel o cuidados especiales para futuras visitas.
                 </p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                <FileText size={18} className="text-[#111111]" />
-              </div>
             </div>
 
-            <div>
-              <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                Sensibilidades o alergias conocidas
-              </label>
-              <input
-                type="text"
-                value={alergias}
-                onChange={(e) => setAlergias(e.target.value)}
-                placeholder="Opcional — ej. acrilatos, látex, adhesivos, fragancias…"
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
+            <Input
+              id="nueva-alergias"
+              label="Sensibilidades o alergias conocidas"
+              value={alergias}
+              onChange={(e) => setAlergias(e.target.value)}
+              placeholder="Opcional — ej. acrilatos, látex, adhesivos, fragancias…"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                id="nueva-condiciones"
+                label="Antecedentes o cuidados especiales"
+                value={condicionesMedicas}
+                onChange={(e) => setCondicionesMedicas(e.target.value)}
+                placeholder="Piel sensible, rosácea, etc."
               />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Antecedentes o cuidados especiales
-                </label>
-                <input
-                  type="text"
-                  value={condicionesMedicas}
-                  onChange={(e) => setCondicionesMedicas(e.target.value)}
-                  placeholder="Piel sensible, rosácea, etc."
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Preferencias y notas del servicio
-                </label>
-                <input
-                  type="text"
-                  value={medicamentos}
-                  onChange={(e) => setMedicamentos(e.target.value)}
-                  placeholder="Tono favorito, acabado, presión…"
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none transition-all"
-                />
-              </div>
+              <Input
+                id="nueva-medicamentos"
+                label="Preferencias y notas del servicio"
+                value={medicamentos}
+                onChange={(e) => setMedicamentos(e.target.value)}
+                placeholder="Tono favorito, acabado, presión…"
+              />
             </div>
           </section>
         )}
 
-        {/* ── Acciones de guardado ──────────────────────────────────────── */}
+        {errorGuardado && (
+          <div
+            role="alert"
+            className="rounded-tarjeta bg-error-50 text-error p-3.5 flex items-start gap-2.5 text-secundario"
+          >
+            <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+            <p className="m-0 font-semibold">{errorGuardado}</p>
+          </div>
+        )}
+
+        {/* ── Acciones de guardado: una sola acción coral ─────────────────── */}
         <div className="flex flex-col sm:flex-row gap-3 pt-1">
           <button
             type="button"
             disabled={saving}
+            aria-disabled={saving}
             onClick={() => guardarClienta(true)}
-            className="flex-1 min-h-[48px] py-3.5 px-6 rounded-xl bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className={`sm:flex-1 ${CLASE_BOTON_PRIMARIO_BLOQUE}`}
           >
-            <Sparkles size={16} />
+            <Calculator size={18} aria-hidden="true" />
             <span>
               {saving
                 ? 'Guardando…'
@@ -378,10 +348,11 @@ export default function NuevaClientaPage() {
           <button
             type="button"
             disabled={saving}
+            aria-disabled={saving}
             onClick={() => guardarClienta(false)}
-            className="min-h-[48px] py-3.5 px-6 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] disabled:opacity-60 text-[#111111] font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className={`sm:w-auto ${CLASE_BOTON_SECUNDARIO_BLOQUE}`}
           >
-            <Check size={16} />
+            <Check size={18} aria-hidden="true" />
             <span>Solo guardar ficha</span>
           </button>
         </div>

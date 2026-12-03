@@ -4,17 +4,35 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
+  Ban,
+  CalendarCheck,
+  CalendarPlus,
   Check,
-  CheckCircle2,
+  CircleCheck,
+  Clock,
+  ConciergeBell,
   Copy,
-  Edit3,
+  Hourglass,
   MessageCircle,
   Package,
+  PackageCheck,
+  PackageX,
+  Pencil,
   Plus,
   Share2,
+  ShoppingBag,
   Trash2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
+import ChipAire, { type TonoChipAire } from '@/components/aire/ChipAire';
+import {
+  CLASE_BOTON_DESTRUCTIVO,
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+} from '@/components/aire/clases';
 import FilterBar from '@/components/v2/FilterBar';
 import VelvetImageUploader from '@/components/v2/VelvetImageUploader';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
@@ -45,7 +63,6 @@ import { createClient } from '@/lib/supabase/client';
 import { showToast } from '@/lib/toast';
 import { contarConPlural } from '@/lib/utils';
 import {
-  COLOR_RESPALDO_VITRINA_PUBLICA,
   actualizarCatalogProduct,
   actualizarEstadoPublicOrder,
   actualizarVisibilidadVitrinaOrganizacion,
@@ -69,6 +86,7 @@ import {
   resolverPestanaVitrina,
   type CatalogProduct,
   type CatalogProductVariant,
+  type ClasificacionPedidoVitrina,
   type FiltroEspecialidadCatalogo,
   type FiltroEstadoPedidoVitrina,
   type FiltroTipoPedidoVitrina,
@@ -77,7 +95,6 @@ import {
   type PestanaVitrina,
   type PublicOrder,
   type PublicOrderStatus,
-  type TonoEstadoPedidoVitrina,
   type VariantGroupKind,
   type VinculosPedidosVitrina,
 } from '@/lib/vitrina';
@@ -94,14 +111,25 @@ import { enlaceWhatsApp } from '@/lib/whatsapp';
 const SIN_VINCULOS: VinculosPedidosVitrina = { citas: {}, cotizaciones: {} };
 
 const FOCO_VISIBLE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta';
 
-const CLASES_TONO_ESTADO: Record<TonoEstadoPedidoVitrina, string> = {
-  mantequilla: 'bg-mantequilla-suave text-ink',
-  cielo: 'bg-cielo text-cielo-ink',
-  menta: 'bg-menta-suave text-ink',
-  carmesi: 'bg-carmesi-suave text-carmesi',
+/** Estado del pedido (DESIGN.md §4): tono semántico + ícono, nunca solo color. */
+const ESTADO_PEDIDO: Record<
+  ClasificacionPedidoVitrina['etiquetaEstado'],
+  { tono: TonoChipAire; icono: LucideIcon }
+> = {
+  Pendiente: { tono: 'aviso', icono: Clock },
+  'En curso': { tono: 'info', icono: Hourglass },
+  Agendado: { tono: 'info', icono: CalendarCheck },
+  Completado: { tono: 'exito', icono: CircleCheck },
+  Cobrado: { tono: 'exito', icono: CircleCheck },
+  // Cancelar es una decisión, no un error: neutro.
+  Cancelado: { tono: 'neutro', icono: Ban },
 };
+
+/** Botón de solo ícono, fantasma (44 × 44). */
+const CLASE_ICONO_FANTASMA =
+  'w-11 h-11 rounded-control bg-transparent hover:bg-neutro border border-transparent text-tinta inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors';
 
 export default function VitrinaPanelPage() {
   const [cargando, setCargando] = useState(true);
@@ -565,59 +593,70 @@ export default function VitrinaPanelPage() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink font-sans pb-16">
+    <div className="min-h-screen bg-lienzo text-tinta font-sans pb-16">
       <VelvetTopHeader
         nombreSalon={marcaInicial?.displayName || org?.name}
         ciudadSalon={org?.city ?? undefined}
         rolOrganizacion={org?.role ?? null}
         verticalOrganizacion={org?.vertical ?? null}
         verticalesActivasOrganizacion={org?.verticalesActivas}
+        // Una sola acción coral por vista: «Marca y enlace» guarda con la suya,
+        // «Catálogo» publica con «Nuevo producto» / «Guardar producto» y el
+        // estado vacío de pedidos invita con «Compartir mi vitrina». En esos
+        // casos la cabecera pasa a secundario.
+        accionPrimariaEnPagina={
+          Boolean(org) &&
+          !cargando &&
+          ((pestanaEfectiva === 'marca' && Boolean(marcaInicial)) ||
+            (pestanaEfectiva === 'catalogo' && esAdmin) ||
+            (pestanaEfectiva === 'pedidos' && pedidosFiltrados.length === 0))
+        }
       />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* ── 1. Cabecera unificada de Vitrina y pedidos ─────────────────── */}
         <header className="space-y-3">
-          <h1 className="m-0 font-display text-[30px] lg:text-[34px] font-extrabold leading-[1.2] tracking-[-0.03em] text-ink">
+          <h1 className="m-0 text-titulo-pagina text-tinta">
             Vitrina y pedidos
           </h1>
 
           {org && (
             <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3">
               {/* Cápsula del enlace público */}
-              <div className="h-10 sm:h-11 px-4 rounded-full bg-surface border-[1.5px] border-border flex items-center min-w-0 lg:flex-1 lg:max-w-[600px]">
-                <span className="font-sans text-xs sm:text-[13px] font-medium text-ink-muted truncate">
+              <div className="h-11 px-3.5 rounded-control bg-bento border border-borde flex items-center min-w-0 lg:flex-1 lg:max-w-[600px]">
+                <span className="text-secundario font-medium text-tinta truncate">
                   {textoEnlacePublico}
                 </span>
               </div>
 
               {/* Estado + acciones rápidas */}
               <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
-                <span
-                  className={`h-10 sm:h-11 px-4 rounded-full inline-flex items-center justify-center text-xs font-semibold shrink-0 ${
-                    vitrinaVisible
-                      ? 'bg-menta-suave text-ink'
-                      : 'bg-mantequilla-suave text-ink'
-                  }`}
-                >
-                  {vitrinaVisible ? 'En vivo' : 'Pausada'}
-                </span>
+                {vitrinaVisible ? (
+                  <ChipAire tono="exito" icono={CircleCheck} className="shrink-0">
+                    En vivo
+                  </ChipAire>
+                ) : (
+                  <ChipAire tono="aviso" icono={Clock} className="shrink-0">
+                    Pausada
+                  </ChipAire>
+                )}
 
                 <button
                   type="button"
                   onClick={copiarEnlaceVitrina}
                   aria-label="Copiar enlace público"
-                  className={`h-10 sm:h-11 px-4 rounded-full bg-surface hover:bg-surface-subtle border-[1.5px] border-border font-sans text-xs font-semibold text-ink-muted hover:text-ink inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${FOCO_VISIBLE}`}
+                  className={`shrink-0 ${CLASE_BOTON_SECUNDARIO_COMPACTO}`}
                 >
-                  <Copy size={13} aria-hidden />
+                  <Copy size={16} aria-hidden="true" />
                   <span>Copiar</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={compartirEnlaceVitrina}
-                  className={`h-10 sm:h-11 px-4 rounded-full bg-surface hover:bg-surface-subtle border-[1.5px] border-border font-sans text-xs font-semibold text-ink-muted hover:text-ink inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${FOCO_VISIBLE}`}
+                  className={`shrink-0 ${CLASE_BOTON_SECUNDARIO_COMPACTO}`}
                 >
-                  <Share2 size={13} aria-hidden />
+                  <Share2 size={16} aria-hidden="true" />
                   <span>Compartir</span>
                 </button>
 
@@ -625,16 +664,16 @@ export default function VitrinaPanelPage() {
                   href={`/s/${org.slug}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`h-10 sm:h-11 px-4 rounded-full bg-surface hover:bg-surface-subtle border-[1.5px] border-border font-sans text-xs font-semibold text-ink-muted hover:text-ink inline-flex items-center justify-center gap-1 no-underline transition-colors shrink-0 ${FOCO_VISIBLE}`}
+                  className={`shrink-0 ${CLASE_BOTON_SECUNDARIO_COMPACTO}`}
                 >
                   <span>Abrir</span>
-                  <ArrowUpRight size={14} aria-hidden />
+                  <ArrowUpRight size={16} aria-hidden="true" />
                 </Link>
               </div>
             </div>
           )}
 
-          {/* Control segmentado de las 3 pestañas */}
+          {/* Pestañas subrayadas: Pedidos · Catálogo · Marca y enlace */}
           {org && (
             <PestanasVitrina
               activa={pestanaEfectiva}
@@ -651,11 +690,11 @@ export default function VitrinaPanelPage() {
             ))}
           </div>
         ) : !org ? (
-          <section className="bg-surface rounded-bento border-[1.5px] border-border p-8 text-center">
-            <h2 className="m-0 font-display text-xl font-extrabold text-ink">
+          <section className="bg-lienzo rounded-bento border border-borde p-8 text-center">
+            <h2 className="m-0 text-titulo-seccion text-tinta">
               Tu página pública aún se está activando
             </h2>
-            <p className="mt-2 mb-0 text-sm text-ink-muted max-w-md mx-auto">
+            <p className="mt-2 mb-0 text-secundario text-tinta-2 max-w-md mx-auto">
               Recarga la vista en unos segundos. Si este mensaje continúa, escríbenos a soporte para verificar tu estudio.
             </p>
           </section>
@@ -680,7 +719,7 @@ export default function VitrinaPanelPage() {
                   aria-label="Tipo de pedido"
                   value={filtroTipo}
                   onChange={(e) => setFiltroTipo(e.target.value as FiltroTipoPedidoVitrina)}
-                  className={`h-8 max-w-[190px] sm:max-w-[260px] px-2.5 rounded-control bg-canvas border border-border font-sans text-xs font-semibold text-ink cursor-pointer ${FOCO_VISIBLE}`}
+                  className={`max-w-[190px] sm:max-w-[260px] cursor-pointer h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2 ${FOCO_VISIBLE}`}
                 >
                   <option value="todos">Solicitudes y tienda</option>
                   <option value="servicio">Solicitudes de servicio</option>
@@ -690,9 +729,9 @@ export default function VitrinaPanelPage() {
             />
 
             {resumenPuente.solicitudes > 0 && (
-              <p className="m-0 font-sans text-xs text-ink-muted tabular-nums">
+              <p className="m-0 text-secundario text-tinta-2 tabular-nums">
                 Solicitudes de servicio:{' '}
-                <strong className="text-ink">
+                <strong className="text-tinta">
                   {contarConPlural(resumenPuente.porAgendar, 'por agendar', 'por agendar')}
                 </strong>{' '}
                 · {contarConPlural(resumenPuente.agendadas, 'agendada', 'agendadas')} ·{' '}
@@ -734,43 +773,42 @@ export default function VitrinaPanelPage() {
                   return (
                     <article
                       key={order.id}
-                      className="bg-surface rounded-bento border-[1.5px] border-border p-4 sm:p-5 space-y-3.5"
+                      className="bg-lienzo rounded-bento border border-borde p-4 sm:p-5 space-y-3.5"
                     >
                       {/* Fila 1: Código + fecha en hora Bogotá y pill de estado */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="m-0 v-mono text-xs font-bold text-ink tabular-nums">
+                          <p className="m-0 font-mono text-codigo text-tinta">
                             {order.orderCode}
                           </p>
-                          <p className="m-0 mt-0.5 font-sans text-[11px] font-medium text-ink-muted tabular-nums">
+                          <p className="m-0 mt-0.5 text-secundario text-tinta-2 tabular-nums">
                             {formatearFechaHoraBogotaPedido(order.createdAt)}
                           </p>
                         </div>
 
-                        <span
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${CLASES_TONO_ESTADO[clasificacion.tonoEstado]}`}
+                        <ChipAire
+                          tono={ESTADO_PEDIDO[clasificacion.etiquetaEstado].tono}
+                          icono={ESTADO_PEDIDO[clasificacion.etiquetaEstado].icono}
+                          className="shrink-0"
                         >
                           {clasificacion.etiquetaEstado}
-                        </span>
+                        </ChipAire>
                       </div>
 
                       {/* Pill de tipo en móvil */}
                       <div className="lg:hidden">
-                        <span
-                          className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold text-ink ${
-                            order.orderType === 'service_inquiry'
-                              ? 'bg-cielo'
-                              : 'bg-rosa-suave'
-                          }`}
+                        <ChipAire
+                          tono="neutro-tinta"
+                          icono={order.orderType === 'service_inquiry' ? ConciergeBell : ShoppingBag}
                         >
                           {clasificacion.etiquetaTipo}
-                        </span>
+                        </ChipAire>
                       </div>
 
                       {/* Fila 2: Cliente, ítems solicitados y total COP */}
                       <div className="flex flex-col lg:flex-row lg:items-start gap-3 lg:gap-6">
                         <div className="lg:w-[240px] shrink-0 min-w-0">
-                          <h3 className="m-0 font-sans text-[15px] font-semibold text-ink truncate">
+                          <h3 className="m-0 text-subtitulo text-tinta truncate">
                             {order.customerName}
                           </h3>
                           {chatClienteUrl ? (
@@ -778,13 +816,13 @@ export default function VitrinaPanelPage() {
                               href={chatClienteUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 mt-0.5 font-sans text-xs font-medium text-ink-muted hover:text-cielo-ink no-underline tabular-nums"
+                              className="inline-flex items-center gap-1.5 min-h-[44px] text-secundario font-medium text-tinta-2 hover:text-tinta no-underline hover:underline underline-offset-2 tabular-nums"
                             >
-                              <MessageCircle size={12} aria-hidden />
+                              <MessageCircle size={16} aria-hidden="true" />
                               <span>WhatsApp · {order.customerPhone}</span>
                             </a>
                           ) : (
-                            <p className="m-0 mt-0.5 font-sans text-xs font-medium text-ink-muted tabular-nums">
+                            <p className="m-0 mt-0.5 text-secundario font-medium text-tinta-2 tabular-nums">
                               WhatsApp · {order.customerPhone}
                             </p>
                           )}
@@ -794,17 +832,17 @@ export default function VitrinaPanelPage() {
                           {order.items.map((it, idx) => (
                             <p
                               key={`${order.id}-${idx}`}
-                              className="m-0 font-sans text-[13px] font-medium text-ink leading-snug"
+                              className="m-0 text-secundario font-medium text-tinta"
                             >
-                              <span className="v-mono font-semibold tabular-nums">
+                              <span className="font-semibold tabular-nums">
                                 {it.quantity} ×
                               </span>{' '}
                               {it.name}
                               {it.variantLabel ? (
-                                <span className="text-ink-muted"> ({it.variantLabel})</span>
+                                <span className="text-tinta-2"> ({it.variantLabel})</span>
                               ) : null}
                               {order.items.length > 1 ? (
-                                <span className="text-ink-muted tabular-nums">
+                                <span className="text-tinta-2 tabular-nums">
                                   {' '}
                                   · {formatearPrecioCop(it.lineTotalCop)}
                                 </span>
@@ -812,20 +850,20 @@ export default function VitrinaPanelPage() {
                             </p>
                           ))}
                           {order.notes && (
-                            <p className="m-0 pt-1 text-xs text-ink-muted">
-                              <strong className="text-ink">Nota:</strong> {order.notes}
+                            <p className="m-0 pt-1 text-secundario text-tinta-2">
+                              <strong className="text-tinta">Nota:</strong> {order.notes}
                             </p>
                           )}
                         </div>
 
-                        <div className="flex items-baseline justify-between lg:flex-col lg:items-end lg:w-[160px] shrink-0 pt-1 lg:pt-0 border-t lg:border-t-0 border-surface-subtle">
-                          <span className="lg:hidden font-sans text-[11px] font-medium text-ink-muted">
+                        <div className="flex items-baseline justify-between lg:flex-col lg:items-end lg:w-[160px] shrink-0 pt-1 lg:pt-0 border-t lg:border-t-0 border-borde">
+                          <span className="lg:hidden text-secundario text-tinta-2">
                             Total · COP
                           </span>
-                          <span className="font-display text-2xl lg:text-[22px] font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                          <span className="text-cifra-kpi text-tinta tabular-nums sm:text-cifra-kpi-escritorio">
                             {formatearPrecioCop(order.totalCop)}
                           </span>
-                          <span className="hidden lg:block font-sans text-[10px] font-medium text-ink-muted">
+                          <span className="hidden lg:block text-secundario text-tinta-2">
                             COP
                           </span>
                         </div>
@@ -834,18 +872,17 @@ export default function VitrinaPanelPage() {
                       {/* Fila 3: Pill de tipo (desktop) + acciones o vínculo sin doble conteo */}
                       <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                          <span
-                            className={`hidden lg:inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold text-ink shrink-0 ${
-                              order.orderType === 'service_inquiry'
-                                ? 'bg-cielo'
-                                : 'bg-rosa-suave'
-                            }`}
-                          >
-                            {clasificacion.etiquetaTipo}
+                          <span className="hidden lg:inline-flex shrink-0">
+                            <ChipAire
+                              tono="neutro-tinta"
+                              icono={order.orderType === 'service_inquiry' ? ConciergeBell : ShoppingBag}
+                            >
+                              {clasificacion.etiquetaTipo}
+                            </ChipAire>
                           </span>
 
                           {clasificacion.badgeConversion && (
-                            <p className="m-0 font-sans text-xs font-medium text-ink-muted">
+                            <p className="m-0 text-secundario font-medium text-tinta-2">
                               {clasificacion.badgeConversion.nota}
                             </p>
                           )}
@@ -856,7 +893,7 @@ export default function VitrinaPanelPage() {
                             <>
                               <Link
                                 href={clasificacion.badgeConversion.href}
-                                className={`px-3.5 py-1.5 rounded-full bg-menta-suave font-sans text-xs font-bold text-ink inline-flex items-center justify-center no-underline hover:opacity-90 ${FOCO_VISIBLE}`}
+                                className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                               >
                                 {clasificacion.badgeConversion.etiqueta}
                               </Link>
@@ -865,7 +902,7 @@ export default function VitrinaPanelPage() {
                                 puente.puedeAbrirAtencion && (
                                   <Link
                                     href={construirUrlAtencionPedido(order, citaPuente)}
-                                    className={`h-9 px-4 rounded-full bg-surface hover:bg-surface-subtle border-[1.5px] border-border font-sans text-xs font-semibold text-ink inline-flex items-center justify-center no-underline transition-colors ${FOCO_VISIBLE}`}
+                                    className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                                   >
                                     <span>Abrir en atención</span>
                                   </Link>
@@ -876,8 +913,9 @@ export default function VitrinaPanelPage() {
                               {puente.puedeAgendar && (
                                 <Link
                                   href={construirUrlAgendarPedido(order)}
-                                  className={`tactil h-10 px-5 rounded-full bg-primary hover:bg-primary-hover border-primary-lip font-sans text-[13px] font-bold text-primary-fg inline-flex items-center justify-center no-underline ${FOCO_VISIBLE}`}
+                                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                                 >
+                                  <CalendarPlus size={16} aria-hidden="true" />
                                   <span>Agendar cita</span>
                                 </Link>
                               )}
@@ -887,7 +925,7 @@ export default function VitrinaPanelPage() {
                                     order,
                                     puente.atencionDesdeCita ? citaPuente : null
                                   )}
-                                  className={`h-10 px-5 rounded-full bg-surface hover:bg-surface-subtle border-[1.5px] border-border font-sans text-[13px] font-semibold text-ink inline-flex items-center justify-center no-underline transition-colors ${FOCO_VISIBLE}`}
+                                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                                 >
                                   <span>Abrir en atención</span>
                                 </Link>
@@ -900,9 +938,9 @@ export default function VitrinaPanelPage() {
                                   type="button"
                                   disabled={ocupado}
                                   onClick={() => cambiarEstadoPedido(order, 'confirmed')}
-                                  className={`tactil h-10 px-4 rounded-full bg-primary hover:bg-primary-hover border-primary-lip font-sans text-xs font-bold text-primary-fg inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${FOCO_VISIBLE}`}
+                                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                                 >
-                                  <Check size={14} aria-hidden />
+                                  <Check size={16} aria-hidden="true" />
                                   <span>Confirmar pedido</span>
                                 </button>
                               )}
@@ -911,9 +949,9 @@ export default function VitrinaPanelPage() {
                                   type="button"
                                   disabled={ocupado}
                                   onClick={() => cambiarEstadoPedido(order, 'completed')}
-                                  className={`h-10 px-4 rounded-full bg-menta-suave hover:opacity-90 border-0 font-sans text-xs font-bold text-ink inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${FOCO_VISIBLE}`}
+                                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                                 >
-                                  <CheckCircle2 size={14} aria-hidden />
+                                  <CircleCheck size={16} aria-hidden="true" />
                                   <span>Marcar completado</span>
                                 </button>
                               )}
@@ -922,9 +960,10 @@ export default function VitrinaPanelPage() {
                                   type="button"
                                   disabled={ocupado}
                                   onClick={() => cambiarEstadoPedido(order, 'cancelled')}
-                                  className={`h-10 px-3.5 rounded-full bg-carmesi-suave border-0 font-sans text-xs font-bold text-carmesi inline-flex items-center justify-center cursor-pointer disabled:opacity-50 ${FOCO_VISIBLE}`}
+                                  className={CLASE_BOTON_DESTRUCTIVO}
                                 >
-                                  Cancelar
+                                  <Ban size={16} aria-hidden="true" />
+                                  <span>Cancelar pedido</span>
                                 </button>
                               )}
                             </>
@@ -961,9 +1000,9 @@ export default function VitrinaPanelPage() {
                       limpiarFormularioProducto();
                       setMostrarFormProducto(true);
                     }}
-                    className={`tactil h-8 px-3.5 rounded-full bg-primary hover:bg-primary-hover border-primary-lip font-sans text-xs font-bold text-primary-fg inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${FOCO_VISIBLE}`}
+                    className={`shrink-0 ${CLASE_BOTON_PRIMARIO}`}
                   >
-                    <Plus size={14} aria-hidden />
+                    <Plus size={18} aria-hidden="true" />
                     <span>Nuevo producto</span>
                   </button>
                 ) : undefined
@@ -973,10 +1012,10 @@ export default function VitrinaPanelPage() {
             {mostrarFormProducto && esAdmin && (
               <form
                 onSubmit={guardarProducto}
-                className="bg-surface rounded-bento border-[1.5px] border-border p-5 sm:p-6 space-y-4"
+                className="bg-bento rounded-bento border border-borde p-4 lg:p-6 space-y-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="m-0 font-display text-xl font-extrabold text-ink">
+                  <h2 className="m-0 text-titulo-seccion text-tinta">
                     {editandoId ? 'Editar producto' : 'Nuevo producto de tienda'}
                   </h2>
                   <button
@@ -986,15 +1025,15 @@ export default function VitrinaPanelPage() {
                       setMostrarFormProducto(false);
                     }}
                     aria-label="Cerrar formulario de producto"
-                    className={`w-8 h-8 rounded-full bg-canvas border border-border text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer ${FOCO_VISIBLE}`}
+                    className={`-mr-2 ${CLASE_ICONO_FANTASMA}`}
                   >
-                    <X size={15} aria-hidden />
+                    <X size={18} aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <label className="block sm:col-span-2 space-y-1">
-                    <span className="block text-[11px] font-semibold text-ink-muted">
+                    <span className="block text-secundario text-tinta">
                       Nombre comercial *
                     </span>
                     <input
@@ -1003,12 +1042,12 @@ export default function VitrinaPanelPage() {
                       value={prodName}
                       onChange={(e) => setProdName(e.target.value)}
                       placeholder="Ej. Kit de cuidado en casa"
-                      className="w-full h-10 bg-surface border-[1.5px] border-border rounded-[12px] px-3.5 text-sm text-ink"
+                      className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     />
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="block text-[11px] font-semibold text-ink-muted">
+                    <span className="block text-secundario text-tinta">
                       Precio público COP *
                     </span>
                     <input
@@ -1019,14 +1058,14 @@ export default function VitrinaPanelPage() {
                       value={prodPriceCop}
                       onChange={(e) => setProdPriceCop(e.target.value)}
                       placeholder="65000"
-                      className="w-full h-10 bg-surface border-[1.5px] border-border rounded-[12px] px-3.5 text-sm v-mono tabular-nums text-ink"
+                      className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     />
                   </label>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
                   <label className="block space-y-1">
-                    <span className="block text-[11px] font-semibold text-ink-muted">
+                    <span className="block text-secundario text-tinta">
                       Categoría
                     </span>
                     <input
@@ -1034,7 +1073,7 @@ export default function VitrinaPanelPage() {
                       value={prodCategory}
                       onChange={(e) => setProdCategory(e.target.value)}
                       placeholder="Cuidado en casa, kits, accesorios…"
-                      className="w-full h-10 bg-surface border-[1.5px] border-border rounded-[12px] px-3.5 text-sm text-ink"
+                      className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                     />
                   </label>
 
@@ -1051,7 +1090,7 @@ export default function VitrinaPanelPage() {
                 </div>
 
                 <label className="block space-y-1">
-                  <span className="block text-[11px] font-semibold text-ink-muted">
+                  <span className="block text-secundario text-tinta">
                     Descripción breve
                   </span>
                   <textarea
@@ -1060,13 +1099,13 @@ export default function VitrinaPanelPage() {
                     value={prodDescription}
                     onChange={(e) => setProdDescription(e.target.value)}
                     placeholder="Beneficios principales y modo de uso en casa…"
-                    className="w-full bg-surface border-[1.5px] border-border rounded-[12px] px-3.5 py-2.5 text-sm text-ink resize-none"
+                    className="w-full resize-none px-3.5 py-3 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                   />
                 </label>
 
                 {/* Variantes opcionales */}
-                <div className="p-4 rounded-control bg-canvas border border-border space-y-3">
-                  <span className="block text-[11px] font-semibold text-ink-muted">
+                <div className="p-4 rounded-tarjeta bg-lienzo border border-borde space-y-3">
+                  <span className="block text-secundario text-tinta">
                     Variantes opcionales (ml / talla / aroma / presentación)
                   </span>
 
@@ -1075,7 +1114,7 @@ export default function VitrinaPanelPage() {
                       {prodVariants.map((v) => (
                         <span
                           key={v.id}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border border-border v-mono text-xs text-ink tabular-nums"
+                          className="inline-flex items-center gap-1 h-11 pl-3.5 rounded-full bg-neutro text-secundario font-medium text-tinta tabular-nums"
                         >
                           {v.label}
                           {v.priceOverrideCop !== undefined &&
@@ -1086,66 +1125,78 @@ export default function VitrinaPanelPage() {
                               setProdVariants((prev) => prev.filter((x) => x.id !== v.id))
                             }
                             aria-label={`Quitar variante ${v.label}`}
-                            className="p-0.5 bg-transparent border-0 text-ink-muted hover:text-carmesi cursor-pointer"
+                            className="w-11 h-11 rounded-full bg-transparent hover:bg-borde border-0 text-tinta inline-flex items-center justify-center cursor-pointer transition-colors"
                           >
-                            <X size={12} aria-hidden />
+                            <X size={16} aria-hidden="true" />
                           </button>
                         </span>
                       ))}
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                    <select
-                      value={varGroup}
-                      onChange={(e) => setVarGroup(e.target.value as VariantGroupKind)}
-                      className="min-w-0 h-9 bg-surface border border-border rounded-[10px] px-3 text-xs text-ink"
-                    >
-                      <option value="ml">Mililitros (ml)</option>
-                      <option value="presentacion">Presentación</option>
-                      <option value="aroma">Aroma</option>
-                      <option value="talla">Talla</option>
-                    </select>
-                    <input
-                      type="text"
-                      value={varLabel}
-                      onChange={(e) => setVarLabel(e.target.value)}
-                      placeholder="Ej. 250 ml"
-                      className="min-w-0 h-9 bg-surface border border-border rounded-[10px] px-3 text-xs text-ink"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={varPriceOverride}
-                      onChange={(e) => setVarPriceOverride(e.target.value)}
-                      placeholder="Precio (opcional)"
-                      className="min-w-0 h-9 bg-surface border border-border rounded-[10px] px-3 text-xs v-mono tabular-nums text-ink"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+                    <label className="block min-w-0 space-y-1">
+                      <span className="block text-secundario text-tinta">Tipo de variante</span>
+                      <select
+                        value={varGroup}
+                        onChange={(e) => setVarGroup(e.target.value as VariantGroupKind)}
+                        className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta"
+                      >
+                        <option value="ml">Mililitros (ml)</option>
+                        <option value="presentacion">Presentación</option>
+                        <option value="aroma">Aroma</option>
+                        <option value="talla">Talla</option>
+                      </select>
+                    </label>
+                    <label className="block min-w-0 space-y-1">
+                      <span className="block text-secundario text-tinta">Variante</span>
+                      <input
+                        type="text"
+                        value={varLabel}
+                        onChange={(e) => setVarLabel(e.target.value)}
+                        placeholder="Ej. 250 ml"
+                        className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
+                      />
+                    </label>
+                    <label className="block min-w-0 space-y-1">
+                      <span className="block text-secundario text-tinta">Precio COP (opcional)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={varPriceOverride}
+                        onChange={(e) => setVarPriceOverride(e.target.value)}
+                        placeholder="Igual al del producto"
+                        className="w-full tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
+                      />
+                    </label>
                     <button
                       type="button"
                       onClick={agregarVarianteForm}
-                      className="min-w-0 h-9 px-3 rounded-full bg-surface hover:bg-surface-subtle border border-border text-xs font-semibold text-ink cursor-pointer"
+                      className={CLASE_BOTON_SECUNDARIO}
                     >
-                      + Añadir variante
+                      <Plus size={18} aria-hidden="true" />
+                      <span>Añadir variante</span>
                     </button>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex items-center gap-4 text-xs font-semibold text-ink">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <div className="flex flex-wrap items-center gap-x-5 text-secundario font-medium text-tinta">
+                    <label className="inline-flex items-center gap-2.5 min-h-[44px] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={prodInStock}
                         onChange={(e) => setProdInStock(e.target.checked)}
+                        className="w-5 h-5 accent-tinta cursor-pointer"
                       />
                       <span>Disponible en stock</span>
                     </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <label className="inline-flex items-center gap-2.5 min-h-[44px] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={prodActive}
                         onChange={(e) => setProdActive(e.target.checked)}
+                        className="w-5 h-5 accent-tinta cursor-pointer"
                       />
                       <span>Visible en vitrina</span>
                     </label>
@@ -1158,15 +1209,16 @@ export default function VitrinaPanelPage() {
                         limpiarFormularioProducto();
                         setMostrarFormProducto(false);
                       }}
-                      className={`h-10 px-5 rounded-full bg-surface border-[1.5px] border-border text-xs font-semibold text-ink cursor-pointer ${FOCO_VISIBLE}`}
+                      className={CLASE_BOTON_FANTASMA}
                     >
                       Cancelar
                     </button>
                     <button
                       type="submit"
                       disabled={guardandoProducto}
-                      className={`tactil h-10 px-6 rounded-full bg-primary hover:bg-primary-hover border-primary-lip text-xs font-bold text-primary-fg cursor-pointer disabled:opacity-60 ${FOCO_VISIBLE}`}
+                      className={CLASE_BOTON_PRIMARIO}
                     >
+                      {!guardandoProducto && <Check size={18} aria-hidden="true" />}
                       {guardandoProducto ? 'Guardando…' : 'Guardar producto'}
                     </button>
                   </div>
@@ -1175,22 +1227,22 @@ export default function VitrinaPanelPage() {
             )}
 
             {itemsCatalogoFiltrados.length === 0 ? (
-              <section className="bg-surface rounded-bento border-[1.5px] border-border p-10 text-center">
-                <Package size={26} className="text-ink-muted mx-auto mb-3" aria-hidden />
-                <h2 className="m-0 font-display text-xl font-extrabold text-ink">
+              <section className="bg-bento rounded-bento border border-borde p-8 sm:p-10 text-center">
+                <Package size={28} className="text-tinta-2 mx-auto mb-3" aria-hidden="true" />
+                <h2 className="m-0 text-titulo-seccion text-tinta">
                   {itemsCatalogo.length === 0
                     ? 'Tu catálogo público está vacío'
                     : 'No encontramos servicios ni productos con ese filtro'}
                 </h2>
-                <p className="mt-1.5 mb-0 text-xs text-ink-muted max-w-sm mx-auto leading-relaxed">
+                <p className="mt-1.5 mb-0 text-secundario text-tinta-2 max-w-sm mx-auto">
                   {itemsCatalogo.length === 0
                     ? 'Configura tus servicios en Catálogo y equipo o agrega productos de tienda para publicarlos en tu enlace.'
                     : 'Prueba con otra especialidad o limpia el texto del buscador.'}
                 </p>
               </section>
             ) : (
-              <section className="bg-surface rounded-bento border-[1.5px] border-border overflow-hidden">
-                <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_140px_140px_100px_170px] gap-4 px-5 h-11 items-center bg-crema border-b border-surface-subtle text-[11px] font-semibold text-ink-muted">
+              <section className="bg-lienzo rounded-bento border border-borde overflow-hidden">
+                <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_140px_140px_100px_170px] gap-4 px-5 h-11 items-center bg-bento border-b border-borde text-etiqueta font-semibold text-tinta-2">
                   <span>Servicio o producto</span>
                   <span>Especialidad</span>
                   <span>Precio · COP</span>
@@ -1198,7 +1250,7 @@ export default function VitrinaPanelPage() {
                   <span>En la vitrina</span>
                 </div>
 
-                <div className="divide-y divide-surface-subtle">
+                <div className="divide-y divide-borde">
                   {itemsCatalogoFiltrados.map((item) => {
                     const bloqueado = actualizandoItemKey === item.key;
                     const esProd = item.tipo === 'producto';
@@ -1209,68 +1261,69 @@ export default function VitrinaPanelPage() {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className="m-0 font-sans text-sm font-semibold text-ink truncate">
+                            <p className="m-0 text-secundario font-semibold text-tinta truncate">
                               {item.nombre}
                             </p>
                             {esProd && item.producto && esAdmin && (
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => toggleStockRapido(item.producto!)}
-                                  className="h-6 px-2 rounded-full bg-canvas hover:bg-surface-subtle border border-border text-[10px] font-semibold text-ink cursor-pointer"
+                                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                                 >
-                                  {item.producto.inStock ? 'En stock' : 'Activar stock'}
+                                  {item.producto.inStock ? (
+                                    <PackageCheck size={16} aria-hidden="true" />
+                                  ) : (
+                                    <PackageX size={16} aria-hidden="true" />
+                                  )}
+                                  <span>{item.producto.inStock ? 'En stock' : 'Activar stock'}</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => iniciarEdicionProducto(item.producto!)}
                                   aria-label={`Editar ${item.nombre}`}
-                                  className="w-6 h-6 rounded-full bg-canvas hover:bg-surface-subtle border border-border text-ink inline-flex items-center justify-center cursor-pointer"
+                                  className={CLASE_ICONO_FANTASMA}
                                 >
-                                  <Edit3 size={11} aria-hidden />
+                                  <Pencil size={16} aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => borrarProducto(item.producto!)}
                                   aria-label={`Eliminar ${item.nombre}`}
-                                  className="w-6 h-6 rounded-full bg-carmesi-suave border-0 text-carmesi inline-flex items-center justify-center cursor-pointer"
+                                  className="w-11 h-11 rounded-control bg-lienzo hover:bg-error-50 border border-error text-error inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
                                 >
-                                  <Trash2 size={11} aria-hidden />
+                                  <Trash2 size={16} aria-hidden="true" />
                                 </button>
                               </div>
                             )}
                           </div>
                           {item.subtitulo && (
-                            <p className="m-0 mt-0.5 font-sans text-[11px] font-medium text-ink-muted truncate">
+                            <p className="m-0 mt-0.5 text-secundario text-tinta-2 truncate">
                               {item.subtitulo}
                             </p>
                           )}
                         </div>
 
                         <div className="flex items-center justify-between md:justify-start gap-2">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold text-ink ${
-                              esProd ? 'bg-rosa-suave' : 'bg-cielo'
-                            }`}
-                          >
+                          <ChipAire tono="neutro-tinta" icono={esProd ? ShoppingBag : ConciergeBell}>
                             {item.etiquetaChip}
-                          </span>
+                          </ChipAire>
 
-                          <span className="md:hidden font-display text-lg font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                          <span className="md:hidden text-cifra-kpi text-tinta tabular-nums sm:text-cifra-kpi-escritorio">
                             {formatearPrecioCop(item.precioCop)}
                           </span>
                         </div>
 
-                        <p className="hidden md:block m-0 font-display text-xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                        <p className="hidden md:block m-0 text-cifra-kpi text-tinta tabular-nums sm:text-cifra-kpi-escritorio">
                           {formatearPrecioCop(item.precioCop)}
                         </p>
 
-                        <p className="hidden md:block m-0 font-sans text-[13px] font-medium text-ink-muted tabular-nums">
+                        <p className="hidden md:block m-0 text-secundario font-medium text-tinta-2 tabular-nums">
                           {item.duracionMinutos ? `${item.duracionMinutos} min` : '—'}
                         </p>
 
                         <div className="flex items-center justify-between md:justify-start gap-2">
-                          <span className="md:hidden text-xs font-medium text-ink-muted tabular-nums">
+                          <span className="md:hidden text-secundario font-medium text-tinta-2 tabular-nums">
                             {item.duracionMinutos ? `${item.duracionMinutos} min` : 'Tienda'}
                           </span>
                           <InterruptorEstudioPop
@@ -1289,8 +1342,8 @@ export default function VitrinaPanelPage() {
               </section>
             )}
 
-            <p className="m-0 font-sans text-xs font-medium text-ink-muted">
-              Los cambios de visibilidad se aplican a tu menú público ({COLOR_RESPALDO_VITRINA_PUBLICA === '#191919' ? textoEnlacePublico : ''}).
+            <p className="m-0 text-secundario font-medium text-tinta-2">
+              Los cambios de visibilidad se aplican a tu menú público ({textoEnlacePublico}).
             </p>
           </div>
         ) : (

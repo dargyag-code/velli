@@ -3,18 +3,26 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  Users,
-  Plus,
-  Filter,
-  SlidersHorizontal,
+  ArrowUpDown,
+  Calculator,
+  CalendarCheck,
   ChevronRight,
-  Sparkles,
-  MessageCircle,
-  Check,
+  CircleCheck,
   Clock,
   FileUp,
+  MessageCircle,
+  Plus,
+  Users,
+  Waves,
 } from 'lucide-react';
 import ImportadorClientesCsv from '@/components/clienta/ImportadorClientesCsv';
+import ChipAire, { type TonoChipAire } from '@/components/aire/ChipAire';
+import {
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  claseSegmento,
+} from '@/components/aire/clases';
 import {
   VelvetTopHeader,
   Btn,
@@ -23,12 +31,19 @@ import {
   FilterBar,
   type OpcionFiltro,
 } from '@/components/v2';
+import type { AppointmentRecord } from '@/lib/agenda/disponibilidad';
+import { listarAppointmentsRango } from '@/lib/agenda/cliente';
 import {
   armarEnlaceReactivacionWhatsApp,
   segmentarClientasPorReactivar,
   type ClientaPorReactivar,
   type TramoInactividadDias,
 } from '@/lib/clientas/reactivacion';
+import {
+  DIAS_VENTANA_PROXIMA_CITA,
+  etiquetaProximaCita,
+  proximaCitaPorClienta,
+} from '@/lib/clientas/proximaCita';
 import { getAllClientas, registrarContactoReactivacion } from '@/lib/db';
 import { useVerticalPacks } from '@/lib/flags/useVerticalPacks';
 import { canPerformOrgAction } from '@/lib/organizations/rbac';
@@ -48,6 +63,38 @@ const TRAMOS_REACTIVACION = [
   { id: '60', dias: 60, etiqueta: '60+ días (prioridad)' },
 ] as const;
 
+const OPCIONES_ORDEN: { key: SortKey; label: string }[] = [
+  { key: 'ultima', label: 'Última visita' },
+  { key: 'nombre', label: 'Nombre A–Z' },
+  { key: 'visitas', label: 'Más visitas' },
+];
+
+/** Tono del chip «Hace N días» según el tramo de inactividad. */
+function tonoTramoInactividad(tramo: number): TonoChipAire {
+  if (tramo === 60) return 'aviso';
+  if (tramo === 45) return 'neutro-tinta';
+  return 'neutro';
+}
+
+/** Próxima cita: por confirmar en aviso con reloj, confirmada en info. */
+function ChipProximaCita({ cita }: { cita: AppointmentRecord }) {
+  const porConfirmar = cita.status === 'pending';
+  const etiqueta = etiquetaProximaCita(cita.startsAt);
+  return (
+    <ChipAire
+      tono={porConfirmar ? 'aviso' : 'info'}
+      icono={porConfirmar ? Clock : CalendarCheck}
+      className="tabular-nums"
+      title={`Próxima cita ${porConfirmar ? 'por confirmar' : 'confirmada'}: ${etiqueta}`}
+    >
+      <span className="sr-only">
+        Próxima cita {porConfirmar ? 'por confirmar' : 'confirmada'}:{' '}
+      </span>
+      {etiqueta}
+    </ChipAire>
+  );
+}
+
 export default function ClientasPage() {
   const [clientas, setClientas] = useState<Clienta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +106,9 @@ export default function ClientasPage() {
   const [umbralDias, setUmbralDias] = useState<TramoInactividadDias>(30);
   const [salonNombre, setSalonNombre] = useState<string>('Mi estudio');
   const [vitrinaSlug, setVitrinaSlug] = useState<string | null>(null);
+  const [proximasCitas, setProximasCitas] = useState<Map<string, AppointmentRecord>>(
+    () => new Map()
+  );
 
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('ultima');
@@ -77,6 +127,23 @@ export default function ClientasPage() {
       )
   );
 
+  // Próxima cita de cada cliente (solo lectura con RLS). Si la agenda no
+  // responde, la lista sigue igual y cada fila dice «Sin cita».
+  const cargarProximasCitas = useCallback(async (organizationId: string) => {
+    const ahora = new Date();
+    const hasta = new Date(ahora.getTime() + DIAS_VENTANA_PROXIMA_CITA * 86_400_000);
+    try {
+      const citas = await listarAppointmentsRango({
+        organizationId,
+        desdeIso: ahora.toISOString(),
+        hastaIso: hasta.toISOString(),
+      });
+      setProximasCitas(proximaCitaPorClienta(citas, ahora));
+    } catch {
+      setProximasCitas(new Map());
+    }
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const [all, prof, org] = await Promise.all([
@@ -89,6 +156,7 @@ export default function ClientasPage() {
       if (org) {
         if (org.name) setSalonNombre(org.name);
         setVitrinaSlug(org.slug || null);
+        void cargarProximasCitas(org.id);
       }
       if (!org?.name) {
         if (prof?.nombreSalon?.trim()) {
@@ -100,7 +168,7 @@ export default function ClientasPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [cargarProximasCitas]);
 
   useEffect(() => {
     load();
@@ -220,351 +288,313 @@ export default function ClientasPage() {
   const tramoActivo = TRAMOS_REACTIVACION.find((tramo) => tramo.dias === umbralDias)?.id;
 
   const filtroRizoActivo = hairClinical.packActivo && filterRizo !== 'todas';
+  const ordenPersonalizado = showFilters || sort !== 'ultima';
 
   return (
-    <div className="min-h-screen bg-canvas text-[#111111] font-sans relative pb-24 lg:pb-12">
+    <div className="min-h-screen bg-lienzo text-tinta relative pb-24 lg:pb-12">
+      {/* «Nuevo cliente» es la acción coral de la vista: la cabecera va en secundario. */}
       <VelvetTopHeader
         rolOrganizacion={orgActiva?.role}
         verticalOrganizacion={orgActiva?.vertical}
         verticalesActivasOrganizacion={orgActiva?.verticalesActivas}
+        accionPrimariaEnPagina
       />
 
-      <div className="border-b border-[#E4E4E7] pt-6 pb-4 px-4 sm:px-6">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex items-end justify-between gap-3 mb-4">
-            <div className="min-w-0">
-              <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold tracking-tight text-[#111111] leading-tight">
-                Clientes{' '}
-                {!loading && (
-                  <span className="text-[#52525B] font-normal tabular-nums">
-                    · {clientas.length}
-                  </span>
-                )}
-              </h1>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {puedeImportar && (
-                <Btn
-                  size="md"
-                  variant="outline"
-                  icon={<FileUp size={14} />}
-                  onClick={() => setImportadorAbierto(true)}
-                >
-                  <span className="sm:hidden">Importar</span>
-                  <span className="hidden sm:inline">Importar CSV</span>
-                </Btn>
-              )}
-              <Link href="/clientas/nueva" className="no-underline">
-                <Btn size="md" variant="primary" icon={<Plus size={14} />}>
-                  Nuevo
-                </Btn>
-              </Link>
-            </div>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6">
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+          <h1 className="m-0 text-titulo-pagina text-tinta">
+            Clientes{' '}
+            {!loading && (
+              <span className="text-tinta-2 font-medium tabular-nums">· {clientas.length}</span>
+            )}
+          </h1>
+          <div className="flex items-center gap-2 shrink-0">
+            {puedeImportar && (
+              <Btn
+                size="md"
+                variant="outline"
+                icon={<FileUp size={16} aria-hidden="true" />}
+                onClick={() => setImportadorAbierto(true)}
+              >
+                <span className="sm:hidden">Importar</span>
+                <span className="hidden sm:inline">Importar CSV</span>
+              </Btn>
+            )}
+            <Link href="/clientas/nueva" className={CLASE_BOTON_PRIMARIO}>
+              <Plus size={18} aria-hidden="true" />
+              <span>Nuevo cliente</span>
+            </Link>
           </div>
+        </div>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] mb-3.5">
-            <button
-              type="button"
-              onClick={() => setTabCrm('directorio')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border-none transition-all ${
-                tabCrm === 'directorio'
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-transparent text-[#52525B] hover:text-[#111111]'
-              }`}
+        <div
+          role="group"
+          aria-label="Vista de clientes"
+          className="inline-flex items-center gap-1 p-1 rounded-control bg-neutro mb-4 max-w-full overflow-x-auto v-noscroll"
+        >
+          <button
+            type="button"
+            aria-pressed={tabCrm === 'directorio'}
+            onClick={() => setTabCrm('directorio')}
+            className={`shrink-0 inline-flex items-center gap-1.5 ${claseSegmento(tabCrm === 'directorio')}`}
+          >
+            <Users size={16} aria-hidden="true" />
+            <span className="tabular-nums">Directorio ({clientas.length})</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={tabCrm === 'reactivar'}
+            onClick={() => setTabCrm('reactivar')}
+            className={`shrink-0 inline-flex items-center gap-1.5 ${claseSegmento(tabCrm === 'reactivar')}`}
+          >
+            <Clock size={16} aria-hidden="true" />
+            <span>Por reactivar</span>
+            {!loading && conteosReactivacion.pendientesHoy > 0 && (
+              <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-aviso-50 text-aviso text-leyenda font-semibold tabular-nums inline-flex items-center justify-center">
+                <span className="sr-only">Pendientes por escribir: </span>
+                {conteosReactivacion.pendientesHoy}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {tabCrm === 'directorio' ? (
+          <FilterBar
+            busqueda={search}
+            onBusquedaChange={setSearch}
+            placeholder="Buscar por nombre o teléfono"
+            etiquetaBusqueda="Buscar cliente por nombre o WhatsApp"
+            acciones={
+              <button
+                type="button"
+                onClick={() => setShowFilters((v) => !v)}
+                aria-expanded={showFilters}
+                aria-label="Ordenar"
+                className={`shrink-0 min-h-[44px] h-11 px-3 rounded-control border-0 inline-flex items-center gap-1.5 text-secundario font-semibold transition-colors cursor-pointer ${
+                  ordenPersonalizado
+                    ? 'bg-neutro text-tinta'
+                    : 'bg-transparent text-tinta-2 hover:bg-neutro hover:text-tinta'
+                }`}
+              >
+                <ArrowUpDown size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">Ordenar</span>
+              </button>
+            }
+            categorias={hairClinical.packActivo ? opcionesRizo : undefined}
+            categoriaActiva={filterRizo}
+            onCategoriaChange={setFilterRizo}
+            etiquetaCategorias="Tipo de cabello"
+          />
+        ) : (
+          <FilterBar
+            busqueda={search}
+            onBusquedaChange={setSearch}
+            placeholder="Buscar por nombre o teléfono"
+            etiquetaBusqueda="Buscar cliente por nombre o WhatsApp"
+            categorias={opcionesTramo}
+            categoriaActiva={tramoActivo}
+            onCategoriaChange={(id) => {
+              const tramo = TRAMOS_REACTIVACION.find((t) => t.id === id);
+              if (tramo) setUmbralDias(tramo.dias);
+            }}
+            etiquetaCategorias="Días sin visita"
+          />
+        )}
+
+        {tabCrm === 'directorio' && showFilters && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-secundario text-tinta">Ordenar por</span>
+            <div
+              role="group"
+              aria-label="Ordenar directorio por"
+              className="inline-flex items-center gap-1 p-1 rounded-control bg-neutro max-w-full overflow-x-auto v-noscroll"
             >
-              <Users size={14} />
-              <span>Directorio ({clientas.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTabCrm('reactivar')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl font-sans text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border-none transition-all ${
-                tabCrm === 'reactivar'
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-transparent text-[#52525B] hover:text-[#111111]'
-              }`}
-            >
-              <Clock size={14} />
-              <span>Por reactivar</span>
-              {!loading && conteosReactivacion.pendientesHoy > 0 && (
-                <span
-                  className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold tabular-nums ${
-                    tabCrm === 'reactivar'
-                      ? 'bg-[#B45309] text-white'
-                      : 'bg-[#FFFBEB] text-[#B45309] border border-[#B45309]/30'
-                  }`}
-                >
-                  {conteosReactivacion.pendientesHoy}
-                </span>
-              )}
-            </button>
-          </div>
-
-          {tabCrm === 'directorio' ? (
-            <FilterBar
-              busqueda={search}
-              onBusquedaChange={setSearch}
-              placeholder="Buscar cliente por nombre o WhatsApp…"
-              acciones={
+              {OPCIONES_ORDEN.map(({ key, label }) => (
                 <button
+                  key={key}
                   type="button"
-                  onClick={() => setShowFilters((v) => !v)}
-                  aria-label="Ordenar"
-                  className={`min-h-[38px] px-3 rounded-lg border-none flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    showFilters || sort !== 'ultima'
-                      ? 'bg-[#F4F4F5] text-[#111111]'
-                      : 'bg-transparent text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
-                  }`}
+                  aria-pressed={sort === key}
+                  onClick={() => setSort(key)}
+                  className={`shrink-0 whitespace-nowrap ${claseSegmento(sort === key)}`}
                 >
-                  <Filter size={13} />
-                  Ordenar
+                  {label}
                 </button>
-              }
-              categorias={hairClinical.packActivo ? opcionesRizo : undefined}
-              categoriaActiva={filterRizo}
-              onCategoriaChange={setFilterRizo}
-              etiquetaCategorias="Tipo de cabello"
-            />
-          ) : (
-            <FilterBar
-              busqueda={search}
-              onBusquedaChange={setSearch}
-              placeholder="Buscar cliente por nombre o WhatsApp…"
-              categorias={opcionesTramo}
-              categoriaActiva={tramoActivo}
-              onCategoriaChange={(id) => {
-                const tramo = TRAMOS_REACTIVACION.find((t) => t.id === id);
-                if (tramo) setUmbralDias(tramo.dias);
-              }}
-              etiquetaCategorias="Días sin visita"
-            />
-          )}
-        </div>
-      </div>
-
-      {tabCrm === 'directorio' && showFilters && (
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-3.5">
-          <section className="bg-white rounded-xl border border-[#E4E4E7] p-4">
-            <span className="font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] block mb-2.5">
-              Ordenar directorio por
-            </span>
-            <div className="flex gap-2 flex-wrap">
-              {[
-                { key: 'ultima', label: 'Última visita' },
-                { key: 'nombre', label: 'Nombre A–Z' },
-                { key: 'visitas', label: 'Más visitas' },
-              ].map(({ key, label }) => {
-                const active = sort === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setSort(key as SortKey)}
-                    className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]'
-                        : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:border-[#E4E4E7] hover:text-[#111111]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+              ))}
             </div>
-          </section>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
         {tabCrm === 'reactivar' ? (
           loading ? (
-            <div className="space-y-2.5">
+            <div className="space-y-2" aria-busy="true">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="skeleton-shimmer h-24 rounded-xl" />
+                <div key={i} className="skeleton-shimmer h-16 rounded-control" />
               ))}
             </div>
           ) : listaReactivacion.length === 0 ? (
-            <section className="text-center py-12 px-5 bg-white rounded-xl border border-[#E4E4E7]">
-              <div className="w-14 h-14 rounded-xl bg-[#F0FDF4] border border-[#15803D]/25 mx-auto mb-3.5 flex items-center justify-center text-[#15803D]">
-                <Check size={24} />
+            <section className="text-center py-12 px-5 bg-bento rounded-bento border border-borde">
+              <div className="w-12 h-12 rounded-full bg-exito-50 text-exito mx-auto mb-3.5 flex items-center justify-center">
+                <CircleCheck size={24} aria-hidden="true" />
               </div>
-              <h2 className="m-0 font-display text-xl font-semibold text-[#111111]">
+              <h2 className="m-0 text-titulo-seccion text-tinta">
                 Sin clientes inactivos en el tramo de {umbralDias}+ días
               </h2>
-              <p className="mt-1.5 mb-0 max-w-sm mx-auto text-xs text-[#52525B] leading-relaxed">
+              <p className="mt-1.5 mb-0 max-w-sm mx-auto text-secundario text-tinta-2">
                 Tus clientes habituales están al día con su frecuencia de visita en este segmento.
               </p>
             </section>
           ) : (
-            <div className="space-y-3">
+            <ul className="m-0 p-0 list-none border-t border-borde">
               {listaReactivacion.map((item) => {
                 const { clienta: c, diasInactiva, tramo, contactadaEstaSemana, tieneTelefonoValido } =
                   item;
                 const tone = hairClinical.packActivo ? toneFromTipoRizo(c.tipoRizoPrincipal) : '1';
 
                 return (
-                  <article
+                  <li
                     key={c.id}
-                    className="bg-white rounded-xl border border-[#E4E4E7] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="min-h-16 py-3 border-b border-borde flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <AvatarV2 nombre={c.nombre} tone={tone} size="md" />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/clientas/${c.id}`}
-                            className="font-sans text-base font-bold text-[#111111] hover:underline no-underline truncate"
+                            className="text-cuerpo font-semibold text-tinta hover:underline underline-offset-[3px] truncate"
                           >
                             {c.nombre}
                           </Link>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold tabular-nums border ${
-                              tramo === 60
-                                ? 'bg-[#FFFBEB] text-[#B45309] border-[#B45309]/35'
-                                : tramo === 45
-                                  ? 'bg-[#F4F4F5] text-[#27272A] border-[#E4E4E7]'
-                                  : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7]'
-                            }`}
+                          <ChipAire
+                            tono={tonoTramoInactividad(tramo)}
+                            icono={Clock}
+                            className="tabular-nums"
                           >
                             Hace {diasInactiva} días
-                          </span>
+                          </ChipAire>
                         </div>
 
-                        <p className="m-0 mt-1 text-xs text-[#52525B] tabular-nums">
+                        <p className="m-0 mt-0.5 text-secundario text-tinta-2 tabular-nums">
                           Última visita: {c.ultimaVisita ? formatDate(c.ultimaVisita) : '—'}
                           {c.totalVisitas > 0 ? ` · ${c.totalVisitas} visitas` : ''}
                         </p>
                       </div>
                     </div>
 
-                    <div className="shrink-0">
+                    <div className="shrink-0 sm:pl-3">
                       {contactadaEstaSemana ? (
-                        <span className="min-h-[42px] px-4 py-2 rounded-xl bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] font-sans text-xs font-bold inline-flex items-center gap-1.5">
-                          <Check size={14} />
-                          <span>Contactado esta semana</span>
-                        </span>
+                        <ChipAire tono="exito" icono={CircleCheck}>
+                          Contactado esta semana
+                        </ChipAire>
                       ) : (
                         <button
                           type="button"
                           disabled={!tieneTelefonoValido}
+                          aria-disabled={!tieneTelefonoValido}
                           onClick={() => enviarMensajeReactivacion(item)}
-                          className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-none"
+                          className={`w-full sm:w-auto ${CLASE_BOTON_SECUNDARIO_COMPACTO}`}
                         >
-                          <MessageCircle size={15} />
+                          <MessageCircle size={16} aria-hidden="true" />
                           <span>Reactivar por WhatsApp</span>
                         </button>
                       )}
                     </div>
-                  </article>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )
         ) : (
           <>
-            <div className="flex justify-between items-center mb-3">
-              <span className="font-mono text-xs font-semibold text-[#71717A] tabular-nums">
-                {filtered.length} {filtered.length === 1 ? 'cliente' : 'clientes'}
-                {sort === 'ultima'
-                  ? ' · por última visita'
-                  : sort === 'nombre'
-                    ? ' · A–Z'
-                    : ' · más visitas'}
-              </span>
-            </div>
+            <p className="m-0 mb-2 text-secundario text-tinta-2 tabular-nums">
+              {filtered.length} {filtered.length === 1 ? 'cliente' : 'clientes'}
+              {sort === 'ultima'
+                ? ' · por última visita'
+                : sort === 'nombre'
+                  ? ' · A–Z'
+                  : ' · más visitas'}
+            </p>
 
             {loading ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2" aria-busy="true">
                 {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="skeleton-shimmer h-20 rounded-xl" />
+                  <div key={i} className="skeleton-shimmer h-16 rounded-control" />
                 ))}
               </div>
             ) : filtered.length === 0 ? (
-              <div className="text-center py-12 px-5 bg-white rounded-xl border border-[#E4E4E7]">
-                <div className="w-14 h-14 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto mb-3.5 flex items-center justify-center">
-                  <Users size={24} className="text-[#111111]" />
+              <section className="text-center py-12 px-5 bg-bento rounded-bento border border-borde">
+                <div className="w-12 h-12 rounded-full bg-neutro text-tinta mx-auto mb-3.5 flex items-center justify-center">
+                  <Users size={24} aria-hidden="true" />
                 </div>
-                <h2 className="m-0 font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+                <h2 className="m-0 text-titulo-seccion text-tinta">
                   {search || filtroRizoActivo
                     ? 'Sin resultados para este filtro'
                     : 'Aún no tienes clientes registrados'}
                 </h2>
-                <p className="mt-1.5 mb-5 max-w-sm mx-auto text-xs text-[#52525B] leading-relaxed">
+                <p className="mt-1.5 mb-5 max-w-sm mx-auto text-secundario text-tinta-2">
                   {search || filtroRizoActivo
                     ? 'Prueba ajustando el nombre buscado.'
                     : 'Cada cliente conserva sus cotizaciones, cierres, notas de servicio y confirmaciones digitales.'}
                 </p>
                 {!search && !filtroRizoActivo && (
                   <div className="flex flex-wrap justify-center gap-2.5">
-                    <Link href="/clientas/nueva" className="no-underline">
-                      <Btn variant="primary" size="md" icon={<Plus size={14} />}>
-                        Registrar cliente
-                      </Btn>
-                    </Link>
-                    <Link href="/" className="no-underline">
-                      <Btn variant="outline" size="md" icon={<Sparkles size={14} />}>
-                        Cotizar servicio
-                      </Btn>
+                    <Link href="/" className={CLASE_BOTON_SECUNDARIO}>
+                      <Calculator size={18} aria-hidden="true" />
+                      <span>Cotizar servicio</span>
                     </Link>
                   </div>
                 )}
-              </div>
+              </section>
             ) : (
-              <div className="space-y-2.5">
+              <ul className="m-0 p-0 list-none border-t border-borde">
                 {filtered.map((c) => {
                   const tone = hairClinical.packActivo
                     ? toneFromTipoRizo(c.tipoRizoPrincipal)
                     : '1';
+                  const cita = proximasCitas.get(c.id);
                   return (
-                    <Link
-                      key={c.id}
-                      href={`/clientas/${c.id}`}
-                      className="stagger-item block no-underline"
-                    >
-                      <article className="bg-white rounded-xl p-4 border border-[#E4E4E7] hover:border-[#E4E4E7] transition-all flex items-center gap-3.5">
+                    <li key={c.id} className="border-b border-borde">
+                      <Link
+                        href={`/clientas/${c.id}`}
+                        className="min-h-16 py-3 px-1 sm:px-2 flex items-center gap-3 text-tinta no-underline hover:bg-bento transition-colors"
+                      >
                         <AvatarV2 nombre={c.nombre} tone={tone} size="md" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex justify-between items-baseline gap-2">
-                            <h3 className="m-0 font-sans text-base font-bold tracking-tight text-[#111111] truncate">
+                        <div className="flex-1 min-w-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
+                          <div className="min-w-0">
+                            <p className="m-0 text-cuerpo font-semibold text-tinta truncate">
                               {c.nombre}
-                            </h3>
-                            {c.ultimaVisita && (
-                              <span className="font-mono text-[11px] font-semibold text-[#71717A] tabular-nums shrink-0">
-                                {formatDate(c.ultimaVisita)}
-                              </span>
-                            )}
+                            </p>
+                            <p className="m-0 mt-0.5 text-secundario text-tinta-2 tabular-nums truncate">
+                              {c.ultimaVisita
+                                ? `Última visita: ${formatDate(c.ultimaVisita)}`
+                                : 'Sin visitas registradas'}
+                              {c.totalVisitas > 0
+                                ? ` · ${c.totalVisitas} ${c.totalVisitas === 1 ? 'visita' : 'visitas'}`
+                                : ''}
+                            </p>
                           </div>
-                          <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                          <div className="mt-1.5 sm:mt-0 shrink-0 flex flex-wrap items-center gap-1.5 sm:justify-end">
                             {hairClinical.packActivo && c.tipoRizoPrincipal && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold">
+                              <ChipAire tono="neutro-tinta" icono={Waves}>
                                 {getRizoLabel(c.tipoRizoPrincipal)}
-                              </span>
+                              </ChipAire>
                             )}
-                            {c.edad > 0 && (
-                              <span className="text-xs text-[#52525B] tabular-nums">
-                                {c.edad} años
-                              </span>
-                            )}
-                            {c.totalVisitas > 0 && (
-                              <span
-                                className={`ml-auto inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums border ${
-                                  c.totalVisitas >= 5
-                                    ? 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/25'
-                                    : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7]'
-                                }`}
-                              >
-                                {c.totalVisitas}× {c.totalVisitas === 1 ? 'visita' : 'visitas'}
-                              </span>
+                            {cita ? (
+                              <ChipProximaCita cita={cita} />
+                            ) : (
+                              <span className="text-leyenda text-tinta-2">Sin cita</span>
                             )}
                           </div>
                         </div>
-                        <ChevronRight size={17} className="text-[#71717A] shrink-0" />
-                      </article>
-                    </Link>
+                        <ChevronRight size={18} aria-hidden="true" className="text-tinta-2 shrink-0" />
+                      </Link>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </>
         )}
