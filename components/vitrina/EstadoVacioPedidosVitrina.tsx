@@ -11,9 +11,9 @@ export interface EstadoVacioPedidosVitrinaProps {
 }
 
 /**
- * Estado vacío de pedidos · Dirección «Aire»: bloque bento con la ilustración
- * de Veli (se conserva hasta el Bloque 4), una frase en tinta y una sola
- * acción coral, «Compartir mi vitrina».
+ * Estado vacío de pedidos · Dirección «Aire» (DESIGN.md §8): bloque bento con
+ * la mascota recoloreada (96 px en móvil y 120 px en escritorio), una frase en
+ * tinta y una sola acción coral, «Compartir mi vitrina».
  */
 export default function EstadoVacioPedidosVitrina({
   tieneFiltrosActivos = false,
@@ -27,9 +27,9 @@ export default function EstadoVacioPedidosVitrina({
         src="/illustrations/veli-gato-relajado.svg"
         alt=""
         aria-hidden="true"
-        width={166}
-        height={157}
-        className="mx-auto mb-6 block select-none"
+        width={120}
+        height={113}
+        className="w-24 sm:w-[120px] h-auto mx-auto mb-6 block select-none fade-in"
       />
 
       <h2 className="m-0 text-titulo-seccion text-tinta max-w-xl">

@@ -625,7 +625,7 @@ describe('Finanzas · página /reportes', () => {
     expect(css).toContain('--color-bento: #F7F7F5');
   });
 
-  it('las pantallas de la app pintan el lienzo blanco Aire (bg-lienzo) o bg-canvas temporal en su raíz', () => {
+  it('las pantallas de la app pintan el lienzo blanco Aire (bg-lienzo) en su raíz sin bg-canvas residual', () => {
     for (const archivo of [
       'app/page.tsx',
       'app/agenda/page.tsx',
@@ -642,8 +642,9 @@ describe('Finanzas · página /reportes', () => {
     ]) {
       const fuente = leer(archivo);
       expect(fuente, archivo).not.toMatch(/min-h-screen[^"']*bg-\[#FAFAFA\]/);
+      expect(fuente, archivo).not.toContain('bg-canvas');
       expect(fuente, archivo).toMatch(
-        /min-h-screen[^"']*bg-(?:lienzo|canvas)|bg-(?:lienzo|canvas)[^"']*min-h-screen/
+        /min-h-screen[^"']*bg-lienzo|bg-lienzo[^"']*min-h-screen/
       );
     }
     expect(leer('app/agenda/page.tsx')).toContain('min-h-screen bg-lienzo');

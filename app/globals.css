@@ -76,153 +76,16 @@
   :focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }
 }
 
-/* ══════════════════════════════════════════════════════════════════════
-   Compatibilidad temporal · Estudio Pop (se retira en el Bloque 4)
-   Conserva variables, radios heredados y utilidades táctiles para las
-   pantallas aún no migradas sin interferir con los tokens de «Aire».
-   ══════════════════════════════════════════════════════════════════════ */
+/* Shell: alto de la barra inferior móvil con el área segura del sistema. */
 :root {
-  --color-canvas: #F7F6F2;
-  --color-surface: #FFFFFF;
-  --color-surface-subtle: #F0EFEA;
-  --color-border: #E5E2DC;
-  --color-ink: #151828;
-  --color-ink-muted: #5C6075;
-  --color-ink-subtle: #5C6075;
-
-  --color-primary: #2457FF;
-  --color-primary-hover: #1438B8;
-  --color-primary-lip: #1438B8;
-  --color-primary-fg: #FFFFFF;
-  --color-cielo: #EBF0FF;
-  --color-cielo-ink: #1B44D6;
-  --color-cielo-borde: #D0DDFF;
-
-  --color-lima: #D2FA64;
-  --color-rosa: #FF6699;
-  --color-rosa-suave: #FFF0F5;
-  --color-menta: #12A16B;
-  --color-menta-suave: #E4F9F0;
-  --color-mantequilla: #FFE57F;
-  --color-mantequilla-suave: #FFF9DB;
-  --color-mantequilla-borde: #F2DE8A;
-  --color-carmesi: #D92D4B;
-  --color-carmesi-suave: #FDECEE;
-  --color-lavanda: #B8C8FF;
-  --color-labio: #DDD9D0;
-  --color-crema: #FFFDF9;
-  --color-hero-capsula: rgba(15, 22, 66, 0.28);
-
-  --color-ok: #12A16B;
-  --color-ok-bg: #E4F9F0;
-  --color-alert: #FFE57F;
-  --color-alert-bg: #FFF9DB;
-  --color-error-bg: #FFEEEE;
-
-  /* Alias que aún leen componentes con estilos en línea */
-  --primary: var(--color-primary);
-  --primary-deep: var(--color-ink);
-  --text-main: var(--color-ink);
-  --text-secondary: var(--color-ink-muted);
-  --text-tertiary: var(--color-ink-subtle);
-  --border-soft: var(--color-border);
-
-  /* ── Radios heredados (se retiran en el Bloque 4) ────────────────────
-     Las pantallas que aún no se migran dependen de ellos
-     (rounded-lg / rounded-xl / rounded-2xl = 12px). */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 12px;
-  --radius-xl: 12px;
-  --radius-2xl: 12px;
-
-  /* ── Shell: alto de la barra inferior móvil ────────────────────────── */
   --veli-barra-movil-h: calc(65.5px + max(18px, env(safe-area-inset-bottom)));
 }
 
-@theme {
-  --color-canvas: #F7F6F2;
-  --color-surface: #FFFFFF;
-  --color-surface-subtle: #F0EFEA;
-  --color-border: #E5E2DC;
-  --color-ink: #151828;
-  --color-ink-muted: #5C6075;
-  --color-ink-subtle: #5C6075;
-  --color-primary: #2457FF;
-  --color-primary-hover: #1438B8;
-  --color-primary-lip: #1438B8;
-  --color-primary-fg: #FFFFFF;
-  --color-cielo: #EBF0FF;
-  --color-cielo-ink: #1B44D6;
-  --color-cielo-borde: #D0DDFF;
-  --color-lima: #D2FA64;
-  --color-rosa: #FF6699;
-  --color-rosa-suave: #FFF0F5;
-  --color-menta: #12A16B;
-  --color-menta-suave: #E4F9F0;
-  --color-mantequilla: #FFE57F;
-  --color-mantequilla-suave: #FFF9DB;
-  --color-mantequilla-borde: #F2DE8A;
-  --color-carmesi: #D92D4B;
-  --color-carmesi-suave: #FDECEE;
-  --color-lavanda: #B8C8FF;
-  --color-labio: #DDD9D0;
-  --color-crema: #FFFDF9;
-  --color-hero-capsula: rgba(15, 22, 66, 0.28);
-  --color-ok: #12A16B;
-  --color-alert: #FFE57F;
-}
-
-@theme inline {
-  --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-brand: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-}
-
+/* Variables de fuente fuera de las utilidades: las leen body y los títulos. */
 @layer base {
   :root {
     --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
     --font-mono: var(--font-jetbrains), ui-monospace, monospace;
-    --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-    --font-brand: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  }
-}
-
-/* ── Botón táctil presionable ────────────────────────────────────────────
-   Labio inferior de 3px que se hunde al presionar. Equivale a
-   `border-b-[3px] active:translate-y-[1px] active:border-b-[2px]`; el color
-   del labio va aparte (en botones primarios, `border-primary-lip`). */
-@utility tactil {
-  border-bottom-style: solid;
-  border-bottom-width: 3px;
-  transition-property: transform, border-bottom-width, background-color, color;
-  transition-duration: 120ms;
-  transition-timing-function: ease-out;
-
-  &:active:not(:disabled) {
-    transform: translateY(1px);
-    border-bottom-width: 2px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition-duration: 0ms;
-  }
-}
-
-/* ── Ficha Bento clicable: labio inferior sutil de 3px (#DDD9D0) ─────── */
-@utility tactil-ficha {
-  box-shadow: 0 3px 0 0 var(--color-labio);
-  transition-property: transform, box-shadow;
-  transition-duration: 120ms;
-  transition-timing-function: ease-out;
-
-  &:active {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 0 var(--color-labio);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition-duration: 0ms;
   }
 }
 
@@ -264,9 +127,8 @@
   }
 }
 
-/* Títulos por defecto en capa base: así las utilidades (font-display,
-   font-extrabold, tracking-*) mandan sobre ellos. Fuera de capa, esta regla
-   les ganaba y los títulos en Bricolage quedaban en Plus Jakarta Sans. */
+/* Títulos por defecto en capa base: así las utilidades de tamaño, peso y
+   tracking mandan sobre ellos (fuera de capa, esta regla les ganaba). */
 @layer base {
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-sans), system-ui, sans-serif;
@@ -284,54 +146,11 @@ th,
   font-variant-numeric: tabular-nums;
 }
 
-.v-mono {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-.v-caps {
-  font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-ink-muted);
-}
-
-.v-num {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--color-ink-subtle);
-  font-variant-numeric: tabular-nums;
-}
-
-.v-rule {
-  height: 1px;
-  background: var(--color-border);
-}
-
-/* Superficies heredadas (12px de radio, borde de 1px, sin sombra pesada) */
-.v-card,
-.v-card-hi {
-  background: var(--color-surface);
-  border-radius: 12px;
-  border: 1px solid var(--color-border);
-  box-shadow: none;
-}
-
 .v-noscroll::-webkit-scrollbar { display: none; }
 .v-noscroll { scrollbar-width: none; }
 ::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: var(--color-canvas); }
-::-webkit-scrollbar-thumb { background: var(--color-labio); border-radius: 3px; }
-
-.card-hover {
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.card-hover:hover {
-  border-color: var(--color-labio);
-}
+::-webkit-scrollbar-track { background: var(--color-lienzo); }
+::-webkit-scrollbar-thumb { background: var(--color-borde); border-radius: 3px; }
 
 /* ── Animaciones discretas de interfaz ──────────────────────────────── */
 @keyframes slideIn {
@@ -371,14 +190,6 @@ th,
 .stagger-item:nth-child(7) { animation-delay: 300ms; }
 .stagger-item:nth-child(8) { animation-delay: 350ms; }
 
-@keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 0 rgba(21, 24, 40, 0.25); }
-  70%  { box-shadow: 0 0 0 6px rgba(21, 24, 40, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(21, 24, 40, 0); }
-}
-.pulse-ring,
-.v-pulse { animation: pulse-ring 1.8s ease-in-out infinite; }
-
 @keyframes shimmer {
   0%   { background-position: -200% center; }
   100% { background-position: 200% center; }
@@ -386,23 +197,13 @@ th,
 .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    var(--color-surface-subtle) 25%,
-    var(--color-border) 50%,
-    var(--color-surface-subtle) 75%
+    var(--color-neutro) 25%,
+    var(--color-borde) 50%,
+    var(--color-neutro) 75%
   );
   background-size: 200% auto;
   animation: shimmer 1.4s linear infinite;
-  border-radius: 12px;
-}
-
-@keyframes vShimmer {
-  0%   { background-position: -180% 0; }
-  100% { background-position: 180% 0; }
-}
-.v-shimmer {
-  background: linear-gradient(90deg, transparent 25%, rgba(255, 255, 255, 0.6) 50%, transparent 75%);
-  background-size: 200% 100%;
-  animation: vShimmer 2.4s linear infinite;
+  border-radius: var(--radius-tarjeta);
 }
 
 .loading-pulse { animation: pulse 1.5s ease-in-out infinite; }
@@ -445,7 +246,8 @@ th,
 
 @media (prefers-reduced-motion: reduce) {
   .veli-sheet-enter,
-  .veli-fade-enter { animation: none; }
+  .veli-fade-enter,
+  .velli-toast-enter { animation: none; }
 }
 
 /* ── Safe area padding ──────────────────────────────────────────────── */

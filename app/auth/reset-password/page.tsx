@@ -3,7 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CircleAlert, CircleCheck, ShieldCheck } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_CAMPO,
+  CLASE_CAMPO_INVALIDO,
+  CLASE_ETIQUETA_CAMPO,
+} from '@/components/aire/clases';
 import { VeliLogoMark } from '@/components/v2/VelvetTopHeader';
 import { createClient } from '@/lib/supabase/client';
 import { friendlyAuthError } from '@/lib/errors';
@@ -63,110 +71,130 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-canvas text-[#111111] flex flex-col justify-between px-4 py-8 sm:px-8">
+    <div className="min-h-screen w-full bg-lienzo text-tinta flex flex-col justify-between px-4 py-8 sm:px-8">
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
         <div className="flex items-center justify-between">
-          <VeliLogoMark size={30} />
+          <VeliLogoMark size={28} />
         </div>
 
         <div className="my-auto py-8">
           {done ? (
-            <div className="bg-white rounded-xl p-6 sm:p-7 border border-[#E4E4E7] text-center space-y-4">
-              <div className="w-12 h-12 rounded-xl bg-[#F0FDF4] text-[#15803D] mx-auto flex items-center justify-center">
-                <Check size={24} />
+            <div className={`${CLASE_BENTO} text-center space-y-4`}>
+              <div className="flex justify-center">
+                <ChipAire tono="exito" icono={CircleCheck}>
+                  Clave actualizada
+                </ChipAire>
               </div>
-              <h1 className="text-2xl font-bold text-[#111111]">Contraseña actualizada</h1>
-              <p className="text-sm text-[#52525B]">Redirigiendo al inicio de sesión…</p>
+              <h1 className="m-0 text-titulo-seccion text-tinta">Contraseña actualizada</h1>
+              <p className="m-0 text-cuerpo text-tinta-2">Redirigiendo al inicio de sesión…</p>
             </div>
           ) : hasSession === false ? (
-            <div className="bg-white rounded-xl p-6 sm:p-7 border border-[#E4E4E7] text-center space-y-5">
+            <div className={`${CLASE_BENTO} text-center space-y-5`}>
+              <div className="flex justify-center">
+                <ChipAire tono="aviso" icono={CircleAlert}>
+                  Enlace vencido
+                </ChipAire>
+              </div>
               <div className="space-y-1.5">
-                <h1 className="text-2xl font-bold text-[#111111]">
+                <h1 className="m-0 text-titulo-seccion text-tinta">
                   Este enlace ya no es válido
                 </h1>
-                <p className="text-sm text-[#52525B] leading-relaxed">
+                <p className="m-0 text-cuerpo text-tinta-2">
                   Por seguridad, los enlaces de recuperación expiran tras usarse o después de unos minutos. Solicita uno nuevo.
                 </p>
               </div>
-              <Link
-                href="/auth/recuperar"
-                className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 no-underline"
-              >
+              <Link href="/auth/recuperar" className={CLASE_BOTON_PRIMARIO_BLOQUE}>
                 <span>Solicitar nuevo enlace</span>
-                <ArrowRight size={15} />
+                <ArrowRight size={18} aria-hidden="true" />
               </Link>
             </div>
           ) : (
             <div className="space-y-6">
               <div className="space-y-1.5">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
+                <h1 className="m-0 text-titulo-pagina text-tinta">
                   Define tu nueva contraseña
                 </h1>
-                <p className="text-sm text-[#52525B] leading-relaxed">
+                <p className="m-0 text-cuerpo text-tinta-2">
                   Elige una clave privada de al menos 6 caracteres para proteger tu cuenta en Veli.
                 </p>
               </div>
 
               <form
                 onSubmit={handleSubmit}
-                className="bg-white rounded-xl p-6 border border-[#E4E4E7] space-y-4"
+                className={`${CLASE_BENTO} space-y-4`}
               >
                 <div>
-                  <label className="block text-xs font-semibold text-[#111111] mb-1.5">
+                  <label htmlFor="reset-password" className={CLASE_ETIQUETA_CAMPO}>
                     Nueva contraseña
                   </label>
                   <input
+                    id="reset-password"
                     type="password"
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
-                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? 'reset-error' : undefined}
+                    className={error ? CLASE_CAMPO_INVALIDO : CLASE_CAMPO}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#111111] mb-1.5">
+                  <label htmlFor="reset-password2" className={CLASE_ETIQUETA_CAMPO}>
                     Confirmar nueva contraseña
                   </label>
                   <input
+                    id="reset-password2"
                     type="password"
                     autoComplete="new-password"
                     value={password2}
                     onChange={(e) => setPassword2(e.target.value)}
                     placeholder="Repite tu nueva clave"
-                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? 'reset-error' : undefined}
+                    className={error ? CLASE_CAMPO_INVALIDO : CLASE_CAMPO}
                   />
                 </div>
 
                 {error && (
                   <div
+                    id="reset-error"
                     role="alert"
-                    className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] text-xs font-medium leading-relaxed"
+                    className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
                   >
-                    {error}
+                    <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                    <span>{error}</span>
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={loading || hasSession !== true}
-                  className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
-                >
-                  <span>
-                    {loading
-                      ? 'Actualizando contraseña…'
-                      : hasSession === null
-                        ? 'Verificando enlace…'
-                        : 'Guardar nueva contraseña'}
-                  </span>
-                  <ArrowRight size={15} />
-                </button>
+                <div className="space-y-1.5">
+                  <button
+                    type="submit"
+                    disabled={loading || hasSession !== true}
+                    aria-disabled={loading || hasSession !== true}
+                    className={CLASE_BOTON_PRIMARIO_BLOQUE}
+                  >
+                    <span>
+                      {loading
+                        ? 'Guardando…'
+                        : hasSession === null
+                          ? 'Verificando enlace…'
+                          : 'Guardar nueva contraseña'}
+                    </span>
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </button>
+                  {hasSession === null && (
+                    <p className="m-0 text-leyenda text-tinta-2 text-center">
+                      Validando tu sesión segura de recuperación…
+                    </p>
+                  )}
+                </div>
 
-                <div className="pt-3 border-t border-[#E4E4E7] flex items-center justify-between text-xs text-[#52525B]">
+                <div className="pt-3 border-t border-borde flex items-center justify-between gap-2 text-secundario text-tinta-2">
                   <span>¿Deseas volver sin cambiar?</span>
                   <Link
-                    className="font-semibold text-[#111111] hover:underline underline-offset-4"
+                    className="font-semibold text-tinta underline underline-offset-[3px]"
                     href="/auth/login"
                   >
                     Ir al inicio de sesión
@@ -177,11 +205,12 @@ export default function ResetPasswordPage() {
           )}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-[#71717A] pt-4 border-t border-[#E4E4E7]">
+        <div className="flex items-center justify-between gap-3 text-leyenda text-tinta-2 pt-4 border-t border-borde">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck size={13} /> Acceso seguro
+            <ShieldCheck size={14} aria-hidden="true" className="text-tinta shrink-0" />
+            <span>Acceso seguro</span>
           </span>
-          <span className="v-mono text-[11px]">Veli · 2026</span>
+          <span className="tabular-nums shrink-0">Veli · 2026</span>
         </div>
       </div>
     </div>

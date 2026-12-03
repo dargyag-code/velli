@@ -7,20 +7,22 @@ export const metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <article className="bg-white rounded-xl border border-[#E4E4E7] p-6 sm:p-8">
-      <h1 className="font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#111111] mb-1.5">
+    <article className="bg-lienzo rounded-bento border border-borde p-6 sm:p-8">
+      <h1 className="m-0 text-titulo-pagina text-tinta mb-1.5">
         Política de privacidad
       </h1>
-      <p className="text-xs text-[#71717A] mb-6">Última actualización: noviembre 2026</p>
+      <p className="m-0 text-secundario text-tinta-2 mb-6">
+        Última actualización: noviembre 2026
+      </p>
 
       <BannerPlaceholder />
 
-      <div className="flex flex-col gap-5 text-sm text-[#52525B] leading-relaxed [&_strong]:text-[#111111] [&_code]:font-mono [&_code]:text-xs [&_code]:bg-[#F4F4F5] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-md [&_code]:text-[#111111]">
+      <div className="flex flex-col gap-5 text-cuerpo text-tinta-2 [&_strong]:font-semibold [&_strong]:text-tinta [&_code]:font-mono [&_code]:text-codigo [&_code]:bg-neutro [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-control [&_code]:text-tinta">
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             1. Quiénes somos
           </h2>
-          <p>
+          <p className="m-0">
             Veli es una plataforma de gestión operativa y estimación financiera para estudios y
             negocios de belleza. Esta política explica qué datos recopilamos, cómo los usamos y qué
             derechos tienes sobre ellos según la Ley Estatutaria 1581 de 2012 de Colombia (Habeas
@@ -29,7 +31,7 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             2. Datos que recopilamos
           </h2>
           <ul className="list-disc pl-5 flex flex-col gap-1">
@@ -56,16 +58,16 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             3. Cómo usamos los datos y enlaces públicos de cotización
           </h2>
-          <p>
+          <p className="m-0">
             Usamos los datos exclusivamente para prestarte el servicio: mostrar tu información,
             generar el diagnóstico orientativo y las estimaciones del estudio, guardar el historial
             y permitirte exportar respaldos. Los datos se almacenan cifrados en servidores
             gestionados por Supabase. <strong>No los vendemos ni los compartimos con anunciantes.</strong>
           </p>
-          <p className="mt-2">
+          <p className="m-0 mt-2">
             <strong>Enlaces individuales de cotización (<code>/c/&lt;token&gt;</code>):</strong> al
             generar y enviar una cotización se crea un enlace único con un identificador aleatorio
             que puedes compartir por WhatsApp. Esa página pública muestra{' '}
@@ -76,25 +78,25 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             4. Infraestructura y alojamiento de datos
           </h2>
-          <p>
+          <p className="m-0">
             La información operativa y los archivos cargados con autorización se almacenan cifrados
             en servidores gestionados por Supabase dentro del espacio privado de tu estudio; tú
             decides en todo momento conservarlos, exportarlos o eliminarlos.
           </p>
-          <p className="mt-2">
+          <p className="m-0 mt-2">
             Los servidores de almacenamiento en la nube pueden operar fuera de Colombia bajo
             estándares internacionales de cifrado en tránsito y en reposo.
           </p>
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             5. Separación estricta de datos por negocio
           </h2>
-          <p>
+          <p className="m-0">
             Cada organización solo accede a sus propios registros gracias a políticas estrictas de
             seguridad a nivel de fila (Row Level Security). Ninguna otra cuenta puede consultar tus
             datos desde la aplicación.
@@ -102,10 +104,10 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             6. Tus derechos (Habeas Data)
           </h2>
-          <p>Como titular o responsable del tratamiento puedes en cualquier momento:</p>
+          <p className="m-0">Como titular o responsable del tratamiento puedes en cualquier momento:</p>
           <ul className="list-disc pl-5 mt-2 flex flex-col gap-1">
             <li>Conocer, actualizar y rectificar tus datos.</li>
             <li>Solicitar prueba de la autorización de tratamiento.</li>
@@ -115,10 +117,10 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             7. Cómo eliminar tus datos
           </h2>
-          <p>Puedes eliminar la información desde la propia aplicación:</p>
+          <p className="m-0">Puedes eliminar la información desde la propia aplicación:</p>
           <ul className="list-disc pl-5 mt-2 flex flex-col gap-1">
             <li>
               <strong>Un perfil individual:</strong> entra a la ficha correspondiente y usa la
@@ -136,10 +138,10 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             8. Conservación y seguridad
           </h2>
-          <p>
+          <p className="m-0">
             Conservamos los datos mientras tu cuenta esté activa. Usamos cifrado en tránsito
             (HTTPS) y en reposo. Te recomendamos exportar respaldos periódicos desde{' '}
             <em>Configuración</em>.
@@ -147,15 +149,15 @@ export default function PrivacidadPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             9. Contacto
           </h2>
-          <p>
+          <p className="m-0">
             Para ejercer tus derechos o resolver dudas escríbenos a <CorreoSoporte />.
           </p>
         </section>
 
-        <p className="text-xs text-[#71717A] border-t border-[#E4E4E7] pt-4 mt-2">
+        <p className="m-0 text-secundario text-tinta-2 border-t border-borde pt-4 mt-2">
           Borrador de trabajo: puede cambiar antes de la versión definitiva.
         </p>
       </div>

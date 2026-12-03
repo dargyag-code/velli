@@ -2059,14 +2059,14 @@ export default function AgendaPage() {
                           onChange={(e) =>
                             actualizarReglaDia(dow, { startTime: e.target.value })
                           }
-                          className="h-10 bg-lienzo border border-borde-control rounded-control px-2.5 text-secundario text-tinta tabular-nums"
+                          className="h-11 bg-lienzo border border-borde-control rounded-control px-2.5 text-cuerpo text-tinta tabular-nums"
                         />
                         <span className="text-tinta-2">–</span>
                         <input
                           type="time"
                           value={regla.endTime}
                           onChange={(e) => actualizarReglaDia(dow, { endTime: e.target.value })}
-                          className="h-10 bg-lienzo border border-borde-control rounded-control px-2.5 text-secundario text-tinta tabular-nums"
+                          className="h-11 bg-lienzo border border-borde-control rounded-control px-2.5 text-cuerpo text-tinta tabular-nums"
                         />
                       </div>
                     ) : (

@@ -1,6 +1,7 @@
 'use client';
+
 import { useEffect, useState } from 'react';
-import { Check, X, AlertCircle, Info } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { TOAST_EVENT_NAME, type ToastPayload } from '@/lib/toast';
 
 const DURATION = 2600;
@@ -32,28 +33,32 @@ export default function ToastHost() {
       aria-live="polite"
     >
       {toasts.map((t) => {
-        const palette =
-          t.kind === 'success'
-            ? { bg: 'var(--primary)', fg: '#FFFFFF', icon: <Check size={16} /> }
-            : t.kind === 'error'
-            ? { bg: '#B23A48', fg: '#FFFFFF', icon: <AlertCircle size={16} /> }
-            : { bg: 'var(--primary-deep)', fg: '#FFFFFF', icon: <Info size={16} /> };
+        const esError = t.kind === 'error';
+        const icono =
+          t.kind === 'success' ? (
+            <CircleCheck size={16} aria-hidden="true" />
+          ) : esError ? (
+            <CircleAlert size={16} aria-hidden="true" />
+          ) : (
+            <Info size={16} aria-hidden="true" />
+          );
 
         return (
           <div
             key={t.id}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg pointer-events-auto velli-toast-enter max-w-sm"
-            style={{ backgroundColor: palette.bg, color: palette.fg }}
+            className={`flex items-center gap-2.5 pl-3.5 pr-2 py-2 rounded-control shadow-flotante pointer-events-auto velli-toast-enter max-w-sm ${
+              esError ? 'bg-error text-white' : 'bg-tinta text-lienzo'
+            }`}
           >
-            <span className="shrink-0">{palette.icon}</span>
-            <span className="text-sm font-semibold flex-1">{t.message}</span>
+            <span className="shrink-0">{icono}</span>
+            <span className="text-secundario font-semibold flex-1">{t.message}</span>
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="shrink-0 opacity-70 hover:opacity-100"
+              className="w-8 h-8 rounded-control bg-transparent border-0 text-current hover:bg-white/15 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
               aria-label="Cerrar notificación"
             >
-              <X size={14} />
+              <X size={15} aria-hidden="true" />
             </button>
           </div>
         );

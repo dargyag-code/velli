@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, MessageCircle, ShieldCheck } from 'lucide-react';
+import { Check, CircleAlert, CircleCheck, MessageCircle, ShieldCheck } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import { marcaSegura, type MarcaSegura } from '@/lib/organizations/marcaSegura';
+import { COLOR_RESPALDO_VITRINA_PUBLICA, resolverColorAcentoVitrinaPublica } from '@/lib/vitrina/panel';
 import { enlaceWhatsApp, numeroWhatsApp } from '@/lib/whatsapp';
 
 interface ConfirmacionPublicaCotizacionProps {
@@ -14,6 +17,7 @@ interface ConfirmacionPublicaCotizacionProps {
   vigente: boolean;
   confirmadoInicial?: boolean;
   primaryColor?: string;
+  marca?: MarcaSegura;
 }
 
 export async function enviarAceptacionCotizacionPublica(
@@ -71,14 +75,17 @@ export default function ConfirmacionPublicaCotizacion({
   moneda,
   vigente,
   confirmadoInicial = false,
-  primaryColor = '#111111',
+  primaryColor = COLOR_RESPALDO_VITRINA_PUBLICA,
+  marca: marcaProp,
 }: ConfirmacionPublicaCotizacionProps) {
   const [aceptoCondiciones, setAceptoCondiciones] = useState(confirmadoInicial);
   const [enviando, setEnviando] = useState(false);
   const [confirmado, setConfirmado] = useState(confirmadoInicial);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const marca = marcaProp ?? marcaSegura(resolverColorAcentoVitrinaPublica(primaryColor));
   const numeroSalonValido = numeroWhatsApp(salonWhatsapp);
+  const deshabilitado = !aceptoCondiciones || enviando;
 
   const handleConfirmar = async () => {
     if (!aceptoCondiciones || !vigente || enviando || confirmado) return;
@@ -105,19 +112,28 @@ export default function ConfirmacionPublicaCotizacion({
   if (!vigente && !confirmado) return null;
 
   return (
-    <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 space-y-4">
-      <div className="flex items-center gap-1.5">
-        <ShieldCheck size={14} className="text-[#111111] shrink-0" />
-        <span className="font-sans text-xs font-semibold text-[#111111]">
+    <div
+      className="bg-bento border border-borde rounded-bento p-4 space-y-4"
+      style={
+        {
+          '--marca-estudio': marca.relleno,
+          '--marca-estudio-texto': marca.texto,
+          '--marca-estudio-trazo': marca.trazo,
+        } as React.CSSProperties
+      }
+    >
+      <div className="flex items-center gap-2">
+        <ShieldCheck size={16} aria-hidden="true" className="text-tinta shrink-0" />
+        <span className="text-secundario font-semibold text-tinta">
           Consentimiento informado
         </span>
       </div>
 
       <label
-        className={`min-h-[48px] p-3.5 rounded-lg border flex items-start gap-3 cursor-pointer select-none transition-colors ${
+        className={`min-h-[48px] p-3.5 rounded-tarjeta border flex items-start gap-3 cursor-pointer select-none transition-colors ${
           aceptoCondiciones
-            ? 'bg-white border-[#111111]'
-            : 'bg-white border-[#E4E4E7] hover:border-[#71717A]'
+            ? 'bg-lienzo border-tinta'
+            : 'bg-lienzo border-borde-control hover:bg-neutro'
         }`}
       >
         <span className="relative flex items-center justify-center mt-0.5 shrink-0">
@@ -132,17 +148,17 @@ export default function ConfirmacionPublicaCotizacion({
             className="peer sr-only"
           />
           <span
-            className="w-5 h-5 rounded-md border flex items-center justify-center transition-colors"
-            style={
+            aria-hidden="true"
+            className={`w-5 h-5 rounded-control border flex items-center justify-center transition-colors ${
               aceptoCondiciones
-                ? { backgroundColor: primaryColor, borderColor: primaryColor }
-                : { backgroundColor: '#FFFFFF', borderColor: '#D4D4D8' }
-            }
+                ? 'bg-tinta border-tinta text-lienzo'
+                : 'bg-lienzo border-borde-control text-transparent'
+            }`}
           >
-            {aceptoCondiciones && <Check size={13} strokeWidth={3} className="text-white" />}
+            <Check size={14} strokeWidth={2.6} />
           </span>
         </span>
-        <span className="font-sans text-xs sm:text-[13px] text-[#111111] leading-relaxed font-medium">
+        <span className="text-secundario text-tinta">
           He leído el alcance del servicio y acepto las condiciones de la valoración presencial y el procedimiento en {salon}.
         </span>
       </label>
@@ -150,51 +166,61 @@ export default function ConfirmacionPublicaCotizacion({
       {errorMsg && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] font-sans text-xs font-medium flex items-start gap-2 leading-relaxed"
+          className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
         >
-          <AlertCircle size={15} className="shrink-0 mt-0.5" />
+          <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {confirmado ? (
-        <div className="space-y-2">
-          <div className="w-full py-3 px-4 rounded-lg bg-[#F0FDF4] border border-[#15803D]/30 text-[#15803D] font-sans font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 text-center">
-            <CheckCircle2 size={17} className="shrink-0" />
-            <span>Cotización y consentimiento confirmados</span>
+        <div className="space-y-2 text-center">
+          <div className="flex justify-center">
+            <ChipAire tono="exito" icono={CircleCheck}>
+              Cotización y consentimiento confirmados
+            </ChipAire>
           </div>
-          <p className="font-sans text-xs text-center text-[#15803D] font-medium">
+          <p className="m-0 text-secundario text-tinta-2">
             {numeroSalonValido
               ? 'Confirmación registrada y conversación abierta en WhatsApp'
               : 'El estudio ya recibió tu confirmación digital'}
           </p>
         </div>
       ) : (
-        <button
-          type="button"
-          disabled={!aceptoCondiciones || enviando}
-          onClick={handleConfirmar}
-          style={
-            aceptoCondiciones && !enviando
-              ? { backgroundColor: primaryColor, color: '#FFFFFF' }
-              : undefined
-          }
-          className="disabled:bg-[#F4F4F5] disabled:text-[#71717A] text-white font-sans font-semibold text-sm py-3 px-5 rounded-lg w-full transition-opacity hover:opacity-95 flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed border-0 min-h-[44px]"
-        >
-          {numeroSalonValido ? <MessageCircle size={16} /> : <CheckCircle2 size={16} />}
-          <span>
-            {enviando
-              ? 'Registrando confirmación…'
-              : numeroSalonValido
-                ? 'Confirmar cotización por WhatsApp'
-                : 'Confirmar cotización y consentimiento'}
-          </span>
-        </button>
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            disabled={deshabilitado}
+            aria-disabled={deshabilitado}
+            onClick={handleConfirmar}
+            className={`w-full min-h-[48px] px-5 py-3 rounded-control text-boton inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer bg-marca text-marca-texto ${
+              marca.bordeVisible ? 'border border-marca-trazo' : 'border border-transparent'
+            } disabled:bg-neutro disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed`}
+          >
+            {numeroSalonValido ? (
+              <MessageCircle size={18} aria-hidden="true" />
+            ) : (
+              <CircleCheck size={18} aria-hidden="true" />
+            )}
+            <span>
+              {enviando
+                ? 'Guardando…'
+                : numeroSalonValido
+                  ? 'Confirmar cotización por WhatsApp'
+                  : 'Confirmar cotización y consentimiento'}
+            </span>
+          </button>
+          {!aceptoCondiciones && (
+            <p className="m-0 text-leyenda text-tinta-2 text-center">
+              Marca la casilla de consentimiento para habilitar la confirmación.
+            </p>
+          )}
+        </div>
       )}
 
       {!confirmado && (
-        <div className="flex items-center justify-center gap-1.5 font-sans text-[11px] text-[#71717A]">
-          <ShieldCheck size={13} className="text-[#15803D] shrink-0" />
+        <div className="flex items-center justify-center gap-1.5 text-leyenda text-tinta-2">
+          <ShieldCheck size={14} aria-hidden="true" className="text-exito shrink-0" />
           <span>Tu confirmación quedará registrada de inmediato con el estudio.</span>
         </div>
       )}

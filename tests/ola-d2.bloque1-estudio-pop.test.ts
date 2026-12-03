@@ -64,10 +64,10 @@ afterEach(() => {
 // 1. Tokens, tipografías y utilidades táctiles
 // ══════════════════════════════════════════════════════════════════════════
 
-describe('Ola D2 · Bloque 1 · tokens «Aire» y compatibilidad temporal', () => {
+describe('Ola D2 · Bloque 1 y cierre Bloque 4 · tokens «Aire» definitivos', () => {
   const css = leer('app/globals.css');
 
-  it('declara los tokens de «Aire» (DESIGN.md §10.2) sin prohibidos de Tailwind 4.2.2 y preserva compatibilidad temporal', () => {
+  it('declara los tokens de «Aire» (DESIGN.md §10.2) sin prohibidos de Tailwind 4.2.2 ni tokens heredados retirados', () => {
     for (const token of [
       '--color-lienzo: #FFFFFF',
       '--color-bento: #F7F7F5',
@@ -91,16 +91,16 @@ describe('Ola D2 · Bloque 1 · tokens «Aire» y compatibilidad temporal', () =
       '--radius-foto: 16px',
       '--radius-hoja: 16px',
       ':focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }',
-      '--color-canvas: #F7F6F2',
-      '--color-primary: #2457FF',
-      '--color-labio: #DDD9D0',
     ]) {
       expect(css, token).toContain(token);
     }
     expect(css).not.toMatch(/^\s*--spacing-[\w-]+\s*:/m);
     expect(css).not.toMatch(/^\s*--radius-full\s*:/m);
     expect(css).not.toMatch(/^\s*--color-\*\s*:\s*initial/m);
-    expect(css).not.toMatch(/#7C3AED|#3B0D1E|#FAF7F5|Fraunces|Comfortaa/i);
+    expect(css).not.toMatch(/#7C3AED|#3B0D1E|#FAF7F5|#2457FF|#151828|Fraunces|Comfortaa|Fredoka|Bricolage/i);
+    expect(css).not.toContain('--color-canvas');
+    expect(css).not.toContain('--color-primary');
+    expect(css).not.toContain('--color-labio');
   });
 
   it('declara @theme inline para Inter, JetBrains Mono y variables dinámicas de marca del estudio', () => {
@@ -111,24 +111,18 @@ describe('Ola D2 · Bloque 1 · tokens «Aire» y compatibilidad temporal', () =
     expect(css).toContain('--color-marca-trazo: var(--marca-estudio-trazo, #191919);');
   });
 
-  it('ofrece el botón táctil presionable y el labio de las fichas como utilidades', () => {
-    const tactil = seccion(css, '@utility tactil {', '@utility tactil-ficha');
-    expect(tactil).toContain('border-bottom-width: 3px');
-    expect(tactil).toMatch(/&:active:not\(:disabled\) \{\s*transform: translateY\(1px\);\s*border-bottom-width: 2px;/);
-
-    const ficha = seccion(css, '@utility tactil-ficha {', '\n}');
-    expect(ficha).toContain('box-shadow: 0 3px 0 0 var(--color-labio)');
-    expect(ficha).toContain('transform: translateY(2px)');
+  it('retira las utilidades táctiles heredadas (@utility tactil y tactil-ficha) en el cierre de «Aire»', () => {
+    expect(css).not.toContain('@utility tactil');
+    expect(css).not.toContain('tactil-ficha');
   });
 
-  it('compensa la barra móvil con el alto real y el área segura del sistema', () => {
+  it('compensa la barra móvil con el alto real y el área segura sin sobrescribir la escala estándar de radios', () => {
     expect(css).toContain('--veli-barra-movil-h: calc(65.5px + max(18px, env(safe-area-inset-bottom)))');
     expect(css).toMatch(/body\.veli-has-sidebar \{\s*padding-bottom: var\(--veli-barra-movil-h\);/);
-    // Los radios heredados siguen para las pantallas aún sin migrar.
-    expect(css).toContain('--radius-lg: 12px');
+    expect(css).not.toMatch(/^\s*--radius-(?:sm|md|lg|xl|2xl)\s*:/m);
   });
 
-  it('layout carga Inter (opsz) y JetBrains Mono (--font-jetbrains) sin arreglo weight', () => {
+  it('layout carga Inter (opsz) y JetBrains Mono (--font-jetbrains) sin arreglo weight y sin maximumScale: 1', () => {
     const layout = leer('app/layout.tsx');
     expect(layout).toContain("import { Inter, JetBrains_Mono } from 'next/font/google';");
     expect(layout).toMatch(/Inter\(\{[\s\S]*?axes:\s*\['opsz'\][\s\S]*?variable:\s*'--font-inter'/);
@@ -136,7 +130,7 @@ describe('Ola D2 · Bloque 1 · tokens «Aire» y compatibilidad temporal', () =
     // Pesos sueltos generan URLs `/l/font?kit=` que rompen Turbopack.
     expect(layout).not.toMatch(/\bweight\s*:/);
     expect(layout).toContain('${inter.variable} ${jetbrainsMono.variable}');
-    expect(layout).toContain('maximumScale: 1');
+    expect(layout).not.toContain('maximumScale');
     expect(layout).toContain('className="font-sans bg-lienzo text-tinta min-h-screen antialiased"');
   });
 });

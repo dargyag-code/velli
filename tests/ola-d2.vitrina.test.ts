@@ -311,15 +311,36 @@ describe('Ola D2 · Bloque 2 · Pedidos y solicitudes (filtros y cero doble cont
 // ══════════════════════════════════════════════════════════════════════════
 
 describe('Ola D2 · Bloque 2 · Estado vacío con Gato Relajado', () => {
-  it('conserva el SVG limpio extraído desde Figma en public/illustrations/veli-gato-relajado.svg', () => {
-    const rutaSvg = path.join(RAIZ, 'public/illustrations/veli-gato-relajado.svg');
-    expect(existsSync(rutaSvg)).toBe(true);
-    const svg = readFileSync(rutaSvg, 'utf8');
-    expect(svg).toContain('<svg');
-    expect(svg).toContain('viewBox="0 0 166.407 156.645"');
-    expect(svg).toContain('#151828');
-    expect(svg).toContain('#2457FF');
-    expect(svg).not.toContain('figma.com/api/mcp/asset');
+  it('conserva los 5 SVG de public/illustrations/ recoloreados a la paleta «Aire» (DESIGN.md §8)', () => {
+    const archivosSvg = [
+      'public/illustrations/veli-gato-relajado.svg',
+      'public/illustrations/Gato Veli · Relajado.svg',
+      'public/illustrations/Gato Veli · Asomado.svg',
+      'public/illustrations/Gato Veli · Celebrando.svg',
+      'public/illustrations/Gato Veli · Mantenimiento.svg',
+    ];
+    for (const rel of archivosSvg) {
+      const rutaSvg = path.join(RAIZ, rel);
+      expect(existsSync(rutaSvg), rel).toBe(true);
+      const svg = readFileSync(rutaSvg, 'utf8');
+      expect(svg, rel).toContain('<svg');
+      expect(svg, rel).toContain('#191919');
+      expect(svg, rel).toContain('#FFFFFF');
+      expect(svg, rel).not.toMatch(/#151828|#262C47|#FFFDF9|#2457FF|#D2FA64/i);
+      expect(svg, rel).not.toContain('figma.com/api/mcp/asset');
+    }
+    const svgRelajado = readFileSync(
+      path.join(RAIZ, 'public/illustrations/veli-gato-relajado.svg'),
+      'utf8'
+    );
+    expect(svgRelajado).toContain('viewBox="0 0 166.407 156.645"');
+    expect(svgRelajado).toContain('#D94E2A');
+
+    const svgCelebrando = readFileSync(
+      path.join(RAIZ, 'public/illustrations/Gato Veli · Celebrando.svg'),
+      'utf8'
+    );
+    expect(svgCelebrando).toContain('#D94E2A');
   });
 
   it('EstadoVacioPedidosVitrina pinta la ilustración, el título y una sola acción coral', () => {
