@@ -96,6 +96,18 @@ export function claseChipOpcion(activo: boolean): string {
   }`;
 }
 
+/**
+ * Chip compacto de barra densa (sin píldora negra): activo en neutro con
+ * `borde-control` y texto tinta 600; inactivo blanco con `borde-control`.
+ */
+export function claseChipFiltroCompacto(activo: boolean): string {
+  return `min-h-[44px] lg:min-h-[40px] h-10 px-3 rounded-full border text-etiqueta cursor-pointer transition-colors duration-150 inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+    activo
+      ? 'bg-neutro border-borde-control text-tinta font-semibold'
+      : 'bg-lienzo border-borde-control text-tinta-2 font-medium hover:bg-neutro hover:text-tinta'
+  }`;
+}
+
 /** Pestaña con subrayado (§5.7 y §5.9): activa en tinta 600 con 2 px coral. */
 export function clasePestanaSubrayada(activa: boolean): string {
   return `min-h-[44px] h-11 px-1 -mb-px border-b-2 text-secundario whitespace-nowrap cursor-pointer transition-colors duration-150 bg-transparent ${

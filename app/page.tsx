@@ -1,37 +1,29 @@
 'use client';
 
-import React, { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   MessageCircle,
   CalendarCheck,
   Check,
+  ChevronDown,
   CircleCheck,
-  Copy,
-  RotateCcw,
   FlaskConical,
-  SlidersHorizontal,
-  Package,
   Search,
   ShieldCheck,
   Store,
-  TrendingUp,
   TriangleAlert,
   X,
 } from 'lucide-react';
 import ChipAire from '@/components/aire/ChipAire';
 import {
   CLASE_AVISO,
-  CLASE_BENTO,
-  CLASE_BOTON_PRIMARIO_BLOQUE,
-  CLASE_BOTON_SECUNDARIO_BLOQUE,
   CLASE_BOTON_SECUNDARIO_COMPACTO,
   CLASE_BOTON_FANTASMA,
   CLASE_CAMPO,
-  CLASE_ETIQUETA_CAMPO,
+  CLASE_DESHABILITADO,
   CLASE_TITULO_SECCION,
-  claseChipOpcion,
   claseSegmento,
 } from '@/components/aire/clases';
 import type { Clienta, Consulta } from '@/lib/types';
@@ -41,6 +33,9 @@ import { getSuscripcionEfectiva } from '@/lib/subscription/estado';
 import { diagnosticoDesdeConsulta, PORCENTAJE_CANAS_POR_TRAMO } from '@/lib/color/integracion';
 import SelectorTramoCanas from '@/components/color/SelectorTramoCanas';
 import ListaPorCobrar from '@/components/cotizador/ListaPorCobrar';
+import PanelTicketAtencion, {
+  type PestanaTicketAtencion,
+} from '@/components/cotizador/PanelTicketAtencion';
 import DetalleInsumosAtencion, {
   ID_DETALLE_MEDICION_ATENCION,
   nuevaLineaConsumo,
@@ -212,12 +207,10 @@ function construirRespaldoEspecialidad(vertical: VerticalSalon): ServicioSalon[]
     }));
 }
 
-const PASOS_AJUSTE_COMERCIAL = [-15, -10, -5, 0, 5, 10, 15] as const;
-
 const ETIQUETA_ESTADO_COMPACTA: Record<ValorEstadoFibra, string> = {
-  sana: 'Baja (sana)',
-  procesada: 'Media (porosa)',
-  sensibilizada: 'Alta (sensibilizada)',
+  sana: 'Baja',
+  procesada: 'Media',
+  sensibilizada: 'Alta',
 };
 
 const ETIQUETA_LARGO_TICKET: Record<ValorLargo, string> = {
@@ -228,9 +221,9 @@ const ETIQUETA_LARGO_TICKET: Record<ValorLargo, string> = {
 };
 
 const ETIQUETA_DENSIDAD_TICKET: Record<ValorDensidad, string> = {
-  baja: 'Densidad baja',
-  media: 'Densidad media',
-  alta: 'Densidad alta',
+  baja: 'Baja',
+  media: 'Media',
+  alta: 'Alta',
 };
 
 function precioBaseSugeridoPorServicio(srv?: ServicioSalon | null): number {
@@ -336,12 +329,16 @@ function VelliWorkspaceInner() {
   const [todasClientas, setTodasClientas] = useState<Clienta[]>([]);
 
   const [clientaSeleccionada, setClientaSeleccionada] = useState<Clienta | null>(null);
-  const [modoClientaRapida, setModoClientaRapida] = useState(false);
+  const [modoClientaRapida, setModoClientaRapida] = useState(true);
+  const [selectorClienteAbierto, setSelectorClienteAbierto] = useState(false);
+  const selectorClienteRef = useRef<HTMLDivElement>(null);
   const [busquedaCliente, setBusquedaCliente] = useState('');
   const [consultaVigente, setConsultaVigente] = useState<Consulta | null>(null);
   const [nombreClientaTexto, setNombreClientaTexto] = useState('');
   const [telefonoClientaTexto, setTelefonoClientaTexto] = useState('');
   const [estilistaId, setEstilistaId] = useState('');
+
+  const [pestanaTicket, setPestanaTicket] = useState<PestanaTicketAtencion>('resumen');
 
   const [servicioId, setServicioId] = useState<string>('');
   const [busquedaServicio, setBusquedaServicio] = useState('');
@@ -595,10 +592,9 @@ function VelliWorkspaceInner() {
         setClientaSeleccionada(null);
         setNombreClientaTexto(customerNameUrl?.trim() ?? '');
         setTelefonoClientaTexto(customerPhoneUrl?.trim() ?? '');
-      } else if (listaClientas.length > 0) {
-        setClientaSeleccionada(listaClientas[0]);
-        setNombreClientaTexto(listaClientas[0].nombre);
-        setTelefonoClientaTexto(listaClientas[0].telefono ?? '');
+      } else {
+        setModoClientaRapida(true);
+        setClientaSeleccionada(null);
       }
     } finally {
       setCargando(false);
@@ -724,6 +720,7 @@ function VelliWorkspaceInner() {
   const seleccionarServicio = (srv: ServicioSalon) => {
     setServicioId(srv.id);
     setDeltaGramosSilla(0);
+    setPestanaTicket('resumen');
     const plant = plantillasPorServicio[srv.id];
     if (!plant) {
       setPrecioBaseRapido(String(precioBaseSugeridoPorServicio(srv)));
@@ -1048,6 +1045,9 @@ function VelliWorkspaceInner() {
   }, [detalleMedicionAbierto, esSpecialistMedicion, insumosSilla, orgActiva]);
 
   const abrirRegistroMedicion = useCallback(() => {
+    if (usaSinBasculaActual) {
+      setPestanaTicket('formula');
+    }
     setDetalleMedicionAbierto(true);
     setLineasConsumo((previas) => (previas.length > 0 ? previas : [nuevaLineaConsumo()]));
     window.setTimeout(() => {
@@ -1055,7 +1055,7 @@ function VelliWorkspaceInner() {
         .getElementById(ID_DETALLE_MEDICION_ATENCION)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 60);
-  }, []);
+  }, [usaSinBasculaActual]);
 
   const quitarRegistroMedicion = useCallback(() => {
     setDetalleMedicionAbierto(false);
@@ -1182,11 +1182,34 @@ function VelliWorkspaceInner() {
     }
   };
 
+  useEffect(() => {
+    if (!selectorClienteAbierto) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (selectorClienteRef.current && !selectorClienteRef.current.contains(e.target as Node)) {
+        setSelectorClienteAbierto(false);
+        setBusquedaCliente('');
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectorClienteAbierto(false);
+        setBusquedaCliente('');
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [selectorClienteAbierto]);
+
   const elegirClientaExistente = (c: Clienta) => {
     if (appointmentIdVinculada && clientaIdUrl && c.id !== clientaIdUrl) {
       setAppointmentIdVinculada(null);
     }
     setModoClientaRapida(false);
+    setSelectorClienteAbierto(false);
     setBusquedaCliente('');
     setClientaSeleccionada(c);
     setNombreClientaTexto(c.nombre);
@@ -1198,6 +1221,7 @@ function VelliWorkspaceInner() {
       setAppointmentIdVinculada(null);
     }
     setModoClientaRapida(true);
+    setSelectorClienteAbierto(false);
     setClientaSeleccionada(null);
     setConsultaVigente(null);
     setNombreClientaTexto(nombrePrefill?.trim() ?? '');
@@ -1602,27 +1626,46 @@ function VelliWorkspaceInner() {
     }
   };
 
-  // Conmutador de riesgo (henna, elasticidad, cuero): activo en tinte de aviso.
-  const claseConmutadorRiesgo = (activo: boolean) =>
-    `min-h-[44px] px-3.5 py-2.5 rounded-control border text-secundario text-left flex items-center justify-between gap-2 cursor-pointer transition-colors duration-150 ${
+  // Chip preventivo (henna, elasticidad, cuero): activo en tinte de aviso.
+  const claseChipRiesgo = (activo: boolean) =>
+    `min-h-[44px] px-3 py-1.5 rounded-full border text-etiqueta inline-flex items-center gap-1.5 cursor-pointer transition-colors duration-150 whitespace-nowrap ${
       activo
         ? 'bg-aviso-50 border-aviso text-aviso font-semibold'
-        : 'bg-lienzo border-borde-control text-tinta font-medium hover:bg-bento'
+        : 'bg-lienzo border-borde-control text-tinta font-medium hover:bg-neutro'
     }`;
 
-  // Segmento de dos líneas (opción + impacto) sobre pista neutro (§5.3).
-  const claseSegmentoVariable = (activo: boolean) =>
-    `min-h-[52px] px-3 py-2 rounded-control border text-left cursor-pointer transition-colors duration-150 min-w-0 ${
+  // Opción de variable capilar: activa en `bg-neutro border-borde-control`, inactiva en `bg-bento`.
+  const claseOpcionVariable = (activo: boolean) =>
+    `min-h-[44px] px-2.5 py-1.5 rounded-control border text-left cursor-pointer transition-colors duration-150 min-w-0 ${
       activo
-        ? 'bg-lienzo border-borde-control text-tinta'
-        : 'bg-transparent border-transparent text-tinta-2 hover:text-tinta'
+        ? 'bg-neutro border-borde-control text-tinta font-semibold'
+        : 'bg-bento border-transparent text-tinta-2 font-medium hover:bg-neutro hover:text-tinta'
     }`;
+
+  // Chip compacto de especialista en la franja de Contexto (sin píldora negra).
+  const claseChipEspecialista = (activo: boolean) =>
+    `min-h-[44px] h-11 px-3 rounded-control border text-secundario inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 ${
+      activo
+        ? 'bg-lienzo border-borde-control text-tinta font-semibold'
+        : 'bg-bento border-borde-control text-tinta-2 font-medium hover:bg-neutro hover:text-tinta'
+    }`;
+
+  const gramosFormulaEnteros = Math.round(calculoCosto.gramosTinte);
+  const resumenSubtotalesQuimica = usaSinBasculaActual
+    ? `Químico ${formatearPrecioCop(ticketVivo.subtotalQuimicoPrincipalCop)}${
+        semillaActual.ratioPeroxido > 0
+          ? ` + Peróxido ${formatearPrecioCop(ticketVivo.subtotalPeroxidoCop)}`
+          : ''
+      } + Insumos ${formatearPrecioCop(ticketVivo.costoInsumosCop)} · ${formatearPrecioCop(
+        Math.round(costoPorGramoRef)
+      )}/${unidadFormula}`
+    : null;
 
   if (!datosListos) {
     return (
-      <div className="min-h-screen bg-lienzo text-tinta pb-12">
+      <div className="min-h-screen bg-lienzo text-tinta pb-8 lg:pb-6">
         {cabecera}
-        <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
+        <main className="w-full max-w-[1360px] px-4 lg:px-8 py-4 lg:py-5">
           <EsqueletoAtencion
             titulo={cargandoVertical ? null : `Atención en ${etiquetaWorkspace.enMinuscula}`}
           />
@@ -1632,15 +1675,21 @@ function VelliWorkspaceInner() {
   }
 
   return (
-    <div className="min-h-screen bg-lienzo text-tinta pb-12">
+    <div className="min-h-screen bg-lienzo text-tinta pb-8 lg:pb-6">
       {cabecera}
 
-      <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
+      <main className="w-full max-w-[1360px] px-4 lg:px-8 py-4 lg:py-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+          <div className="min-w-0">
             <h1 className="m-0 text-titulo-pagina text-tinta">
               Atención en {etiquetaWorkspace.enMinuscula}
             </h1>
+            {!cargandoVertical && tab === 'cotizar' && (
+              <BarraGuiaMedicion
+                vertical={especialidadServicioActual}
+                onRegistrarMedicion={abrirRegistroMedicion}
+              />
+            )}
             {cargando && (
               <p className="m-0 text-secundario text-tinta-2 mt-1">Sincronizando estudio…</p>
             )}
@@ -1649,7 +1698,7 @@ function VelliWorkspaceInner() {
           <div
             role="group"
             aria-label="Vista de atención"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-control bg-neutro self-start"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-control bg-neutro self-start shrink-0"
           >
             <button
               type="button"
@@ -1663,12 +1712,12 @@ function VelliWorkspaceInner() {
               type="button"
               aria-pressed={tab === 'cierre'}
               onClick={() => setTab('cierre')}
-              className={`inline-flex items-center gap-2 ${claseSegmento(tab === 'cierre')}`}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap ${claseSegmento(
+                tab === 'cierre'
+              )}`}
             >
-              Por cobrar
-              <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-tinta text-white text-leyenda font-semibold tabular-nums inline-flex items-center justify-center">
-                {porCobrarCount}
-              </span>
+              <span>Por cobrar</span>
+              <span className="tabular-nums text-tinta-2">({porCobrarCount})</span>
             </button>
           </div>
         </div>
@@ -1690,22 +1739,14 @@ function VelliWorkspaceInner() {
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-5">
-              {/* Guía de medición compacta (#26): abre el detalle real del ticket */}
-              {!cargandoVertical && (
-                <BarraGuiaMedicion
-                  vertical={especialidadServicioActual}
-                  onRegistrarMedicion={abrirRegistroMedicion}
-                />
-              )}
-
-              {/* ── TARJETA 1: Cliente, especialista y servicio ───────── */}
-              <section className={CLASE_BENTO}>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <h2 className={CLASE_TITULO_SECCION}>
-                    1. Cliente, especialista y servicio
-                  </h2>
+          <div className="space-y-4">
+            {/* ── FRANJA SUPERIOR COMPACTA DE CONTEXTO (4 columnas en escritorio) ── */}
+            <section
+              aria-label="Contexto de la atención"
+              className="bg-bento border border-borde rounded-bento p-3 lg:p-4"
+            >
+              {(appointmentIdVinculada || pedidoVitrina) && (
+                <div className="flex flex-wrap items-center gap-2 mb-3 pb-2.5 border-b border-borde">
                   {appointmentIdVinculada && (
                     <span className="inline-flex items-center gap-1">
                       <ChipAire tono="info" icono={CalendarCheck}>
@@ -1736,95 +1777,154 @@ function VelliWorkspaceInner() {
                     </span>
                   )}
                 </div>
+              )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-                  {/* Columna A: CLIENTE */}
-                  <div className="min-w-0 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="atencion-buscar-cliente" className="text-secundario text-tinta">
-                        Cliente en {etiquetaWorkspace.enMinuscula}
-                      </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+                {/* 1. Especialista */}
+                <div className="min-w-0">
+                  <div className="h-5 mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-etiqueta text-tinta">Especialista</span>
+                    {!esSpecialist && (
                       <Link
-                        href="/clientas/nueva"
-                        className="min-h-[44px] inline-flex items-center text-secundario font-semibold text-tinta underline underline-offset-[3px]"
+                        href="/configuracion/precios"
+                        className="min-h-[44px] -my-3 px-1 inline-flex items-center text-etiqueta font-semibold text-tinta underline underline-offset-[3px]"
                       >
-                        + Nuevo cliente
+                        Equipo
                       </Link>
-                    </div>
-
-                    {todasClientas.length > 0 && (
-                      <div className="relative">
-                        <Search
-                          size={18}
-                          aria-hidden="true"
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-tinta-2 pointer-events-none"
-                        />
-                        <input
-                          id="atencion-buscar-cliente"
-                          type="search"
-                          value={busquedaCliente}
-                          onChange={(e) => setBusquedaCliente(e.target.value)}
-                          placeholder={`Buscar entre ${contarConPlural(
-                            todasClientas.length,
-                            'cliente',
-                            'clientes'
-                          )}…`}
-                          aria-label="Buscar cliente por nombre o teléfono"
-                          className={`${CLASE_CAMPO} min-w-0 pl-11 pr-11`}
-                        />
-                        {busquedaCliente && (
-                          <button
-                            type="button"
-                            onClick={() => setBusquedaCliente('')}
-                            aria-label="Limpiar búsqueda de cliente"
-                            className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-control inline-flex items-center justify-center text-tinta-2 hover:text-tinta hover:bg-neutro cursor-pointer"
-                          >
-                            <X size={16} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
                     )}
+                  </div>
 
-                    {busquedaCliente.trim() ? (
-                      <div className="rounded-tarjeta border border-borde bg-lienzo max-h-56 overflow-y-auto divide-y divide-borde">
-                        {clientasFiltradas.slice(0, 30).map((c) => {
-                          const seleccionada =
-                            !modoClientaRapida && clientaSeleccionada?.id === c.id;
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              aria-pressed={seleccionada}
-                              onClick={() => elegirClientaExistente(c)}
-                              className={`w-full min-h-[48px] px-3.5 py-2 text-left text-cuerpo flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                                seleccionada
-                                  ? 'bg-neutro text-tinta font-semibold'
-                                  : 'bg-lienzo hover:bg-bento text-tinta'
-                              }`}
-                            >
-                              <span className="inline-flex items-center gap-2 min-w-0">
-                                {seleccionada && <Check size={16} aria-hidden="true" className="shrink-0" />}
-                                <span className="truncate">{c.nombre}</span>
+                  {estilistas.length === 0 ? (
+                    <div className={claseChipEspecialista(true)}>
+                      <Check size={14} aria-hidden="true" className="shrink-0 text-tinta" />
+                      <span className="truncate">{NOMBRE_ESPECIALISTA_SEMILLA}</span>
+                      {!esSpecialist && (
+                        <span className="text-leyenda text-tinta-2 tabular-nums">40%</span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="v-noscroll flex items-center gap-1.5 overflow-x-auto">
+                      {estilistas.map((est) => {
+                        const activa = estilistaId === est.id;
+                        const pctLabel = obtenerEtiquetaComisionEstilista(est.id);
+                        return (
+                          <button
+                            key={est.id}
+                            type="button"
+                            aria-pressed={activa}
+                            onClick={() => cambiarEstilista(est.id)}
+                            className={claseChipEspecialista(activa)}
+                          >
+                            {activa && (
+                              <Check size={14} aria-hidden="true" className="shrink-0 text-tinta" />
+                            )}
+                            <span className="truncate max-w-[110px]">{est.nombre}</span>
+                            {!esSpecialist && (
+                              <span className="text-leyenda text-tinta-2 tabular-nums">
+                                {pctLabel}
                               </span>
-                              {c.telefono && (
-                                <span className="text-secundario text-tinta-2 tabular-nums shrink-0">
-                                  {c.telefono}
-                                </span>
-                              )}
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Tipo de cliente */}
+                <div ref={selectorClienteRef} className="min-w-0 relative">
+                  <div className="h-5 mb-1.5 flex items-center justify-between gap-2">
+                    <label htmlFor="atencion-tipo-cliente" className="text-etiqueta text-tinta">
+                      Tipo de cliente
+                    </label>
+                    <Link
+                      href="/clientas/nueva"
+                      className="min-h-[44px] -my-3 px-1 inline-flex items-center text-etiqueta font-semibold text-tinta underline underline-offset-[3px]"
+                    >
+                      + Nuevo
+                    </Link>
+                  </div>
+
+                  <button
+                    id="atencion-tipo-cliente"
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={selectorClienteAbierto}
+                    onClick={() => setSelectorClienteAbierto((v) => !v)}
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-neutro"
+                  >
+                    <span className="truncate">
+                      {!modoClientaRapida && clientaSeleccionada
+                        ? clientaSeleccionada.nombre
+                        : 'Cliente directo'}
+                    </span>
+                    <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-tinta-2" />
+                  </button>
+
+                  {selectorClienteAbierto && (
+                    <div className="absolute left-0 right-0 sm:min-w-[280px] mt-1.5 rounded-tarjeta border border-borde bg-lienzo shadow-flotante z-30 p-2 space-y-1.5">
+                      {todasClientas.length > 0 && (
+                        <div className="relative">
+                          <Search
+                            size={16}
+                            aria-hidden="true"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-tinta-2 pointer-events-none"
+                          />
+                          <input
+                            id="atencion-buscar-cliente"
+                            type="search"
+                            value={busquedaCliente}
+                            onChange={(e) => setBusquedaCliente(e.target.value)}
+                            placeholder={`Buscar entre ${contarConPlural(
+                              todasClientas.length,
+                              'cliente',
+                              'clientes'
+                            )}…`}
+                            aria-label="Buscar cliente por nombre o teléfono"
+                            className={`${CLASE_CAMPO} min-w-0 pl-9 pr-9`}
+                          />
+                          {busquedaCliente && (
+                            <button
+                              type="button"
+                              onClick={() => setBusquedaCliente('')}
+                              aria-label="Limpiar búsqueda de cliente"
+                              className="absolute right-0.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-control inline-flex items-center justify-center text-tinta-2 hover:text-tinta hover:bg-neutro cursor-pointer"
+                            >
+                              <X size={15} aria-hidden="true" />
                             </button>
-                          );
-                        })}
+                          )}
+                        </div>
+                      )}
+
+                      <div
+                        role="listbox"
+                        aria-label="Tipo de cliente"
+                        className="max-h-56 overflow-y-auto divide-y divide-borde"
+                      >
                         <button
                           type="button"
+                          role="option"
+                          aria-selected={modoClientaRapida || !clientaSeleccionada}
                           onClick={() => activarClientaRapida(busquedaCliente)}
-                          className="w-full min-h-[48px] px-3.5 py-2 text-left text-secundario font-semibold text-tinta hover:bg-bento cursor-pointer"
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-control text-left text-secundario flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            modoClientaRapida || !clientaSeleccionada
+                              ? 'bg-neutro text-tinta font-semibold'
+                              : 'bg-lienzo hover:bg-bento text-tinta font-medium'
+                          }`}
                         >
-                          Atender sin ficha como &ldquo;{busquedaCliente.trim()}&rdquo;
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            {(modoClientaRapida || !clientaSeleccionada) && (
+                              <Check size={15} aria-hidden="true" className="shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {busquedaCliente.trim()
+                                ? `Cliente directo: "${busquedaCliente.trim()}"`
+                                : 'Cliente directo'}
+                            </span>
+                          </span>
                         </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {todasClientas.slice(0, 5).map((c) => {
+
+                        {clientasFiltradas.slice(0, 40).map((c) => {
                           const seleccionada =
                             !modoClientaRapida && clientaSeleccionada?.id === c.id;
                           const texturaBadge = hairClinical.packActivo
@@ -1836,163 +1936,110 @@ function VelliWorkspaceInner() {
                             <button
                               key={c.id}
                               type="button"
-                              aria-pressed={seleccionada}
+                              role="option"
+                              aria-selected={seleccionada}
                               onClick={() => elegirClientaExistente(c)}
-                              className={claseChipOpcion(seleccionada)}
+                              className={`w-full min-h-[44px] px-3 py-2 text-left text-secundario flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                seleccionada
+                                  ? 'bg-neutro text-tinta font-semibold'
+                                  : 'bg-lienzo hover:bg-bento text-tinta'
+                              }`}
                             >
-                              <span className="truncate max-w-[140px]">{c.nombre}</span>
-                              {texturaBadge && (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-control font-mono text-leyenda ${
-                                    seleccionada ? 'bg-lienzo text-tinta' : 'bg-neutro text-tinta-2'
-                                  }`}
-                                >
-                                  {texturaBadge}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-
-                        {!modoClientaRapida &&
-                          clientaSeleccionada &&
-                          !todasClientas
-                            .slice(0, 5)
-                            .some((c) => c.id === clientaSeleccionada.id) && (
-                            <button
-                              type="button"
-                              aria-pressed
-                              onClick={() => elegirClientaExistente(clientaSeleccionada)}
-                              className={claseChipOpcion(true)}
-                            >
-                              <span className="truncate max-w-[140px]">
-                                {clientaSeleccionada.nombre}
+                              <span className="inline-flex items-center gap-2 min-w-0">
+                                {seleccionada && (
+                                  <Check size={15} aria-hidden="true" className="shrink-0" />
+                                )}
+                                <span className="truncate">{c.nombre}</span>
+                                {texturaBadge && (
+                                  <span className="px-1.5 py-0.5 rounded-control font-mono text-leyenda bg-neutro text-tinta-2 shrink-0">
+                                    {texturaBadge}
+                                  </span>
+                                )}
                               </span>
-                            </button>
-                          )}
-
-                        <button
-                          type="button"
-                          aria-pressed={modoClientaRapida || todasClientas.length === 0}
-                          onClick={() => activarClientaRapida()}
-                          className={claseChipOpcion(modoClientaRapida || todasClientas.length === 0)}
-                        >
-                          <span>
-                            {todasClientas.length === 0
-                              ? 'Cliente directo'
-                              : 'Atención sin ficha'}
-                          </span>
-                        </button>
-                      </div>
-                    )}
-
-                    {(modoClientaRapida || todasClientas.length === 0) && (
-                      <div className="pt-1 grid grid-cols-1 gap-3">
-                        <div>
-                          <label htmlFor="atencion-nombre-rapido" className={CLASE_ETIQUETA_CAMPO}>
-                            Nombre del cliente (opcional)
-                          </label>
-                          <input
-                            id="atencion-nombre-rapido"
-                            type="text"
-                            value={nombreClientaTexto}
-                            onChange={(e) => setNombreClientaTexto(e.target.value)}
-                            placeholder="Ej. Valentina Rojas"
-                            className={`${CLASE_CAMPO} min-w-0`}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="atencion-whatsapp-rapido" className={CLASE_ETIQUETA_CAMPO}>
-                            WhatsApp (opcional)
-                          </label>
-                          <input
-                            id="atencion-whatsapp-rapido"
-                            type="tel"
-                            value={telefonoClientaTexto}
-                            onChange={(e) => setTelefonoClientaTexto(e.target.value)}
-                            placeholder="+57 300 123 4567"
-                            className={`${CLASE_CAMPO} min-w-0 tabular-nums`}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Columna B: ESPECIALISTA */}
-                  <div className="min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-secundario text-tinta">Especialista</span>
-                      {!esSpecialist && (
-                        <Link
-                          href="/configuracion/precios"
-                          className="min-h-[44px] inline-flex items-center text-secundario font-semibold text-tinta underline underline-offset-[3px]"
-                        >
-                          Equipo
-                        </Link>
-                      )}
-                    </div>
-
-                    {estilistas.length === 0 ? (
-                      <div className="min-h-[44px] px-4 rounded-full bg-lienzo text-tinta border border-borde inline-flex items-center gap-2 text-secundario font-semibold">
-                        <span>{NOMBRE_ESPECIALISTA_SEMILLA}</span>
-                        {!esSpecialist && (
-                          <span className="text-leyenda bg-neutro text-tinta-2 px-1.5 py-0.5 rounded-control tabular-nums">
-                            40%
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {estilistas.map((est) => {
-                          const activa = estilistaId === est.id;
-                          const pctLabel = obtenerEtiquetaComisionEstilista(est.id);
-                          return (
-                            <button
-                              key={est.id}
-                              type="button"
-                              aria-pressed={activa}
-                              onClick={() => cambiarEstilista(est.id)}
-                              className={claseChipOpcion(activa)}
-                            >
-                              <span>{est.nombre}</span>
-                              {!esSpecialist && (
-                                <span
-                                  className={`text-leyenda tabular-nums px-1.5 py-0.5 rounded-control ${
-                                    activa ? 'bg-lienzo text-tinta' : 'bg-neutro text-tinta-2'
-                                  }`}
-                                >
-                                  {pctLabel}
+                              {c.telefono && (
+                                <span className="text-leyenda text-tinta-2 tabular-nums shrink-0">
+                                  {c.telefono}
                                 </span>
                               )}
                             </button>
                           );
                         })}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Fila Inferior: PROCEDIMIENTO / SERVICIO */}
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="block text-secundario text-tinta">
-                      Procedimiento o servicio
-                    </span>
-                    <span className="text-leyenda text-tinta-2 tabular-nums">
-                      {serviciosVisibles.length} de {servicios.length}
-                    </span>
+                {/* 3. Nombre (opcional) */}
+                <div className="min-w-0">
+                  <div className="h-5 mb-1.5 flex items-center">
+                    <label htmlFor="atencion-nombre-rapido" className="text-etiqueta text-tinta">
+                      Nombre (opcional)
+                    </label>
                   </div>
-
-                  <FilterBar
-                    busqueda={busquedaServicio}
-                    onBusquedaChange={setBusquedaServicio}
-                    placeholder="Buscar servicio o categoría…"
-                    etiquetaBusqueda="Buscar servicio"
-                    categorias={categoriasServicio.length > 1 ? opcionesCategoriaServicio : undefined}
-                    categoriaActiva={categoriaFiltroEfectiva}
-                    onCategoriaChange={setCategoriaServicioFiltro}
-                    etiquetaCategorias="Categorías de servicio"
+                  <input
+                    id="atencion-nombre-rapido"
+                    type="text"
+                    value={nombreClientaTexto}
+                    onChange={(e) => {
+                      const valor = e.target.value;
+                      setNombreClientaTexto(valor);
+                      if (
+                        clientaSeleccionada &&
+                        valor.trim() !== clientaSeleccionada.nombre.trim()
+                      ) {
+                        setClientaSeleccionada(null);
+                        setModoClientaRapida(true);
+                        setConsultaVigente(null);
+                      }
+                    }}
+                    placeholder="Ej. Valentina Rojas"
+                    className={`${CLASE_CAMPO} min-w-0`}
                   />
+                </div>
+
+                {/* 4. WhatsApp (opcional) */}
+                <div className="min-w-0">
+                  <div className="h-5 mb-1.5 flex items-center">
+                    <label htmlFor="atencion-whatsapp-rapido" className="text-etiqueta text-tinta">
+                      WhatsApp (opcional)
+                    </label>
+                  </div>
+                  <input
+                    id="atencion-whatsapp-rapido"
+                    type="tel"
+                    value={telefonoClientaTexto}
+                    onChange={(e) => setTelefonoClientaTexto(e.target.value)}
+                    placeholder="+57 300 123 4567"
+                    className={`${CLASE_CAMPO} min-w-0 tabular-nums`}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* ── LAYOUT PRINCIPAL DE 2 COLUMNAS ─────────────────────────── */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_390px] gap-5 items-start">
+              <div className="space-y-4 min-w-0">
+                {/* ── BLOQUE 1 · 1. Procedimiento o servicio ─────────────── */}
+                <section className="bg-bento border border-borde rounded-bento p-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 mb-3">
+                    <h2 className={`${CLASE_TITULO_SECCION} shrink-0`}>
+                      1. Procedimiento o servicio
+                    </h2>
+
+                    <FilterBar
+                      compacta
+                      busqueda={busquedaServicio}
+                      onBusquedaChange={setBusquedaServicio}
+                      placeholder="Buscar servicio…"
+                      etiquetaBusqueda="Buscar servicio"
+                      categorias={
+                        categoriasServicio.length > 1 ? opcionesCategoriaServicio : undefined
+                      }
+                      categoriaActiva={categoriaFiltroEfectiva}
+                      onCategoriaChange={setCategoriaServicioFiltro}
+                      etiquetaCategorias="Categorías de servicio"
+                    />
+                  </div>
 
                   {serviciosVisibles.length === 0 ? (
                     <div className="p-4 rounded-tarjeta bg-lienzo border border-borde text-center space-y-3">
@@ -2042,27 +2089,32 @@ function VelliWorkspaceInner() {
                             type="button"
                             aria-pressed={active}
                             onClick={() => seleccionarServicio(srv)}
-                            className={`p-3.5 rounded-tarjeta border bg-lienzo text-tinta text-left transition-colors cursor-pointer ${
+                            className={`bg-lienzo rounded-tarjeta p-3.5 text-tinta text-left transition-colors cursor-pointer ${
                               active
-                                ? 'border-tinta shadow-[inset_0_0_0_1px_var(--color-tinta)]'
-                                : 'border-borde-control hover:bg-bento'
+                                ? 'border-2 border-tinta'
+                                : 'border border-borde hover:border-borde-control'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="inline-flex items-start gap-1.5 min-w-0 text-cuerpo font-semibold">
+                              <span className="inline-flex items-start gap-1.5 min-w-0 text-titulo-tarjeta font-semibold text-tinta">
                                 {active && (
-                                  <CircleCheck size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
+                                  <Check
+                                    size={16}
+                                    strokeWidth={2.5}
+                                    aria-hidden="true"
+                                    className="shrink-0 mt-0.5 text-tinta"
+                                  />
                                 )}
-                                <span>{srv.nombre}</span>
+                                <span className="leading-snug">{srv.nombre}</span>
                               </span>
-                              <span className="text-cuerpo font-semibold tabular-nums shrink-0 text-tinta">
+                              <span className="text-titulo-tarjeta font-semibold tabular-nums shrink-0 text-tinta text-right">
                                 {formatearPrecioCop(baseRef)}
                               </span>
                             </div>
 
                             <div className="mt-2 flex items-center justify-between gap-2">
                               <span
-                                className={`text-secundario text-tinta-2 tabular-nums ${
+                                className={`text-leyenda text-tinta-2 tabular-nums whitespace-nowrap ${
                                   srvUsaSinBascula ? 'font-mono' : ''
                                 }`}
                               >
@@ -2074,7 +2126,11 @@ function VelliWorkspaceInner() {
                               </span>
 
                               {srvUsaSinBascula && (
-                                <ChipAire tono="neutro-tinta" icono={FlaskConical}>
+                                <ChipAire
+                                  tono="neutro-tinta"
+                                  icono={FlaskConical}
+                                  className="whitespace-nowrap"
+                                >
                                   Dosificación {sufijoUnidadSrv}
                                 </ChipAire>
                               )}
@@ -2084,680 +2140,421 @@ function VelliWorkspaceInner() {
                       })}
                     </div>
                   )}
-                </div>
-              </section>
-
-              {/* ── TARJETA 2: Variables capilares (solo cuando el servicio activo usa variables capilares) ── */}
-              {tieneVariablesCapilaresActivas && (
-                <section className={`${CLASE_BENTO} space-y-4`}>
-                  <div>
-                    <h2 className={CLASE_TITULO_SECCION}>
-                      2. Variables capilares
-                    </h2>
-                    <p className="m-0 text-secundario text-tinta-2 mt-1">
-                      Ajusta gramos, mililitros y tarifa según el cabello
-                    </p>
-                  </div>
-
-                  <div className="space-y-3.5">
-                    {/* Longitud */}
-                    <div>
-                      <label className="block font-sans text-secundario text-tinta mb-1.5">
-                        Longitud
-                      </label>
-                      <div role="group" aria-label="Longitud" className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-control bg-neutro">
-                        {CATALOGO_VARIABLES.largo.map((item) => {
-                          const active = variablesEfectivas.largo?.valor === item.valor;
-                          const deltaCop = calcularMontoImpactoVariable(
-                            precioBaseActual,
-                            ajustesActivos?.largo?.[item.valor]
-                          );
-                          const factor = factoresConsumoActivos.largo[item.valor] ?? 1;
-                          return (
-                            <button
-                              key={item.valor}
-                              type="button"
-                              onClick={() =>
-                                setManuales((prev) => ({ ...prev, largo: item.valor }))
-                              }
-                              aria-pressed={active}
-                              className={claseSegmentoVariable(active)}
-                            >
-                              <div className="text-secundario font-semibold truncate">
-                                {item.etiqueta}
-                              </div>
-                              <div
-                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
-                              >
-                                {formatearMontoCortoCop(deltaCop)} · {factor}x
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Densidad */}
-                    <div>
-                      <label className="block font-sans text-secundario text-tinta mb-1.5">
-                        Densidad
-                      </label>
-                      <div role="group" aria-label="Densidad" className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro">
-                        {CATALOGO_VARIABLES.densidad.map((item) => {
-                          const active = variablesEfectivas.densidad?.valor === item.valor;
-                          const deltaCop = calcularMontoImpactoVariable(
-                            precioBaseActual,
-                            ajustesActivos?.densidad?.[item.valor]
-                          );
-                          const factor = factoresConsumoActivos.densidad[item.valor] ?? 1;
-                          return (
-                            <button
-                              key={item.valor}
-                              type="button"
-                              onClick={() =>
-                                setManuales((prev) => ({ ...prev, densidad: item.valor }))
-                              }
-                              aria-pressed={active}
-                              className={claseSegmentoVariable(active)}
-                            >
-                              <div className="text-secundario font-semibold truncate">{item.etiqueta}</div>
-                              <div
-                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
-                              >
-                                {formatearMontoCortoCop(deltaCop)} · {factor}x
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Porosidad */}
-                    <div>
-                      <label className="block font-sans text-secundario text-tinta mb-1.5">
-                        Porosidad
-                      </label>
-                      <div role="group" aria-label="Porosidad" className="grid grid-cols-3 gap-1 p-1 rounded-control bg-neutro">
-                        {CATALOGO_VARIABLES.estado.map((item) => {
-                          const active = variablesEfectivas.estado?.valor === item.valor;
-                          const deltaCop = calcularMontoImpactoVariable(
-                            precioBaseActual,
-                            ajustesActivos?.estado?.[item.valor]
-                          );
-                          const tagAditivo =
-                            item.valor === 'sensibilizada'
-                              ? '+Plex'
-                              : item.valor === 'procesada'
-                                ? 'Sellante'
-                                : '1.0x';
-                          return (
-                            <button
-                              key={item.valor}
-                              type="button"
-                              onClick={() =>
-                                setManuales((prev) => ({ ...prev, estado: item.valor }))
-                              }
-                              aria-pressed={active}
-                              className={claseSegmentoVariable(active)}
-                            >
-                              <div className="text-secundario font-semibold truncate">
-                                {ETIQUETA_ESTADO_COMPACTA[item.valor]}
-                              </div>
-                              <div
-                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
-                              >
-                                {formatearMontoCortoCop(deltaCop)} · {tagAditivo}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Canas */}
-                    <div>
-                      <label className="block font-sans text-secundario text-tinta mb-1.5">
-                        Porcentaje de canas
-                      </label>
-
-                      {derivacion.canasPorPrecisar && (
-                        <div className="mb-2.5 p-3 rounded-tarjeta bg-lienzo border border-borde">
-                          <SelectorTramoCanas
-                            valor={
-                              desempateCanas === '50_75'
-                                ? PORCENTAJE_CANAS_POR_TRAMO.entre_50_75
-                                : desempateCanas === '75_100'
-                                  ? PORCENTAJE_CANAS_POR_TRAMO.mas_75
-                                  : null
-                            }
-                            onChange={(v) => {
-                              const tramo =
-                                v === PORCENTAJE_CANAS_POR_TRAMO.mas_75 ? '75_100' : '50_75';
-                              setDesempateCanas(tramo);
-                              setManuales((prev) => ({ ...prev, canas: tramo }));
-                            }}
-                          />
-                        </div>
-                      )}
-
-                      <div role="group" aria-label="Porcentaje de canas" className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-control bg-neutro">
-                        {CATALOGO_VARIABLES.canas.map((item) => {
-                          const active = variablesEfectivas.canas?.valor === item.valor;
-                          const deltaCop = calcularMontoImpactoVariable(
-                            precioBaseActual,
-                            ajustesActivos?.canas?.[item.valor]
-                          );
-                          const factor = factoresConsumoActivos.canas[item.valor] ?? 1;
-                          return (
-                            <button
-                              key={item.valor}
-                              type="button"
-                              onClick={() => {
-                                if (item.valor === '50_75' || item.valor === '75_100') {
-                                  setDesempateCanas(item.valor);
-                                }
-                                setManuales((prev) => ({ ...prev, canas: item.valor }));
-                              }}
-                              aria-pressed={active}
-                              className={claseSegmentoVariable(active)}
-                            >
-                              <div className="text-secundario font-semibold truncate">{item.etiqueta}</div>
-                              <div
-                                className="mt-0.5 text-leyenda tabular-nums text-tinta-2"
-                              >
-                                {formatearMontoCortoCop(deltaCop)} · {factor}x
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Control preventivo de colorimetría */}
-                  <div className="pt-4 border-t border-borde space-y-3">
-                    <h3 className="m-0 text-subtitulo text-tinta">
-                      Control preventivo de colorimetría
-                    </h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={hennaActiva}
-                        onClick={() => {
-                          setSospechaHennaSilla((v) => !v);
-                          if (sospechaHennaSilla) setPruebaMechonSuperada(false);
-                        }}
-                        className={claseConmutadorRiesgo(hennaActiva)}
-                      >
-                        <span>Henna o sales metálicas</span>
-                        <TriangleAlert
-                          size={16}
-                          aria-hidden="true"
-                          className={`shrink-0 ${hennaActiva ? 'text-aviso' : 'text-tinta-2'}`}
-                        />
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-pressed={elasticidadActiva}
-                        onClick={() => {
-                          setElasticidadBajaSilla((v) => !v);
-                          if (elasticidadBajaSilla) setPruebaMechonSuperada(false);
-                        }}
-                        className={claseConmutadorRiesgo(elasticidadActiva)}
-                      >
-                        <span>Elasticidad baja</span>
-                        <TriangleAlert
-                          size={16}
-                          aria-hidden="true"
-                          className={`shrink-0 ${elasticidadActiva ? 'text-aviso' : 'text-tinta-2'}`}
-                        />
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-pressed={cueroIrritadoActivo}
-                        onClick={() => {
-                          setCueroIrritadoSilla((v) => !v);
-                          if (cueroIrritadoSilla) setPruebaMechonSuperada(false);
-                        }}
-                        className={claseConmutadorRiesgo(cueroIrritadoActivo)}
-                      >
-                        <span>Cuero cabelludo irritado</span>
-                        <TriangleAlert
-                          size={16}
-                          aria-hidden="true"
-                          className={`shrink-0 ${cueroIrritadoActivo ? 'text-aviso' : 'text-tinta-2'}`}
-                        />
-                      </button>
-                    </div>
-
-                    {hayGuardarrailesActivos && (
-                      <div
-                        className={`rounded-tarjeta p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                          pruebaMechonSuperada && !bloqueoServicioSeleccionado
-                            ? 'bg-exito-50 text-exito'
-                            : 'bg-aviso-50 text-aviso'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          {pruebaMechonSuperada && !bloqueoServicioSeleccionado ? (
-                            <CircleCheck size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
-                          ) : (
-                            <TriangleAlert size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
-                          )}
-                          <div>
-                            <p className="m-0 text-secundario font-semibold">
-                              {bloqueoServicioSeleccionado
-                                ? bloqueoServicioSeleccionado.titulo
-                                : pruebaMechonSuperada
-                                  ? 'Prueba de mechón registrada y superada en silla'
-                                  : 'Protocolo preventivo activo en servicio químico'}
-                            </p>
-                            <p className="m-0 mt-0.5 text-secundario">
-                              {bloqueoServicioSeleccionado
-                                ? bloqueoServicioSeleccionado.mensaje
-                                : pruebaMechonSuperada
-                                  ? 'Resistencia elástica y térmica validada antes de aplicar fórmula.'
-                                  : 'Valida resistencia térmica y elástica con prueba de mechón y aditivo Plex.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {bloqueoServicioSeleccionado?.codigo !== 'cuero_lesionado' &&
-                          bloqueoServicioSeleccionado?.codigo !== 'bandera_medica' && (
-                            <button
-                              type="button"
-                              aria-pressed={pruebaMechonSuperada}
-                              onClick={() => setPruebaMechonSuperada((v) => !v)}
-                              className={`inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-3.5 rounded-control border bg-lienzo text-secundario font-semibold shrink-0 cursor-pointer transition-colors duration-150 ${
-                                pruebaMechonSuperada
-                                  ? 'border-exito text-exito'
-                                  : 'border-borde-control text-tinta hover:bg-bento'
-                              }`}
-                            >
-                              {pruebaMechonSuperada ? (
-                                <CircleCheck size={16} aria-hidden="true" />
-                              ) : (
-                                <ShieldCheck size={16} aria-hidden="true" />
-                              )}
-                              <span>Prueba de mechón superada</span>
-                            </button>
-                          )}
-                      </div>
-                    )}
-
-                    {!hayGuardarrailesActivos && avisosEstandar.length > 0 && (
-                      <ul className="m-0 p-0 list-none space-y-2">
-                        {avisosEstandar.map((av) => (
-                          <li key={av.codigo} className={CLASE_AVISO}>
-                            <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
-                            <span>{av.mensaje}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
                 </section>
-              )}
-            </div>
 
-            {/* ══════════════════════════════════════════════════════════════
-                COLUMNA DERECHA (5 cols): TICKET FINANCIERO BASE NEUTRA
-               ══════════════════════════════════════════════════════════════ */}
-            <div className="lg:col-span-5 lg:sticky lg:top-20">
-              <section aria-labelledby="atencion-ticket-titulo" className={`${CLASE_BENTO} space-y-4`}>
-                <h2 id="atencion-ticket-titulo" className={CLASE_TITULO_SECCION}>
-                  3. Ticket de la atención
-                </h2>
-
-                <div className="bg-lienzo border border-borde rounded-tarjeta p-4">
-                  <span className="block text-etiqueta text-tinta-2">Total estimado</span>
-
-                  <div className="mt-1 flex items-end justify-between gap-3">
-                    <div className="text-cifra-kpi tabular-nums text-tinta sm:text-cifra-kpi-escritorio">
-                      {formatearPrecioCop(precioCotizadoFinal)}
-                    </div>
-
-                    <div className="text-right min-w-0">
-                      <p className="m-0 text-secundario font-semibold text-tinta truncate">
-                        {servicioActual?.nombre ?? 'Servicio'}
-                      </p>
-                      <p className="m-0 text-leyenda text-tinta-2 truncate mt-0.5">
-                        {tieneVariablesCapilaresActivas
-                          ? resumenVariablesTicket
-                          : categoriaServicioTicket}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-borde space-y-2 text-secundario">
-                    <div className="flex items-center justify-between gap-2 text-tinta-2">
-                      <span>Tarifa base del servicio</span>
-                      <span className="font-semibold text-tinta tabular-nums">
-                        {formatearPrecioCop(precioBaseActual)}
+                {/* ── BLOQUE 2 · 2. Variables capilares ──────────────────── */}
+                {tieneVariablesCapilaresActivas && (
+                  <section className="bg-bento border border-borde rounded-bento p-4 space-y-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h2 className={CLASE_TITULO_SECCION}>2. Variables capilares</h2>
+                      <span className="text-secundario text-tinta-2">
+                        Ajusta dosis y tarifa en vivo
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between text-tinta-2 gap-2">
-                      <span className="inline-flex items-center gap-2 flex-wrap">
-                        <span>
-                          {tieneVariablesCapilaresActivas
-                            ? 'Ajuste por variables (longitud y densidad)'
-                            : 'Ajuste comercial'}
-                        </span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {/* Longitud (2 × 2) */}
+                      <div className="bg-lienzo border border-borde rounded-tarjeta p-3 flex flex-col justify-between">
+                        <span className="block text-etiqueta text-tinta mb-2">Longitud</span>
+                        <div role="group" aria-label="Longitud" className="grid grid-cols-2 gap-1.5">
+                          {CATALOGO_VARIABLES.largo.map((item) => {
+                            const active = variablesEfectivas.largo?.valor === item.valor;
+                            const deltaCop = calcularMontoImpactoVariable(
+                              precioBaseActual,
+                              ajustesActivos?.largo?.[item.valor]
+                            );
+                            const factor = factoresConsumoActivos.largo[item.valor] ?? 1;
+                            return (
+                              <button
+                                key={item.valor}
+                                type="button"
+                                title={item.guia}
+                                onClick={() =>
+                                  setManuales((prev) => ({ ...prev, largo: item.valor }))
+                                }
+                                aria-pressed={active}
+                                className={claseOpcionVariable(active)}
+                              >
+                                <div className="text-etiqueta leading-tight whitespace-nowrap truncate">
+                                  {item.etiqueta}
+                                </div>
+                                <div className="mt-0.5 text-leyenda tabular-nums text-tinta-2 whitespace-nowrap">
+                                  {formatearMontoCortoCop(deltaCop)} · {factor}x
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Densidad (3 columnas horizontales) */}
+                      <div className="bg-lienzo border border-borde rounded-tarjeta p-3 flex flex-col justify-between">
+                        <span className="block text-etiqueta text-tinta mb-2">Densidad</span>
+                        <div role="group" aria-label="Densidad" className="grid grid-cols-3 gap-1.5">
+                          {CATALOGO_VARIABLES.densidad.map((item) => {
+                            const active = variablesEfectivas.densidad?.valor === item.valor;
+                            const deltaCop = calcularMontoImpactoVariable(
+                              precioBaseActual,
+                              ajustesActivos?.densidad?.[item.valor]
+                            );
+                            const factor = factoresConsumoActivos.densidad[item.valor] ?? 1;
+                            return (
+                              <button
+                                key={item.valor}
+                                type="button"
+                                title={item.guia}
+                                onClick={() =>
+                                  setManuales((prev) => ({ ...prev, densidad: item.valor }))
+                                }
+                                aria-pressed={active}
+                                className={claseOpcionVariable(active)}
+                              >
+                                <div className="text-etiqueta leading-tight whitespace-nowrap truncate">
+                                  {item.etiqueta}
+                                </div>
+                                <div className="mt-0.5 text-leyenda tabular-nums text-tinta-2 whitespace-nowrap">
+                                  {formatearMontoCortoCop(deltaCop)} · {factor}x
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Porosidad (3 columnas horizontales) */}
+                      <div className="bg-lienzo border border-borde rounded-tarjeta p-3 flex flex-col justify-between">
+                        <span className="block text-etiqueta text-tinta mb-2">Porosidad</span>
+                        <div role="group" aria-label="Porosidad" className="grid grid-cols-3 gap-1.5">
+                          {CATALOGO_VARIABLES.estado.map((item) => {
+                            const active = variablesEfectivas.estado?.valor === item.valor;
+                            const deltaCop = calcularMontoImpactoVariable(
+                              precioBaseActual,
+                              ajustesActivos?.estado?.[item.valor]
+                            );
+                            const tagAditivo =
+                              item.valor === 'sensibilizada'
+                                ? '+Plex'
+                                : item.valor === 'procesada'
+                                  ? 'Sellante'
+                                  : '1.0x';
+                            return (
+                              <button
+                                key={item.valor}
+                                type="button"
+                                title={item.guia}
+                                onClick={() =>
+                                  setManuales((prev) => ({ ...prev, estado: item.valor }))
+                                }
+                                aria-pressed={active}
+                                className={claseOpcionVariable(active)}
+                              >
+                                <div className="text-etiqueta leading-tight whitespace-nowrap truncate">
+                                  {ETIQUETA_ESTADO_COMPACTA[item.valor]}
+                                </div>
+                                <div className="mt-0.5 text-leyenda tabular-nums text-tinta-2 whitespace-nowrap">
+                                  {formatearMontoCortoCop(deltaCop)} · {tagAditivo}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Porcentaje de canas (2 × 2 sin partir porcentajes) */}
+                      <div className="bg-lienzo border border-borde rounded-tarjeta p-3 flex flex-col justify-between gap-2">
+                        <span className="block text-etiqueta text-tinta">Porcentaje de canas</span>
+
+                        {derivacion.canasPorPrecisar && (
+                          <div className="p-2.5 rounded-control bg-bento border border-borde">
+                            <SelectorTramoCanas
+                              valor={
+                                desempateCanas === '50_75'
+                                  ? PORCENTAJE_CANAS_POR_TRAMO.entre_50_75
+                                  : desempateCanas === '75_100'
+                                    ? PORCENTAJE_CANAS_POR_TRAMO.mas_75
+                                    : null
+                              }
+                              onChange={(v) => {
+                                const tramo =
+                                  v === PORCENTAJE_CANAS_POR_TRAMO.mas_75 ? '75_100' : '50_75';
+                                setDesempateCanas(tramo);
+                                setManuales((prev) => ({ ...prev, canas: tramo }));
+                              }}
+                            />
+                          </div>
+                        )}
+
+                        <div
+                          role="group"
+                          aria-label="Porcentaje de canas"
+                          className="grid grid-cols-2 gap-1.5"
+                        >
+                          {CATALOGO_VARIABLES.canas.map((item) => {
+                            const active = variablesEfectivas.canas?.valor === item.valor;
+                            const deltaCop = calcularMontoImpactoVariable(
+                              precioBaseActual,
+                              ajustesActivos?.canas?.[item.valor]
+                            );
+                            const factor = factoresConsumoActivos.canas[item.valor] ?? 1;
+                            const etiquetaCompacta = item.etiqueta.replace(' %', '%');
+                            return (
+                              <button
+                                key={item.valor}
+                                type="button"
+                                title={item.guia}
+                                onClick={() => {
+                                  if (item.valor === '50_75' || item.valor === '75_100') {
+                                    setDesempateCanas(item.valor);
+                                  }
+                                  setManuales((prev) => ({ ...prev, canas: item.valor }));
+                                }}
+                                aria-pressed={active}
+                                className={claseOpcionVariable(active)}
+                              >
+                                <div className="text-etiqueta leading-tight tabular-nums whitespace-nowrap">
+                                  {etiquetaCompacta}
+                                </div>
+                                <div className="mt-0.5 text-leyenda tabular-nums text-tinta-2 whitespace-nowrap">
+                                  {formatearMontoCortoCop(deltaCop)} · {factor}x
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Control preventivo de colorimetría (fila horizontal de chips) */}
+                    <div className="pt-3 border-t border-borde space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-etiqueta text-tinta mr-1">Control preventivo:</span>
+
                         <button
                           type="button"
-                          onClick={() => setMostrarAjusteComercial((v) => !v)}
-                          aria-expanded={mostrarAjusteComercial}
-                          aria-label="Ajuste comercial opcional"
-                          title="Ajuste comercial opcional"
-                          className={`min-h-[44px] min-w-[44px] px-2.5 rounded-control border inline-flex items-center justify-center gap-1 text-secundario font-semibold cursor-pointer transition-colors duration-150 ${
-                            mostrarAjusteComercial || ajustePorcentaje !== 0 || modoPrecioManual
-                              ? 'bg-tinta border-tinta text-white'
-                              : 'bg-lienzo border-borde-control text-tinta hover:bg-bento'
+                          aria-pressed={hennaActiva}
+                          onClick={() => {
+                            setSospechaHennaSilla((v) => !v);
+                            if (sospechaHennaSilla) setPruebaMechonSuperada(false);
+                          }}
+                          className={claseChipRiesgo(hennaActiva)}
+                        >
+                          <TriangleAlert
+                            size={14}
+                            aria-hidden="true"
+                            className={`shrink-0 ${hennaActiva ? 'text-aviso' : 'text-tinta-2'}`}
+                          />
+                          <span>Henna o sales metálicas</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-pressed={elasticidadActiva}
+                          onClick={() => {
+                            setElasticidadBajaSilla((v) => !v);
+                            if (elasticidadBajaSilla) setPruebaMechonSuperada(false);
+                          }}
+                          className={claseChipRiesgo(elasticidadActiva)}
+                        >
+                          <TriangleAlert
+                            size={14}
+                            aria-hidden="true"
+                            className={`shrink-0 ${elasticidadActiva ? 'text-aviso' : 'text-tinta-2'}`}
+                          />
+                          <span>Elasticidad baja</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-pressed={cueroIrritadoActivo}
+                          onClick={() => {
+                            setCueroIrritadoSilla((v) => !v);
+                            if (cueroIrritadoSilla) setPruebaMechonSuperada(false);
+                          }}
+                          className={claseChipRiesgo(cueroIrritadoActivo)}
+                        >
+                          <TriangleAlert
+                            size={14}
+                            aria-hidden="true"
+                            className={`shrink-0 ${cueroIrritadoActivo ? 'text-aviso' : 'text-tinta-2'}`}
+                          />
+                          <span>Cuero cabelludo irritado</span>
+                        </button>
+                      </div>
+
+                      {hayGuardarrailesActivos && (
+                        <div
+                          className={`rounded-tarjeta p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                            pruebaMechonSuperada && !bloqueoServicioSeleccionado
+                              ? 'bg-exito-50 text-exito'
+                              : 'bg-aviso-50 text-aviso'
                           }`}
                         >
-                          <SlidersHorizontal size={16} aria-hidden="true" />
-                          <span aria-hidden="true">%</span>
-                        </button>
-                      </span>
-                      <span className="font-semibold text-tinta tabular-nums shrink-0">
-                        {recargosDiagnosticoCop >= 0 ? '+' : '-'}
-                        {formatearPrecioCop(Math.abs(recargosDiagnosticoCop))}
-                      </span>
-                    </div>
+                          <div className="flex items-start gap-2">
+                            {pruebaMechonSuperada && !bloqueoServicioSeleccionado ? (
+                              <CircleCheck size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                            ) : (
+                              <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                            )}
+                            <div>
+                              <p className="m-0 text-secundario font-semibold">
+                                {bloqueoServicioSeleccionado
+                                  ? bloqueoServicioSeleccionado.titulo
+                                  : pruebaMechonSuperada
+                                    ? 'Prueba de mechón registrada y superada en silla'
+                                    : 'Protocolo preventivo activo en servicio químico'}
+                              </p>
+                              <p className="m-0 mt-0.5 text-secundario">
+                                {bloqueoServicioSeleccionado
+                                  ? bloqueoServicioSeleccionado.mensaje
+                                  : pruebaMechonSuperada
+                                    ? 'Resistencia elástica y térmica validada antes de aplicar fórmula.'
+                                    : 'Valida resistencia térmica y elástica con prueba de mechón y aditivo Plex.'}
+                              </p>
+                            </div>
+                          </div>
 
-                    {mostrarAjusteComercial && (
-                      <div className="p-3 rounded-tarjeta bg-bento border border-borde space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-etiqueta text-tinta">Ajuste comercial</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModoPrecioManual((v) => !v);
-                              if (modoPrecioManual) setPrecioManualTexto('');
-                            }}
-                            className={CLASE_BOTON_FANTASMA}
-                          >
-                            {modoPrecioManual ? 'Usar porcentaje' : 'Valor manual'}
-                          </button>
+                          {bloqueoServicioSeleccionado?.codigo !== 'cuero_lesionado' &&
+                            bloqueoServicioSeleccionado?.codigo !== 'bandera_medica' && (
+                              <button
+                                type="button"
+                                aria-pressed={pruebaMechonSuperada}
+                                onClick={() => setPruebaMechonSuperada((v) => !v)}
+                                className={`inline-flex items-center justify-center gap-2 min-h-[44px] h-10 px-3 rounded-control border bg-lienzo text-etiqueta font-semibold shrink-0 cursor-pointer transition-colors duration-150 ${
+                                  pruebaMechonSuperada
+                                    ? 'border-exito text-exito'
+                                    : 'border-borde-control text-tinta hover:bg-bento'
+                                }`}
+                              >
+                                {pruebaMechonSuperada ? (
+                                  <CircleCheck size={15} aria-hidden="true" />
+                                ) : (
+                                  <ShieldCheck size={15} aria-hidden="true" />
+                                )}
+                                <span>Prueba de mechón superada</span>
+                              </button>
+                            )}
                         </div>
+                      )}
 
-                        {!modoPrecioManual ? (
-                          <div
-                            role="group"
-                            aria-label="Porcentaje de ajuste comercial"
-                            className="grid grid-cols-4 sm:grid-cols-7 gap-1 p-1 rounded-control bg-neutro"
-                          >
-                            {PASOS_AJUSTE_COMERCIAL.map((pct) => {
-                              const activo = ajustePorcentaje === pct;
-                              return (
-                                <button
-                                  key={pct}
-                                  type="button"
-                                  aria-pressed={activo}
-                                  onClick={() => setAjustePorcentaje(pct)}
-                                  className={`min-h-[44px] h-11 px-1 rounded-control border text-secundario tabular-nums cursor-pointer transition-colors duration-150 ${
-                                    activo
-                                      ? 'bg-lienzo border-borde-control text-tinta font-semibold'
-                                      : 'bg-transparent border-transparent text-tinta-2 font-medium hover:text-tinta'
-                                  }`}
-                                >
-                                  {pct > 0 ? `+${pct}%` : `${pct}%`}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="min-w-0">
-                              <label htmlFor="atencion-precio-manual" className={CLASE_ETIQUETA_CAMPO}>
-                                Valor manual (COP)
-                              </label>
-                              <input
-                                id="atencion-precio-manual"
-                                type="text"
-                                inputMode="numeric"
-                                value={precioManualTexto}
-                                onChange={(e) =>
-                                  setPrecioManualTexto(e.target.value.replace(/[^\d]/g, ''))
-                                }
-                                placeholder={String(calculoPrecio?.precioCalculado ?? 45000)}
-                                className={`${CLASE_CAMPO} min-w-0 tabular-nums`}
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <label htmlFor="atencion-motivo-ajuste" className={CLASE_ETIQUETA_CAMPO}>
-                                Motivo del ajuste
-                              </label>
-                              <input
-                                id="atencion-motivo-ajuste"
-                                type="text"
-                                value={motivoManual}
-                                onChange={(e) => setMotivoManual(e.target.value)}
-                                placeholder="Ej. cliente frecuente"
-                                className={`${CLASE_CAMPO} min-w-0`}
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Fórmula y dosificación vs. insumos del servicio */}
-                {usaSinBasculaActual ? (
-                  <div className="bg-lienzo border border-borde rounded-tarjeta p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="m-0 inline-flex items-center gap-2 text-subtitulo text-tinta">
-                        <FlaskConical size={18} aria-hidden="true" className="shrink-0" />
-                        <span>
-                          {esSpecialist ? 'Dosificación en silla' : 'Dosificación química'}
-                        </span>
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={copiarFormula}
-                        aria-label="Copiar fórmula estimada"
-                        className={CLASE_BOTON_SECUNDARIO_COMPACTO}
-                      >
-                        <Copy size={16} aria-hidden="true" />
-                        <span>Copiar</span>
-                      </button>
-                    </div>
-
-                    <div>
-                      <span className="block text-leyenda text-tinta-2">Fórmula estimada</span>
-                      <ul aria-label="Fórmula estimada" className="m-0 mt-1.5 p-0 list-none space-y-1">
-                        {lineasFormula.map((linea, i) => (
-                          <li key={`${i}-${linea}`} className="font-mono text-codigo text-tinta tabular-nums">
-                            {linea}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeltaGramosSilla((prev) =>
-                            Math.max(5 - Math.round(calculoCostoTeorico.gramosTinte), prev - 5)
-                          )
-                        }
-                        aria-label="Restar 5 gramos"
-                        className={`${CLASE_BOTON_SECUNDARIO_COMPACTO} font-mono tabular-nums`}
-                      >
-                        -5 {unidadFormula}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeltaGramosSilla((prev) => prev + 5)}
-                        aria-label="Sumar 5 gramos"
-                        className={`${CLASE_BOTON_SECUNDARIO_COMPACTO} font-mono tabular-nums`}
-                      >
-                        +5 {unidadFormula}
-                      </button>
-                      {deltaGramosSilla !== 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setDeltaGramosSilla(0)}
-                          title="Restablecer gramos teóricos"
-                          aria-label="Restablecer gramos teóricos"
-                          className={CLASE_BOTON_FANTASMA}
-                        >
-                          <RotateCcw size={16} aria-hidden="true" />
-                          <span className="font-mono tabular-nums">
-                            {deltaGramosSilla > 0
-                              ? `+${deltaGramosSilla} ${unidadFormula}`
-                              : `${deltaGramosSilla} ${unidadFormula}`}
-                          </span>
-                        </button>
+                      {!hayGuardarrailesActivos && avisosEstandar.length > 0 && (
+                        <ul className="m-0 p-0 list-none space-y-2">
+                          {avisosEstandar.map((av) => (
+                            <li key={av.codigo} className={CLASE_AVISO}>
+                              <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                              <span>{av.mensaje}</span>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                     </div>
-
-                    {!esSpecialist && (
-                      <p className="m-0 text-leyenda text-tinta-2 tabular-nums">
-                        Químico {formatearPrecioCop(ticketVivo.subtotalQuimicoPrincipalCop)}
-                        {semillaActual.ratioPeroxido > 0
-                          ? ` + Peróxido ${formatearPrecioCop(ticketVivo.subtotalPeroxidoCop)}`
-                          : ''}
-                        {` + Insumos ${formatearPrecioCop(ticketVivo.costoInsumosCop)}`}
-                        {` · ${formatearPrecioCop(Math.round(costoPorGramoRef))}/${unidadFormula}`}
-                      </p>
-                    )}
-
-                    {!esSpecialist && (
-                      <div className="border-t border-borde pt-3 flex items-center justify-between gap-2 text-secundario">
-                        <span className="font-semibold text-tinta">
-                          {usaCostoMedido ? 'Insumos medidos descontados' : 'Costo químico descontado'}
-                        </span>
-                        <span className="font-semibold text-tinta tabular-nums">
-                          -{formatearPrecioCop(costoInsumosEfectivo)}
-                        </span>
-                      </div>
-                    )}
-
-                    {panelDetalleMedicion}
-                  </div>
-                ) : (
-                  <div className="bg-lienzo border border-borde rounded-tarjeta p-4 space-y-2.5">
-                    <h3 className="m-0 inline-flex items-center gap-2 text-subtitulo text-tinta">
-                      <Package size={18} aria-hidden="true" className="shrink-0" />
-                      <span>Insumos del servicio</span>
-                    </h3>
-
-                    {esSpecialist ? (
-                      <p className="m-0 text-secundario text-tinta-2">
-                        Procedimiento cotizado por servicio en {etiquetaWorkspace.enMinuscula}.
-                      </p>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-secundario pt-1">
-                        <span className="text-tinta-2">
-                          {usaCostoMedido ? 'Insumos medidos descontados' : 'Materiales descontados'}
-                        </span>
-                        <span className="font-semibold text-tinta tabular-nums">
-                          {costoInsumosEfectivo > 0
-                            ? `-${formatearPrecioCop(costoInsumosEfectivo)}`
-                            : formatearPrecioCop(0)}
-                        </span>
-                      </div>
-                    )}
-
-                    {panelDetalleMedicion}
-                  </div>
+                  </section>
                 )}
+              </div>
 
-                {!esSpecialist && (
-                  <div className="bg-lienzo border border-borde rounded-tarjeta p-4 space-y-3">
-                    <div className="flex justify-between items-start gap-3">
-                      <div className="min-w-0">
-                        <p className="m-0 text-secundario font-semibold text-tinta">
-                          Comisión de especialista (
-                          {estSeleccionadaObj?.nombre ?? NOMBRE_ESPECIALISTA_SEMILLA} ·{' '}
-                          {etiquetaPctEstilistaActiva})
-                        </p>
-                        <p className="m-0 mt-0.5 text-leyenda text-tinta-2">
-                          {calculoComision.detalle.tipo === 'fijo'
-                            ? 'Monto fijo por servicio'
-                            : calculoComision.detalle.base === 'precio'
-                              ? `${etiquetaPctEstilistaActiva} sobre valor cobrado`
-                              : `${etiquetaPctEstilistaActiva} descontando ${
-                                  usaSinBasculaActual ? 'química' : 'insumos'
-                                }`}
-                        </p>
-                      </div>
-                      <span className="text-secundario font-semibold text-tinta tabular-nums shrink-0">
-                        -{formatearPrecioCop(calculoComision.comision)}
-                      </span>
-                    </div>
-
-                    <div className="pt-3 border-t border-borde flex flex-wrap items-end justify-between gap-3">
-                      <div>
-                        <span className="block text-etiqueta text-tinta-2">
-                          Utilidad neta del estudio
-                        </span>
-                        <div className="text-cifra-kpi tabular-nums mt-0.5 text-tinta sm:text-cifra-kpi-escritorio">
-                          {formatearPrecioCop(calculoComision.margenSalon)}
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <ChipAire
-                          tono={esRentabilidadOptima ? 'exito' : 'aviso'}
-                          icono={esRentabilidadOptima ? TrendingUp : TriangleAlert}
-                          className="tabular-nums"
+              {/* ══════════════════════════════════════════════════════════════
+                  COLUMNA DERECHA FIJA (390 px): PANEL ÚNICO DE RESUMEN + FÓRMULA
+                 ══════════════════════════════════════════════════════════════ */}
+              <div className="xl:sticky xl:top-20 min-w-0">
+                <PanelTicketAtencion
+                  pestana={pestanaTicket}
+                  onPestanaChange={setPestanaTicket}
+                  usaDosificacionQuimica={usaSinBasculaActual}
+                  tieneVariablesCapilaresActivas={tieneVariablesCapilaresActivas}
+                  esSpecialist={esSpecialist}
+                  nombreServicio={servicioActual?.nombre ?? 'Servicio'}
+                  resumenSubtitulo={
+                    tieneVariablesCapilaresActivas
+                      ? resumenVariablesTicket
+                      : categoriaServicioTicket
+                  }
+                  precioBaseActual={precioBaseActual}
+                  precioCalculadoRef={calculoPrecio?.precioCalculado ?? 45000}
+                  precioCotizadoFinal={precioCotizadoFinal}
+                  recargosDiagnosticoCop={recargosDiagnosticoCop}
+                  mostrarAjusteComercial={mostrarAjusteComercial}
+                  onToggleAjusteComercial={() => setMostrarAjusteComercial((v) => !v)}
+                  ajustePorcentaje={ajustePorcentaje}
+                  onAjustePorcentajeChange={setAjustePorcentaje}
+                  modoPrecioManual={modoPrecioManual}
+                  onToggleModoPrecioManual={() => {
+                    setModoPrecioManual((v) => !v);
+                    if (modoPrecioManual) setPrecioManualTexto('');
+                  }}
+                  precioManualTexto={precioManualTexto}
+                  onPrecioManualChange={setPrecioManualTexto}
+                  motivoManual={motivoManual}
+                  onMotivoManualChange={setMotivoManual}
+                  gramosTinteEnteros={gramosFormulaEnteros}
+                  unidadFormula={unidadFormula}
+                  mlOxidante={
+                    semillaActual.ratioPeroxido > 0 ? calculoCosto.mlOxidanteRedondeado : null
+                  }
+                  lineasFormula={lineasFormula}
+                  deltaGramosSilla={deltaGramosSilla}
+                  onRestarCincoGramos={() =>
+                    setDeltaGramosSilla((prev) =>
+                      Math.max(5 - Math.round(calculoCostoTeorico.gramosTinte), prev - 5)
+                    )
+                  }
+                  onSumarCincoGramos={() => setDeltaGramosSilla((prev) => prev + 5)}
+                  onRestablecerGramos={() => setDeltaGramosSilla(0)}
+                  onCopiarFormula={copiarFormula}
+                  resumenSubtotalesQuimica={resumenSubtotalesQuimica}
+                  nombreEspecialista={estSeleccionadaObj?.nombre ?? NOMBRE_ESPECIALISTA_SEMILLA}
+                  etiquetaPctEspecialista={etiquetaPctEstilistaActiva}
+                  comisionCop={calculoComision.comision}
+                  costoInsumosEfectivo={costoInsumosEfectivo}
+                  usaCostoMedido={usaCostoMedido}
+                  margenSalonCop={calculoComision.margenSalon}
+                  margenPctEntero={margenPctEntero}
+                  esRentabilidadOptima={esRentabilidadOptima}
+                  tarifaSugeridaTicket={tarifaSugeridaTicket}
+                  etiquetaInsumosSinQuimica="Insumos del servicio"
+                  detalleMedicion={panelDetalleMedicion}
+                  accionesPie={
+                    <>
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmarCotizacion('whatsapp')}
+                          disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
+                          aria-disabled={
+                            guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)
+                          }
+                          className={`bg-coral-600 hover:bg-coral-700 border border-coral-600 hover:border-coral-700 text-white text-boton h-12 min-h-[48px] px-4 rounded-control w-full font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors duration-150 ${CLASE_DESHABILITADO}`}
                         >
-                          Margen neto: {margenPctEntero}%
-                        </ChipAire>
-                        {!esRentabilidadOptima && (
-                          <span className="block text-etiqueta text-aviso mt-1.5 tabular-nums">
-                            Tarifa sugerida (35%):{' '}
-                            {formatearPrecioCop(tarifaSugeridaTicket)}
+                          <MessageCircle size={18} aria-hidden="true" className="shrink-0" />
+                          <span>
+                            {guardandoModo === 'whatsapp'
+                              ? 'Generando enlace…'
+                              : 'Enviar por WhatsApp'}
                           </span>
-                        )}
+                        </button>
+                        <p className="m-0 text-leyenda text-tinta-2 text-center">
+                          {esQuimicoActual
+                            ? 'Envía cotización y enlace de consentimiento'
+                            : 'Envía cotización y enlace de confirmación'}
+                        </p>
                       </div>
-                    </div>
-                  </div>
-                )}
 
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleConfirmarCotizacion('whatsapp')}
-                    disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                    aria-disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                    className={CLASE_BOTON_PRIMARIO_BLOQUE}
-                  >
-                    <MessageCircle size={18} aria-hidden="true" className="shrink-0" />
-                    <span>
-                      {guardandoModo === 'whatsapp'
-                        ? 'Generando enlace…'
-                        : esQuimicoActual
-                          ? 'Enviar cotización y consentimiento por WhatsApp'
-                          : 'Enviar cotización por WhatsApp'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleConfirmarCotizacion('cierre')}
-                    disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                    aria-disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
-                    className={CLASE_BOTON_SECUNDARIO_BLOQUE}
-                  >
-                    <CircleCheck size={18} aria-hidden="true" className="shrink-0" />
-                    <span>
-                      {guardandoModo === 'cierre'
-                        ? 'Guardando…'
-                        : 'Guardar en por cobrar'}
-                    </span>
-                  </button>
-                </div>
-              </section>
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmarCotizacion('cierre')}
+                        disabled={guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)}
+                        aria-disabled={
+                          guardandoModo !== null || Boolean(bloqueoServicioSeleccionado)
+                        }
+                        className={`bg-lienzo hover:bg-bento border border-borde-control text-tinta text-boton h-11 min-h-[44px] px-4 rounded-control w-full font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors duration-150 ${CLASE_DESHABILITADO}`}
+                      >
+                        <CircleCheck size={18} aria-hidden="true" className="shrink-0" />
+                        <span>
+                          {guardandoModo === 'cierre' ? 'Guardando…' : 'Guardar en por cobrar'}
+                        </span>
+                      </button>
+                    </>
+                  }
+                />
+              </div>
             </div>
           </div>
         )}
@@ -2774,12 +2571,10 @@ function VelliWorkspaceInner() {
 function EsqueletoAtencion({ titulo }: { titulo: string | null }) {
   return (
     <div aria-busy="true" data-testid="esqueleto-atencion">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
         <div>
           {titulo ? (
-            <h1 className="m-0 text-titulo-pagina text-tinta">
-              {titulo}
-            </h1>
+            <h1 className="m-0 text-titulo-pagina text-tinta">{titulo}</h1>
           ) : (
             <div className="skeleton-shimmer h-7 w-52 rounded-control" />
           )}
@@ -2790,15 +2585,18 @@ function EsqueletoAtencion({ titulo }: { titulo: string | null }) {
         <div className="skeleton-shimmer h-11 w-64 rounded-control self-start" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 space-y-5">
-          <section className="bg-bento rounded-bento p-4 lg:p-6 border border-borde space-y-4">
-            <div className="skeleton-shimmer h-5 w-56 rounded-control" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="skeleton-shimmer h-24 rounded-control" />
-              <div className="skeleton-shimmer h-24 rounded-control" />
-            </div>
-            <div className="skeleton-shimmer h-10 rounded-control" />
+      <section className="bg-bento rounded-bento p-3 lg:p-4 border border-borde mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton-shimmer h-16 rounded-control" />
+          ))}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_390px] gap-5 items-start">
+        <div className="space-y-4">
+          <section className="bg-bento rounded-bento p-4 border border-borde space-y-3">
+            <div className="skeleton-shimmer h-8 rounded-control" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[0, 1, 2, 3].map((i) => (
                 <div key={i} className="skeleton-shimmer h-[72px] rounded-control" />
@@ -2806,14 +2604,12 @@ function EsqueletoAtencion({ titulo }: { titulo: string | null }) {
             </div>
           </section>
         </div>
-        <div className="lg:col-span-5">
-          <section className="bg-bento rounded-bento border border-borde p-4 lg:p-6 space-y-4">
-            <div className="skeleton-shimmer h-4 w-28 rounded-control" />
-            <div className="skeleton-shimmer h-9 w-40 rounded-control" />
-            <div className="skeleton-shimmer h-24 rounded-control" />
-            <div className="skeleton-shimmer h-11 rounded-control" />
-          </section>
-        </div>
+        <section className="bg-lienzo rounded-bento border border-borde p-4 lg:p-5 space-y-4">
+          <div className="skeleton-shimmer h-4 w-28 rounded-control" />
+          <div className="skeleton-shimmer h-9 w-40 rounded-control" />
+          <div className="skeleton-shimmer h-28 rounded-control" />
+          <div className="skeleton-shimmer h-12 rounded-control" />
+        </section>
       </div>
     </div>
   );
