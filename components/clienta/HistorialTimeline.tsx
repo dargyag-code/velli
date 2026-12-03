@@ -2,23 +2,23 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import {
+  Calculator,
+  Calendar,
   ChevronDown,
   ChevronUp,
-  Calendar,
-  Star,
-  FileText,
   Download,
+  Droplets,
+  FilePen,
   MessageCircle,
-  Sparkles,
+  Star,
+  Tag,
+  TriangleAlert,
+  Waves,
 } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import { CLASE_AVISO, CLASE_BOTON_SECUNDARIO_COMPACTO } from '@/components/aire/clases';
 import { Clienta, Consulta, SatisfaccionNivel } from '@/lib/types';
-import {
-  formatDate,
-  getTratamientoBg,
-  getTratamientoTextColor,
-  getTratamientoBorderColor,
-  getRizoLabel,
-} from '@/lib/utils';
+import { formatDate, getRizoLabel } from '@/lib/utils';
 import { generateConsultaPDF } from '@/lib/pdfGenerator';
 import { updateConsulta } from '@/lib/db';
 import { enlaceWhatsApp } from '@/lib/whatsapp';
@@ -111,89 +111,75 @@ function ConsultaItem({
   };
 
   const { resultado } = consulta;
-  const borderColor = getTratamientoBorderColor(resultado.tratamientoPrincipal);
-  const treatBg = getTratamientoBg(resultado.tratamientoPrincipal);
-  const treatColor = getTratamientoTextColor(resultado.tratamientoPrincipal);
 
   return (
-    <div className="relative pl-8 mb-4 font-sans">
-      {/* Timeline dot */}
-      <div
-        className="absolute left-0 top-4 w-6 h-6 rounded-full flex items-center justify-center border border-[#E4E4E7] z-10"
-        style={{ background: borderColor }}
-      >
-        <span className="text-white font-mono text-[10px] font-bold tabular-nums">
+    <div className="relative pl-9 mb-4">
+      {/* Punto de la línea de tiempo: número de visita en Inter tabular */}
+      <div className="absolute left-0 top-4 w-7 h-7 rounded-full flex items-center justify-center bg-lienzo border border-borde-control z-10">
+        <span className="text-leyenda font-semibold text-tinta tabular-nums">
           {consulta.numeroConsulta}
         </span>
       </div>
-      {/* Timeline line */}
-      <div className="absolute left-3 top-10 bottom-0 w-px bg-[#E4E4E7]" />
+      {/* Línea de tiempo */}
+      <div className="absolute left-3.5 top-11 bottom-0 w-px bg-borde" />
 
-      <div
-        className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden "
-        style={{ borderLeft: `4px solid ${borderColor}` }}
-      >
-        {/* Header */}
+      <div className="bg-lienzo rounded-tarjeta border border-borde overflow-hidden">
+        {/* Encabezado */}
         <button
           type="button"
           onClick={() => setExpanded(!expanded)}
-          className="w-full min-h-[56px] flex items-center justify-between p-4 text-left bg-transparent border-none hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+          aria-expanded={expanded}
+          className="w-full min-h-[56px] flex items-center justify-between gap-3 p-4 text-left bg-transparent border-none hover:bg-bento transition-colors cursor-pointer"
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <Calendar size={13} className="text-[#71717A]" />
-              <span className="font-sans text-sm font-bold text-[#111111] tabular-nums">
+              <Calendar size={16} aria-hidden="true" className="text-tinta-2" />
+              <span className="text-secundario font-semibold text-tinta tabular-nums">
                 {formatDate(consulta.fecha)}
               </span>
               {consulta.esBorrador && (
-                <span className="inline-flex items-center gap-1 bg-[#FFFBEB] text-[#B45309] text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#B45309]/30">
-                  <FileText size={10} />
+                <ChipAire tono="neutro" icono={FilePen}>
                   Borrador
-                </span>
+                </ChipAire>
               )}
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg"
-                style={{ backgroundColor: treatBg, color: treatColor }}
-              >
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <ChipAire tono="neutro-tinta" icono={Droplets}>
                 {resultado.tratamientoPrincipal}
-              </span>
+              </ChipAire>
               {consulta.tipoRizoPrincipal && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] text-[11px] font-semibold">
+                <ChipAire tono="neutro" icono={Waves}>
                   {getRizoLabel(consulta.tipoRizoPrincipal)}
-                </span>
+                </ChipAire>
               )}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {consulta.proximaCita && (
-              <span className="font-mono text-[10px] text-[#71717A] tabular-nums">
-                Próx: {formatDate(consulta.proximaCita)}
+              <span className="text-leyenda text-tinta-2 tabular-nums">
+                Próx.: {formatDate(consulta.proximaCita)}
               </span>
             )}
             {expanded ? (
-              <ChevronUp size={17} className="text-[#52525B]" />
+              <ChevronUp size={18} aria-hidden="true" className="text-tinta-2" />
             ) : (
-              <ChevronDown size={17} className="text-[#52525B]" />
+              <ChevronDown size={18} aria-hidden="true" className="text-tinta-2" />
             )}
           </div>
         </button>
 
-        {/* Expanded */}
+        {/* Detalle */}
         {expanded && (
-          <div className="px-4 pb-4 flex flex-col gap-3 border-t border-[#E4E4E7] fade-in">
+          <div className="px-4 pb-4 flex flex-col gap-3 border-t border-borde veli-fade-enter">
             {consulta.esBorrador && (
-              <div className="flex items-center gap-2 mt-3 p-3 bg-[#FFFBEB] rounded-xl border border-[#B45309]/30">
-                <FileText size={14} className="text-[#B45309]" />
-                <p className="m-0 text-xs font-semibold text-[#B45309]">
-                  Diagnóstico rápido · detalles por completar
-                </p>
+              <div className={`mt-3 ${CLASE_AVISO}`}>
+                <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                <p className="m-0 font-semibold">Diagnóstico rápido · detalles por completar</p>
               </div>
             )}
 
             {/* Mediciones */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+            <dl className="m-0 grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
               {[
                 { label: 'Porosidad', value: consulta.porosidad || '—' },
                 { label: 'Densidad', value: consulta.densidad || '—' },
@@ -202,24 +188,20 @@ function ConsultaItem({
               ].map(({ label, value }) => (
                 <div
                   key={label}
-                  className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3 py-2.5"
+                  className="bg-bento border border-borde rounded-tarjeta px-3 py-2.5"
                 >
-                  <p className="m-0 font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
-                    {label}
-                  </p>
-                  <p className="m-0 mt-0.5 text-sm font-bold text-[#111111]">
+                  <dt className="text-leyenda text-tinta-2">{label}</dt>
+                  <dd className="m-0 mt-0.5 text-secundario font-semibold text-tinta">
                     {value === '—' ? value : value.charAt(0).toUpperCase() + value.slice(1)}
-                  </p>
+                  </dd>
                 </div>
               ))}
-            </div>
+            </dl>
 
             {/* Técnica */}
-            <div className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl p-3">
-              <p className="m-0 font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
-                Técnica sugerida
-              </p>
-              <p className="m-0 text-sm font-semibold text-[#111111]">
+            <div className="bg-bento border border-borde rounded-tarjeta p-3">
+              <p className="m-0 text-leyenda text-tinta-2 mb-1">Técnica sugerida</p>
+              <p className="m-0 text-secundario font-semibold text-tinta">
                 {resultado.tecnicaDefinicion}
               </p>
             </div>
@@ -227,17 +209,12 @@ function ConsultaItem({
             {/* Problemas */}
             {consulta.problemas.length > 0 && (
               <div>
-                <p className="m-0 font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                  Condiciones tratadas
-                </p>
+                <p className="m-0 text-leyenda text-tinta-2 mb-1.5">Condiciones tratadas</p>
                 <div className="flex flex-wrap gap-1.5">
                   {consulta.problemas.map((p) => (
-                    <span
-                      key={p}
-                      className="text-[11px] font-semibold bg-[#FAFAFA] text-[#111111] px-2.5 py-0.5 rounded-full border border-[#E4E4E7]"
-                    >
+                    <ChipAire key={p} tono="neutro" icono={Tag}>
                       {p}
-                    </span>
+                    </ChipAire>
                   ))}
                 </div>
               </div>
@@ -245,57 +222,52 @@ function ConsultaItem({
 
             {/* Notas */}
             {consulta.notasEstilista && (
-              <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-3">
-                <p className="m-0 font-sans text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
-                  Notas de silla
-                </p>
-                <p className="m-0 text-xs text-[#111111] leading-relaxed">
-                  {consulta.notasEstilista}
-                </p>
+              <div className="bg-bento border border-borde rounded-tarjeta p-3">
+                <p className="m-0 text-leyenda text-tinta-2 mb-1">Notas de silla</p>
+                <p className="m-0 text-secundario text-tinta">{consulta.notasEstilista}</p>
               </div>
             )}
 
             {/* Satisfacción 1–5 */}
             <div className="flex items-center gap-2 flex-wrap pt-1">
-              <span className="font-sans text-xs font-semibold text-[#52525B]">
+              <span className="text-secundario font-semibold text-tinta">
                 {sat ? 'Satisfacción:' : 'Satisfacción del cliente'}
               </span>
-              <div className="flex gap-1">
-                {([1, 2, 3, 4, 5] as SatisfaccionNivel[]).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    disabled={!!sat || savingSat}
-                    onClick={() => calificar(n)}
-                    aria-label={`Calificar ${n} de 5`}
-                    className={`min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center bg-transparent border-none ${
-                      sat ? 'cursor-default' : 'hover:bg-[#FAFAFA] active:scale-90 transition-all cursor-pointer'
-                    }`}
-                  >
-                    <Star
-                      size={16}
-                      fill={sat && n <= sat ? '#B45309' : 'none'}
-                      className={sat && n <= sat ? 'text-[#B45309]' : 'text-[#E4E4E7]'}
-                    />
-                  </button>
-                ))}
+              <div className="flex gap-0.5">
+                {([1, 2, 3, 4, 5] as SatisfaccionNivel[]).map((n) => {
+                  const llena = Boolean(sat && n <= sat);
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      disabled={!!sat || savingSat}
+                      onClick={() => calificar(n)}
+                      aria-label={`Calificar ${n} de 5`}
+                      className={`min-w-[44px] min-h-[44px] rounded-control flex items-center justify-center bg-transparent border-none ${
+                        sat ? 'cursor-default' : 'hover:bg-neutro transition-colors cursor-pointer'
+                      }`}
+                    >
+                      <Star
+                        size={18}
+                        aria-hidden="true"
+                        fill={llena ? 'currentColor' : 'none'}
+                        className={llena ? 'text-tinta' : 'text-borde-control'}
+                      />
+                    </button>
+                  );
+                })}
               </div>
               {sat && (
-                <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
-                  {sat}/5
-                </span>
+                <span className="text-secundario font-semibold text-tinta tabular-nums">{sat}/5</span>
               )}
-              {!sat && <span className="text-[11px] text-[#71717A]">(opcional)</span>}
+              {!sat && <span className="text-leyenda text-tinta-2">(opcional)</span>}
             </div>
 
             {/* Acciones */}
             <div className="flex gap-2 flex-wrap pt-1">
               {cotizadorActivo && (
-                <Link
-                  href={`/?clientaId=${clienta.id}`}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] text-xs font-bold text-[#111111] hover:bg-[#111111] hover:text-white no-underline transition-colors"
-                >
-                  <Sparkles size={13} />
+                <Link href={`/?clientaId=${clienta.id}`} className={CLASE_BOTON_SECUNDARIO_COMPACTO}>
+                  <Calculator size={16} aria-hidden="true" />
                   Cotizar servicio
                 </Link>
               )}
@@ -304,9 +276,10 @@ function ConsultaItem({
                 type="button"
                 onClick={handleDownloadPDF}
                 disabled={downloading}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-bold text-[#52525B] hover:border-[#111111] hover:text-[#111111] transition-colors disabled:opacity-50 cursor-pointer"
+                aria-disabled={downloading}
+                className={CLASE_BOTON_SECUNDARIO_COMPACTO}
               >
-                <Download size={13} className={downloading ? 'animate-bounce' : ''} />
+                <Download size={16} aria-hidden="true" />
                 {downloading ? 'Generando…' : 'Descargar PDF'}
               </button>
 
@@ -315,9 +288,9 @@ function ConsultaItem({
                   href={buildWhatsAppUrl(clienta, consulta)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#15803D]/30 bg-[#F0FDF4] text-xs font-bold text-[#15803D] hover:bg-[#15803D] hover:text-white no-underline transition-colors"
+                  className={CLASE_BOTON_SECUNDARIO_COMPACTO}
                 >
-                  <MessageCircle size={13} />
+                  <MessageCircle size={16} aria-hidden="true" />
                   Enviar por WhatsApp
                 </a>
               )}
@@ -333,14 +306,12 @@ export default function HistorialTimeline({ consultas, clienta }: Props) {
   const flags = useFlags();
   if (!consultas.length) {
     return (
-      <div className="text-center py-10 font-sans">
-        <div className="w-14 h-14 bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl mx-auto mb-3 flex items-center justify-center">
-          <Calendar size={24} className="text-[#111111]" />
+      <div className="text-center py-10 px-5 bg-bento rounded-bento border border-borde">
+        <div className="w-12 h-12 bg-neutro text-tinta rounded-full mx-auto mb-3 flex items-center justify-center">
+          <Calendar size={22} aria-hidden="true" />
         </div>
-        <p className="m-0 font-sans text-sm font-bold text-[#111111]">
-          Sin consultas registradas
-        </p>
-        <p className="m-0 text-xs text-[#71717A] mt-1">
+        <p className="m-0 text-secundario font-semibold text-tinta">Sin consultas registradas</p>
+        <p className="m-0 text-secundario text-tinta-2 mt-1">
           Las fichas técnicas previas aparecerán en esta línea de tiempo.
         </p>
       </div>

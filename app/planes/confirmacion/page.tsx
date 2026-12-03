@@ -3,7 +3,14 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Clock4, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleCheck, Clock, ShieldCheck } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO_BLOQUE,
+} from '@/components/aire/clases';
+import { VeliWordmark } from '@/components/v2/VeliWordmark';
 import { obtenerPlanPorCodigo } from '@/lib/subscription/plans';
 import { formatDate } from '@/lib/utils';
 
@@ -88,19 +95,18 @@ function ConfirmacionInner() {
   if (!ref) {
     cuerpo = (
       <EstadoCard
-        icono={
-          <div className="w-14 h-14 rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] flex items-center justify-center">
-            <XCircle size={28} strokeWidth={1.8} />
-          </div>
+        chip={
+          <ChipAire tono="aviso" icono={CircleAlert}>
+            Referencia no encontrada
+          </ChipAire>
         }
-        eyebrow="Referencia no encontrada"
         titulo="Enlace incompleto"
         detalle="No encontramos la referencia del pago. Si pagaste, tu plan se activará apenas confirmemos el pago."
         accion={
           <button
             type="button"
             onClick={() => router.push('/planes')}
-            className="w-full min-h-[48px] py-3.5 px-5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans font-bold text-sm transition-colors cursor-pointer border-none"
+            className={CLASE_BOTON_PRIMARIO_BLOQUE}
           >
             Volver a planes
           </button>
@@ -110,12 +116,11 @@ function ConfirmacionInner() {
   } else if (resultado?.pago === 'approved') {
     cuerpo = (
       <EstadoCard
-        icono={
-          <div className="w-14 h-14 rounded-xl bg-[#F0FDF4] border border-[#15803D]/25 text-[#15803D] flex items-center justify-center">
-            <CheckCircle2 size={28} strokeWidth={1.8} />
-          </div>
+        chip={
+          <ChipAire tono="exito" icono={CircleCheck}>
+            Suscripción activa
+          </ChipAire>
         }
-        eyebrow="Suscripción activa"
         titulo="¡Pago confirmado!"
         detalle={
           <>
@@ -124,7 +129,7 @@ function ConfirmacionInner() {
               <>
                 {' '}
                 hasta el{' '}
-                <span className="font-semibold text-[#111111] tabular-nums">
+                <span className="font-semibold text-tinta tabular-nums">
                   {formatDate(resultado.suscripcion.vence)}
                 </span>
                 .
@@ -139,7 +144,7 @@ function ConfirmacionInner() {
           <button
             type="button"
             onClick={() => router.push('/')}
-            className="w-full min-h-[48px] py-3.5 px-5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans font-bold text-sm transition-colors cursor-pointer border-none"
+            className={CLASE_BOTON_PRIMARIO_BLOQUE}
           >
             Ir al inicio
           </button>
@@ -149,19 +154,18 @@ function ConfirmacionInner() {
   } else if (resultado && esFinal(resultado.pago)) {
     cuerpo = (
       <EstadoCard
-        icono={
-          <div className="w-14 h-14 rounded-xl bg-[#FFFBEB] border border-[#B45309]/30 text-[#B45309] flex items-center justify-center">
-            <XCircle size={28} strokeWidth={1.8} />
-          </div>
+        chip={
+          <ChipAire tono="aviso" icono={CircleAlert}>
+            Transacción no aprobada
+          </ChipAire>
         }
-        eyebrow="Transacción no aprobada"
         titulo="El pago no se completó"
         detalle="Tu banco no aprobó la transacción o el pago fue cancelado. No se hizo ningún cobro; puedes intentar de nuevo."
         accion={
           <button
             type="button"
             onClick={() => router.push('/planes')}
-            className="w-full min-h-[48px] py-3.5 px-5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans font-bold text-sm transition-colors cursor-pointer border-none"
+            className={CLASE_BOTON_PRIMARIO_BLOQUE}
           >
             Intentar de nuevo
           </button>
@@ -171,18 +175,20 @@ function ConfirmacionInner() {
   } else {
     cuerpo = (
       <EstadoCard
-        icono={
+        chip={
           agotado ? (
-            <div className="w-14 h-14 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#27272A] flex items-center justify-center">
-              <Clock4 size={28} strokeWidth={1.8} />
-            </div>
+            <ChipAire tono="neutro-tinta" icono={Clock}>
+              En verificación bancaria
+            </ChipAire>
           ) : (
-            <div className="w-14 h-14 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-center">
-              <span className="w-7 h-7 rounded-full border-[3px] border-[#111111] border-t-transparent animate-spin inline-block" />
+            <div className="w-12 h-12 rounded-tarjeta bg-lienzo border border-borde flex items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="w-6 h-6 rounded-full border-2 border-tinta border-t-transparent animate-spin inline-block"
+              />
             </div>
           )
         }
-        eyebrow=""
         titulo={agotado ? 'Tu pago sigue en proceso' : 'Confirmando tu pago…'}
         detalle={
           agotado
@@ -196,14 +202,15 @@ function ConfirmacionInner() {
                 type="button"
                 onClick={reverificar}
                 disabled={verificando}
-                className="w-full min-h-[48px] py-3.5 px-5 rounded-xl bg-[#111111] hover:bg-[#27272A] text-white font-sans font-bold text-sm transition-colors cursor-pointer disabled:opacity-60 border-none"
+                aria-disabled={verificando}
+                className={CLASE_BOTON_PRIMARIO_BLOQUE}
               >
                 {verificando ? 'Verificando…' : 'Verificar ahora'}
               </button>
               <button
                 type="button"
                 onClick={() => router.push('/')}
-                className="w-full min-h-[48px] py-3.5 px-5 rounded-xl bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-sans font-bold text-sm transition-colors cursor-pointer"
+                className={CLASE_BOTON_SECUNDARIO_BLOQUE}
               >
                 Ir al inicio
               </button>
@@ -215,27 +222,25 @@ function ConfirmacionInner() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-24">
-      <header className="sticky top-0 z-30 bg-[#FAFAFA]/95 backdrop-blur-md border-b border-[#E4E4E7]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-lienzo text-tinta font-sans pb-24">
+      <header className="sticky top-0 z-30 bg-lienzo border-b border-borde">
+        <div className="max-w-4xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-3">
           <Link
             href="/planes"
-            className="min-h-[44px] inline-flex items-center gap-2 text-xs font-bold text-[#52525B] hover:text-[#111111] no-underline transition-colors"
+            className="min-h-[44px] inline-flex items-center gap-2 text-secundario text-tinta underline underline-offset-[3px]"
           >
-            <ArrowLeft size={16} />
-            Volver a planes
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>Volver a planes</span>
           </Link>
-          <span className="font-sans text-xs font-bold text-[#111111]">
-            Veli
-          </span>
+          <VeliWordmark size={24} />
         </div>
       </header>
 
-      <main className="max-w-lg mx-auto px-4 sm:px-6 pt-10">
+      <main className="max-w-lg mx-auto px-4 sm:px-8 pt-10">
         {cuerpo}
 
-        <div className="mt-6 flex items-start gap-2.5 text-xs text-[#52525B] leading-relaxed px-1">
-          <ShieldCheck size={16} className="text-[#111111] shrink-0 mt-0.5" />
+        <div className="mt-6 flex items-start gap-2.5 text-secundario text-tinta-2 px-1">
+          <ShieldCheck size={16} aria-hidden="true" className="text-tinta shrink-0 mt-0.5" />
           <p className="m-0">
             Transacción procesada de forma segura por Bold. Tu información operativa y los datos de tu estudio permanecen protegidos.
           </p>
@@ -246,30 +251,23 @@ function ConfirmacionInner() {
 }
 
 function EstadoCard({
-  icono,
-  eyebrow,
+  chip,
   titulo,
   detalle,
   accion,
 }: {
-  icono: React.ReactNode;
-  eyebrow: string;
+  chip: React.ReactNode;
   titulo: string;
   detalle: React.ReactNode;
   accion?: React.ReactNode;
 }) {
   return (
-    <section className="bg-white rounded-xl border border-[#E4E4E7] p-7 sm:p-8 flex flex-col items-center text-center">
-      {icono}
-      {eyebrow ? (
-        <span className="mt-4 font-sans text-xs font-semibold text-[#52525B]">
-          {eyebrow}
-        </span>
-      ) : null}
-      <h1 className="m-0 mt-3 font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
+    <section className={`${CLASE_BENTO} flex flex-col items-center text-center`}>
+      {chip}
+      <h1 className="m-0 mt-4 text-titulo-pagina text-tinta">
         {titulo}
       </h1>
-      <p className="m-0 mt-2.5 text-sm text-[#52525B] font-sans leading-relaxed max-w-sm">
+      <p className="m-0 mt-2 text-cuerpo text-tinta-2 max-w-sm">
         {detalle}
       </p>
       {accion && <div className="mt-6 w-full">{accion}</div>}
@@ -281,7 +279,7 @@ export default function ConfirmacionPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6 font-sans text-sm text-[#52525B]">
+        <div className="min-h-screen bg-lienzo text-tinta flex items-center justify-center p-6 font-sans text-secundario text-tinta-2">
           Verificando estado del pago…
         </div>
       }

@@ -21,81 +21,81 @@ export default function TarjetaMadurezDatos({
 
   const badgeClass =
     resultado.nivel === 'avanzado' || resultado.nivel === 'calibrado'
-      ? 'bg-[#F0FDF4] border border-[#15803D]/30 text-[#15803D]'
-      : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]';
+      ? 'bg-exito-50 text-exito'
+      : 'bg-neutro text-tinta';
 
   return (
     <section
       aria-label="Avance de configuración de tu estudio"
-      className="bg-white rounded-xl border border-[#E4E4E7] p-6 space-y-5 text-[#111111]"
+      className="rounded-tarjeta border border-borde bg-lienzo p-5 sm:p-6 space-y-5 text-tinta"
     >
       {/* Cabecera */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4E7]">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-borde">
         <div className="space-y-1">
-          <h2 className="font-sans text-base md:text-lg font-bold tracking-tight text-[#111111]">
+          <h2 className="m-0 font-sans text-titulo-seccion text-tinta">
             Avance de configuración de tu estudio
           </h2>
-          <p className="font-sans text-xs text-[#52525B]">
+          <p className="m-0 font-sans text-leyenda text-tinta-2">
             Indicador orientativo de tarifas, costos de insumos y seguimiento de clientes (solo visible para administración).
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className={`px-3 py-1 rounded-lg text-xs font-semibold ${badgeClass}`}>
+          <span className={`px-3 py-1 rounded-full text-leyenda font-semibold ${badgeClass}`}>
             {resultado.etiquetaNivel}
           </span>
-          <div className="px-3 py-1.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] font-mono text-sm font-bold tabular-nums">
+          <div className="px-3 py-1 rounded-full bg-info-50 text-info font-sans text-secundario font-bold tabular-nums">
             {resultado.puntajeGlobal}%
           </div>
         </div>
       </div>
 
-      {/* 5 Dimensiones en barras horizontales sobrias Base Neutra Veli */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* 5 dimensiones en medidores lineales (`bg-serie-1` sobre `bg-info-50` · DESIGN.md §2.4) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {resultado.dimensiones.map((dim) => (
           <div
             key={dim.clave}
-            className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2"
+            className="p-3.5 rounded-tarjeta bg-bento border border-borde space-y-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-sans text-xs font-bold text-[#111111]">
+              <span className="font-sans text-etiqueta text-tinta">
                 {dim.etiqueta}
               </span>
-              <span className="font-mono text-xs font-semibold text-[#111111] tabular-nums">
+              <span className="font-sans text-etiqueta text-tinta tabular-nums">
                 {dim.puntaje}%
               </span>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#E4E4E7] overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-info-50 overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#111111] transition-all"
+                className="h-full rounded-full bg-serie-1 transition-all"
                 style={{ width: `${Math.max(4, dim.puntaje)}%` }}
               />
             </div>
-            <p className="m-0 font-sans text-[11px] text-[#71717A]">{dim.resumenEstado}</p>
+            <p className="m-0 font-sans text-leyenda text-tinta-2">{dim.resumenEstado}</p>
           </div>
         ))}
       </div>
 
       {/* Única recomendación prioritaria de mayor impacto */}
-      <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="p-4 rounded-tarjeta bg-bento border border-borde flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#52525B] block">
+          <span className="text-leyenda font-semibold text-tinta-2 block">
             Siguiente paso de mayor impacto
           </span>
-          <p className="m-0 font-sans text-sm font-bold text-[#111111]">
+          <p className="m-0 font-sans text-titulo-tarjeta text-tinta">
             {resultado.recomendacionPrioritaria.titulo}
           </p>
-          <p className="m-0 font-sans text-xs text-[#52525B] leading-relaxed">
+          <p className="m-0 font-sans text-secundario text-tinta-2 leading-relaxed">
             {resultado.recomendacionPrioritaria.descripcion}
           </p>
         </div>
 
         <Link
           href={resultado.recomendacionPrioritaria.accionHref}
-          className="min-h-[42px] px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-1.5 no-underline shrink-0 transition-colors"
+          className="min-h-[44px] h-11 px-4 rounded-control bg-lienzo hover:bg-neutro border border-borde-control text-tinta font-sans text-secundario font-semibold inline-flex items-center justify-center gap-1.5 no-underline shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
         >
           <span>{resultado.recomendacionPrioritaria.accionLabel}</span>
-          <ArrowUpRight size={14} />
+          <ArrowUpRight size={15} />
         </Link>
       </div>
 
@@ -104,26 +104,26 @@ export default function TarjetaMadurezDatos({
         <button
           type="button"
           onClick={() => setMostrarGuia((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#111111] cursor-pointer"
+          className="min-h-[44px] inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-secundario font-semibold text-tinta-2 hover:text-tinta cursor-pointer"
         >
-          <Ruler size={14} />
+          <Ruler size={15} />
           <span>Guía práctica de medición · {guia.nombreVertical}</span>
-          {mostrarGuia ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {mostrarGuia ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </button>
 
         {mostrarGuia && (
-          <div className="mt-3 p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5 text-xs">
-            <p className="m-0 font-bold text-[#111111]">{guia.titulo}</p>
-            <ul className="m-0 pl-4 space-y-1 text-[#52525B]">
+          <div className="mt-3 p-4 rounded-tarjeta bg-bento border border-borde space-y-2.5 text-secundario">
+            <p className="m-0 font-semibold text-tinta">{guia.titulo}</p>
+            <ul className="m-0 pl-4 space-y-1 text-tinta-2">
               {guia.queMedir.map((m) => (
                 <li key={m}>{m}</li>
               ))}
             </ul>
-            <p className="m-0 text-[#52525B]">
-              <strong className="text-[#111111]">Herramientas sencillas (opcionales):</strong>{' '}
+            <p className="m-0 text-tinta-2">
+              <strong className="text-tinta">Herramientas sencillas (opcionales):</strong>{' '}
               {guia.herramientasSimples.join(' · ')}.
             </p>
-            <p className="m-0 text-[11px] text-[#71717A] border-t border-[#E4E4E7] pt-2">
+            <p className="m-0 text-leyenda text-tinta-2 border-t border-borde pt-2">
               {guia.notaTecnicaRigor}
             </p>
           </div>

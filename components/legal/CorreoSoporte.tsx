@@ -5,10 +5,13 @@ import { SOPORTE_EMAIL } from '@/lib/sitio';
 // en vez de inventar una dirección.
 export default function CorreoSoporte() {
   if (!SOPORTE_EMAIL) {
-    return <span className="font-semibold text-[#7A5200]">[correo de soporte pendiente]</span>;
+    return <span className="font-semibold text-aviso">[correo de soporte pendiente]</span>;
   }
   return (
-    <a href={`mailto:${SOPORTE_EMAIL}`} className="text-[var(--primary)] font-semibold hover:underline">
+    <a
+      href={`mailto:${SOPORTE_EMAIL}`}
+      className="font-semibold text-tinta underline underline-offset-[3px]"
+    >
       {SOPORTE_EMAIL}
     </a>
   );

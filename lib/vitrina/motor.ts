@@ -213,6 +213,123 @@ export function formatearCategoriaVitrinaPorVertical(
   return labelsHair[catLower] ?? (formatearCategoriaPublica(catTrim) || 'Servicios');
 }
 
+export type NombreIconoCategoriaVitrina =
+  | 'LayoutGrid'
+  | 'Scissors'
+  | 'Palette'
+  | 'Wind'
+  | 'Sparkles'
+  | 'CalendarHeart'
+  | 'Brush'
+  | 'Hand'
+  | 'Paintbrush'
+  | 'Gem'
+  | 'Droplets'
+  | 'Leaf'
+  | 'Bath'
+  | 'Flower2'
+  | 'Eye'
+  | 'Package';
+
+/**
+ * Mapea una categoría pública a su ícono Lucide por vertical según `DESIGN.md` §6.2 y §6.4.
+ */
+export function obtenerIconoCategoriaVitrina(
+  categoria: string,
+  vertical: VerticalSalon,
+  opciones?: { readonly esProducto?: boolean }
+): NombreIconoCategoriaVitrina {
+  const norm = normalizarTextoBusqueda(categoria);
+  if (norm === 'todas' || norm === 'todo') return 'LayoutGrid';
+  if (opciones?.esProducto) return 'Package';
+
+  if (vertical === 'barber_studio') {
+    if (norm.includes('barba') || norm.includes('afeitado')) return 'Brush';
+    if (norm.includes('color') || norm.includes('camuflaje') || norm.includes('platinado')) {
+      return 'Palette';
+    }
+    if (norm.includes('ceja')) return 'Eye';
+    if (
+      norm.includes('tratamiento') ||
+      norm.includes('cuidado') ||
+      norm.includes('facial') ||
+      norm.includes('capilar')
+    ) {
+      return 'Sparkles';
+    }
+    return 'Scissors';
+  }
+
+  if (vertical === 'nail_bar') {
+    if (
+      norm.includes('esmalt') ||
+      norm.includes('semipermanente') ||
+      norm.includes('rubber')
+    ) {
+      return 'Paintbrush';
+    }
+    if (
+      norm.includes('diseno') ||
+      norm.includes('sistema') ||
+      norm.includes('acrilic') ||
+      norm.includes('polygel') ||
+      norm.includes('press')
+    ) {
+      return 'Gem';
+    }
+    if (norm.includes('ceja') || norm.includes('pestana')) return 'Eye';
+    return 'Hand';
+  }
+
+  if (vertical === 'spa_estetica') {
+    if (norm.includes('masaje') || norm.includes('bienestar')) return 'Leaf';
+    if (
+      norm.includes('corporal') ||
+      norm.includes('depilac') ||
+      norm.includes('drenaje') ||
+      norm.includes('reductor')
+    ) {
+      return 'Bath';
+    }
+    if (norm.includes('ritual') || norm.includes('cabina') || norm.includes('protocolo')) {
+      return 'Flower2';
+    }
+    return 'Droplets';
+  }
+
+  if (vertical === 'beauty_lounge') {
+    if (norm.includes('ceja') || norm.includes('pestana')) return 'Eye';
+    if (norm.includes('maquillaje')) return 'Brush';
+    if (norm.includes('peinado')) return 'Wind';
+    if (norm.includes('evento') || norm.includes('novia') || norm.includes('paquete')) {
+      return 'CalendarHeart';
+    }
+    return 'Sparkles';
+  }
+
+  // `hair_studio` (y respaldo canónico)
+  if (norm.includes('corte')) return 'Scissors';
+  if (
+    norm.includes('color') ||
+    norm.includes('rubio') ||
+    norm.includes('balayage') ||
+    norm.includes('decolor')
+  ) {
+    return 'Palette';
+  }
+  if (
+    norm.includes('peinado') ||
+    norm.includes('alisado') ||
+    norm.includes('rizo') ||
+    norm.includes('forma') ||
+    norm.includes('textura')
+  ) {
+    return 'Wind';
+  }
+  if (norm.includes('evento') || norm.includes('novia')) return 'CalendarHeart';
+  return 'Sparkles';
+}
+
 export function obtenerPlaceholderBusquedaVitrina(vertical: VerticalSalon): string {
   switch (vertical) {
     case 'barber_studio':

@@ -109,6 +109,52 @@ export interface ResumenVentasTienda {
   productos: ProductoVendidoTienda[];
 }
 
+/** Nombre del producto vendido en una línea: "Aceite · 30 ml" o "Producto". */
+function nombreProductoLinea(linea: LineaPedidoTienda): string {
+  return linea.variantLabel?.trim()
+    ? `${linea.name.trim()} · ${linea.variantLabel.trim()}`
+    : linea.name.trim() || 'Producto';
+}
+
+export interface PedidoTiendaDelPeriodo {
+  id: string;
+  orderCode: string;
+  /** Fecha con la que el pedido entra al periodo (cierre real o creación). */
+  fechaIso: string;
+  productos: string[];
+  unidades: number;
+  /** Solo las líneas de producto: los servicios del carrito se cobran en Atención. */
+  totalCop: number;
+}
+
+/**
+ * Pedidos de tienda cobrados dentro del periodo, cada uno con solo sus
+ * líneas de producto. Mismo criterio que `resumirVentasTienda`: la suma de
+ * `totalCop` es su total y un carrito solo de servicios no aparece.
+ */
+export function pedidosTiendaDelPeriodo(
+  pedidos: readonly PedidoTiendaReporte[],
+  inicio: Date | null
+): PedidoTiendaDelPeriodo[] {
+  const resultado: PedidoTiendaDelPeriodo[] = [];
+  for (const pedido of pedidos) {
+    if (!esVentaTiendaCobrada(pedido)) continue;
+    const fechaIso = fechaCierrePedidoTienda(pedido);
+    if (!estaEnPeriodoReportes(fechaIso, inicio)) continue;
+    const lineas = pedido.items.filter((linea) => linea.kind === 'product');
+    if (lineas.length === 0) continue;
+    resultado.push({
+      id: pedido.id,
+      orderCode: pedido.orderCode,
+      fechaIso,
+      productos: lineas.map(nombreProductoLinea),
+      unidades: lineas.reduce((suma, linea) => suma + Math.max(0, Math.round(linea.quantity)), 0),
+      totalCop: lineas.reduce((suma, linea) => suma + montoLinea(linea), 0),
+    });
+  }
+  return resultado;
+}
+
 export function resumirVentasTienda(
   pedidos: readonly PedidoTiendaReporte[],
   inicio: Date | null
@@ -135,9 +181,7 @@ export function resumirVentasTienda(
       totalCop += monto;
       unidades += cantidad;
 
-      const nombre = linea.variantLabel?.trim()
-        ? `${linea.name.trim()} · ${linea.variantLabel.trim()}`
-        : linea.name.trim() || 'Producto';
+      const nombre = nombreProductoLinea(linea);
       const clave = nombre.toLowerCase();
       const acumulado = productos.get(clave) ?? { nombre, unidades: 0, totalCop: 0 };
       acumulado.unidades += cantidad;

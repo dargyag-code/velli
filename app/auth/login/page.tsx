@@ -3,7 +3,14 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CircleAlert, ShieldCheck } from 'lucide-react';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_CAMPO,
+  CLASE_CAMPO_INVALIDO,
+  CLASE_ETIQUETA_CAMPO,
+} from '@/components/aire/clases';
 import { VeliLogoMark } from '@/components/v2/VelvetTopHeader';
 import { createClient } from '@/lib/supabase/client';
 import { friendlyAuthError } from '@/lib/errors';
@@ -39,84 +46,93 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#FAFAFA] text-[#111111] flex flex-col justify-between px-4 py-8 sm:px-8">
+    <div className="min-h-screen w-full bg-lienzo text-tinta flex flex-col justify-between px-4 py-8 sm:px-8">
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
         <div className="flex items-center justify-between">
-          <VeliLogoMark size={30} />
+          <VeliLogoMark size={28} />
         </div>
 
         <div className="my-auto py-8 space-y-6">
           <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
+            <h1 className="m-0 text-titulo-pagina text-tinta">
               Inicia sesión en Veli
             </h1>
-            <p className="text-sm text-[#52525B] leading-relaxed">
+            <p className="m-0 text-cuerpo text-tinta-2">
               Agenda en línea, cotizaciones claras y control real de ganancias por servicio.
             </p>
           </div>
 
           <form
             onSubmit={handleLogin}
-            className="bg-white rounded-xl p-6 border border-[#E4E4E7] space-y-4"
+            className={`${CLASE_BENTO} space-y-4`}
           >
             <div>
-              <label className="block text-xs font-semibold text-[#111111] mb-1.5">
+              <label htmlFor="login-email" className={CLASE_ETIQUETA_CAMPO}>
                 Correo electrónico
               </label>
               <input
+                id="login-email"
                 type="email"
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="hola@tuestudio.co"
-                className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'login-error' : undefined}
+                className={error ? CLASE_CAMPO_INVALIDO : CLASE_CAMPO}
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-[#111111]">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="login-password" className="text-secundario text-tinta">
                   Contraseña
                 </label>
                 <Link
-                  className="text-xs font-medium text-[#52525B] hover:text-[#111111] underline underline-offset-4"
+                  className="text-secundario text-tinta underline underline-offset-[3px]"
                   href="/auth/recuperar"
                 >
                   ¿Olvidaste tu clave?
                 </Link>
               </div>
               <input
+                id="login-password"
                 type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'login-error' : undefined}
+                className={error ? CLASE_CAMPO_INVALIDO : CLASE_CAMPO}
               />
             </div>
 
             {error && (
               <div
+                id="login-error"
                 role="alert"
-                className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] text-xs font-medium leading-relaxed"
+                className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
               >
-                {error}
+                <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-0"
+              aria-disabled={loading}
+              className={CLASE_BOTON_PRIMARIO_BLOQUE}
             >
-              <span>{loading ? 'Iniciando sesión…' : 'Entrar al estudio'}</span>
-              <ArrowRight size={15} />
+              <span>{loading ? 'Guardando…' : 'Entrar al estudio'}</span>
+              <ArrowRight size={18} aria-hidden="true" />
             </button>
 
-            <div className="pt-3 border-t border-[#E4E4E7] flex items-center justify-between text-xs text-[#52525B]">
+            <div className="pt-3 border-t border-borde flex items-center justify-between gap-2 text-secundario text-tinta-2">
               <span>¿Aún no tienes cuenta?</span>
               <Link
-                className="font-semibold text-[#111111] hover:underline underline-offset-4"
+                className="font-semibold text-tinta underline underline-offset-[3px]"
                 href="/auth/registro"
               >
                 Crear cuenta
@@ -125,11 +141,12 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-[#71717A] pt-4 border-t border-[#E4E4E7]">
+        <div className="flex items-center justify-between gap-3 text-leyenda text-tinta-2 pt-4 border-t border-borde">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck size={13} /> Tus datos están protegidos y separados por negocio
+            <ShieldCheck size={14} aria-hidden="true" className="text-tinta shrink-0" />
+            <span>Tus datos están protegidos y separados por negocio</span>
           </span>
-          <span className="text-[11px]">Veli · 2026</span>
+          <span className="tabular-nums shrink-0">Veli · 2026</span>
         </div>
       </div>
     </div>

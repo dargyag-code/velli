@@ -6,7 +6,8 @@
 // Se usa desde la ficha de la clienta y desde el gate de cámara del wizard.
 
 import React, { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, TriangleAlert } from 'lucide-react';
+import { CLASE_AVISO } from '@/components/aire/clases';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import { Btn } from '@/components/v2';
@@ -54,34 +55,18 @@ export default function ModalFirmaConsentimiento({
 
   return (
     <Modal open onClose={onClose} title={`Consentimiento · ${TITULOS_CONSENTIMIENTO[tipo]}`} size="lg">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div
-          role="note"
-          style={{
-            padding: '10px 12px',
-            borderRadius: 12,
-            background: '#FFFBEB',
-            border: '1px solid rgba(180, 83, 9, 0.28)',
-            fontSize: 11.5,
-            color: '#52525B',
-            lineHeight: 1.45,
-          }}
-        >
-          <strong style={{ color: '#B45309' }}>Documento en revisión jurídica.</strong> Revisa las condiciones completas antes de registrar la firma. Versión:{' '}
-          <code style={{ fontFamily: 'var(--font-mono)' }}>
-            {CONSENTIMIENTO_VERSIONES[tipo]}
-          </code>
+      <div className="flex flex-col gap-4">
+        <div role="note" className={CLASE_AVISO}>
+          <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+          <p className="m-0">
+            <strong className="font-semibold">Documento en revisión jurídica.</strong> Revisa las
+            condiciones completas antes de registrar la firma. Versión:{' '}
+            <code className="font-mono">{CONSENTIMIENTO_VERSIONES[tipo]}</code>
+          </p>
         </div>
 
-        <div
-          style={{
-            maxHeight: 260,
-            overflowY: 'auto',
-            border: '1px solid #E4E4E7',
-            borderRadius: 12,
-          }}
-        >
-          <div style={{ padding: 10 }}>
+        <div className="max-h-[260px] overflow-y-auto border border-borde rounded-tarjeta">
+          <div className="p-3">
             {tipo === 'consentimiento_quimico'
               ? <ContenidoConsentimientoQuimico />
               : <ContenidoConsentimientoImagenes />}
@@ -95,18 +80,12 @@ export default function ModalFirmaConsentimiento({
           placeholder={clientaNombre}
         />
 
-        <label
-          style={{
-            display: 'flex', alignItems: 'flex-start', gap: 10,
-            fontSize: 12.5, color: '#111111', lineHeight: 1.45,
-            cursor: 'pointer',
-          }}
-        >
+        <label className="min-h-[44px] flex items-start gap-3 text-secundario text-tinta cursor-pointer">
           <input
             type="checkbox"
             checked={acepta}
             onChange={(e) => setAcepta(e.target.checked)}
-            style={{ marginTop: 2, width: 16, height: 16, accentColor: '#111111' }}
+            className="mt-0.5 w-5 h-5 shrink-0 accent-tinta cursor-pointer"
           />
           <span>
             El cliente declara haber leído y aceptado este documento (versión{' '}
@@ -121,7 +100,7 @@ export default function ModalFirmaConsentimiento({
           fullWidth
           disabled={nombre.trim().length < 5 || !acepta || guardando}
           onClick={firmar}
-          icon={guardando ? undefined : <Check size={15} />}
+          icon={guardando ? undefined : <Check size={18} aria-hidden="true" />}
         >
           {guardando ? 'Registrando…' : 'Registrar firma'}
         </Btn>

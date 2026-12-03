@@ -118,12 +118,12 @@ export default function SelectorBuscable({
         type="button"
         aria-pressed={elegida}
         onClick={() => onChange(opcion.id)}
-        className={`w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-3 text-left text-xs border-none transition-colors cursor-pointer ${
+        className={`w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-3 text-left text-secundario border-none transition-colors cursor-pointer ${
           elegida
-            ? 'bg-primary text-white'
+            ? 'bg-neutro text-tinta'
             : opcion.atenuada
-              ? 'bg-surface text-ink-subtle hover:bg-surface-subtle'
-              : 'bg-surface text-ink hover:bg-surface-subtle'
+              ? 'bg-lienzo text-tinta-2 hover:bg-bento'
+              : 'bg-lienzo text-tinta hover:bg-bento'
         }`}
       >
         <span className="min-w-0 flex items-center gap-2">
@@ -135,8 +135,8 @@ export default function SelectorBuscable({
           <span className="truncate font-semibold">{opcion.etiqueta}</span>
           {opcion.insignia && (
             <span
-              className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                elegida ? 'bg-white/15 text-white' : 'bg-surface-subtle text-ink-muted'
+              className={`shrink-0 px-1.5 py-0.5 rounded-control text-leyenda font-semibold ${
+                elegida ? 'bg-lienzo text-tinta-2' : 'bg-neutro text-tinta-2'
               }`}
             >
               {opcion.insignia}
@@ -145,8 +145,8 @@ export default function SelectorBuscable({
         </span>
         {opcion.detalle && (
           <span
-            className={`shrink-0 tabular-nums text-[11px] ${
-              elegida ? 'text-white/80' : 'text-ink-muted'
+            className={`shrink-0 tabular-nums text-leyenda ${
+              elegida ? 'text-tinta' : 'text-tinta-2'
             }`}
           >
             {opcion.detalle}
@@ -159,7 +159,7 @@ export default function SelectorBuscable({
   return (
     <div className={`space-y-2.5 ${className}`.trim()}>
       {!ocultarEtiqueta && (
-        <span className="block font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+        <span className="block font-sans text-secundario text-tinta">
           {etiqueta}
         </span>
       )}
@@ -179,12 +179,12 @@ export default function SelectorBuscable({
         ref={listaRef}
         role="group"
         aria-label={etiqueta}
-        className="relative max-h-72 overflow-y-auto rounded-lg border border-border bg-surface divide-y divide-border"
+        className="relative max-h-72 overflow-y-auto rounded-control border border-borde bg-lienzo divide-y divide-borde"
       >
         {mostrarGeneral && opcionGeneral && pintarFila(opcionGeneral)}
         {visibles.map((opcion) => pintarFila(opcion))}
         {visibles.length === 0 && (
-          <p className="m-0 px-3.5 py-3 text-xs text-ink-subtle">
+          <p className="m-0 px-3.5 py-3 text-secundario text-tinta-2">
             Ninguna opción coincide con la búsqueda.
           </p>
         )}

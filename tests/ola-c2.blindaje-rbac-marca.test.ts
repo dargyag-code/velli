@@ -727,7 +727,10 @@ describe('Ola C2 · 4. Marca definitiva, rechazo de #3B0D1E, slug único y elimi
 
     const configSrc = leerArchivo('app/configuracion/page.tsx');
     expect(configSrc).not.toContain('EditorMarca');
-    expect(configSrc).toContain('guardarBrandSettingsOrganizacion');
+    expect(configSrc).toContain('/vitrina?pestana=marca');
+
+    const panelMarcaSrc = leerArchivo('components/vitrina/PanelMarcaEnlaceVitrina.tsx');
+    expect(panelMarcaSrc).toContain('guardarBrandSettingsOrganizacion');
   });
 });
 

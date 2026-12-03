@@ -1,109 +1,92 @@
 @import "tailwindcss";
 
-:root {
-  /* ── Base Neutra Veli (100% blanca y semántica, lista para Figma) ──── */
-  --color-canvas: #FAFAFA;
-  --color-surface: #FFFFFF;
-  --color-surface-subtle: #F4F4F5;
-  --color-border: #E4E4E7;
-  --color-ink: #111111;
-  --color-ink-muted: #52525B;
-  --color-ink-subtle: #71717A;
-  --color-primary: #111111;
-  --color-primary-hover: #27272A;
-  --color-primary-fg: #FFFFFF;
+/* Sin --spacing-*, sin --radius-full y sin --color-*: initial (ver §10.1). */
+@theme {
+  /* Neutros */
+  --color-lienzo: #FFFFFF;
+  --color-bento: #F7F7F5;
+  --color-neutro: #EFEEEA;
+  --color-borde: #E6E5E0;
+  --color-borde-control: #86857F;
+  --color-eje: #C2C1BB;
+  --color-tinta: #191919;
+  --color-tinta-2: #61605B;
 
-  /* ── Semánticos exclusivos para datos y estado real ────────────────── */
-  --color-ok: #15803D;
-  --color-ok-bg: #F0FDF4;
-  --color-alert: #B45309;
-  --color-alert-bg: #FFFBEB;
-  --color-error: #DC2626;
-  --color-error-bg: #FEF2F2;
+  /* Marca Veli */
+  --color-coral: #D94E2A;
+  --color-coral-600: #CF4520;
+  --color-coral-700: #C2380F;
+  --color-coral-50: #FFEEEA;
 
-  /* ── Variables operativas mapeadas a la Base Neutra ────────────────── */
-  --primary: var(--color-primary);
-  --primary-deep: #111111;
-  --primary-mid: #18181B;
-  --primary-dark: #111111;
-  --primary-light: var(--color-surface-subtle);
-  --primary-pale: var(--color-canvas);
-  --primary-hover: var(--color-primary-hover);
-  --primary-line: var(--color-border);
+  /* Estados: paso oscuro (texto, ícono, borde) + tinte */
+  --color-exito: #005E42;  --color-exito-50: #E1F9ED;
+  --color-info: #174DAA;   --color-info-50: #ECF3FF;
+  --color-aviso: #7D4401;  --color-aviso-50: #FFF1E5;
+  --color-error: #9C1E34;  --color-error-50: #FFEEEE;
 
-  --secondary: var(--color-surface-subtle);
-  --secondary-deep: #27272A;
-  --secondary-light: var(--color-surface-subtle);
-  --secondary-pale: var(--color-canvas);
-  --secondary-hover: #E4E4E7;
+  /* Series de gráficos y color de equipo: orden fijo */
+  --color-serie-1: #1D63DC;
+  --color-serie-2: #C26D00;
+  --color-serie-3: #83391E;
+  --color-serie-4: #819808;
+  --color-serie-5: #DF5DB5;
+  --color-serie-6: #B91C3C;
+  --color-serie-7: #369DD1;
+  --color-serie-8: #0F7B58;
 
-  --bg: var(--color-canvas);
-  --bg-deep: var(--color-surface-subtle);
-  --bg-card: var(--color-surface);
-  --bg-elev: var(--color-surface);
+  /* Tipografía */
+  --text-display: 2.5rem;         --text-display--line-height: 1.1;          --text-display--letter-spacing: -0.03em;         --text-display--font-weight: 800;
+  --text-titulo-pagina: 1.75rem;  --text-titulo-pagina--line-height: 1.2;    --text-titulo-pagina--letter-spacing: -0.03em;   --text-titulo-pagina--font-weight: 800;
+  --text-titulo-seccion: 1.25rem; --text-titulo-seccion--line-height: 1.3;   --text-titulo-seccion--letter-spacing: -0.025em; --text-titulo-seccion--font-weight: 700;
+  --text-subtitulo: 1.0625rem;    --text-subtitulo--line-height: 1.4;        --text-subtitulo--letter-spacing: -0.01em;       --text-subtitulo--font-weight: 600;
+  --text-titulo-tarjeta: 0.9375rem; --text-titulo-tarjeta--line-height: 1.33; --text-titulo-tarjeta--font-weight: 600;
+  --text-cuerpo: 1rem;            --text-cuerpo--line-height: 1.5;           --text-cuerpo--font-weight: 400;
+  --text-boton: 1rem;             --text-boton--line-height: 1.25;           --text-boton--font-weight: 600;
+  --text-secundario: 0.875rem;    --text-secundario--line-height: 1.43;      --text-secundario--font-weight: 500;
+  --text-etiqueta: 0.8125rem;     --text-etiqueta--line-height: 1.38;        --text-etiqueta--font-weight: 600;
+  --text-leyenda: 0.75rem;        --text-leyenda--line-height: 1.33;         --text-leyenda--font-weight: 500;
+  --text-cifra-hero: 3rem;        --text-cifra-hero--line-height: 1.05;      --text-cifra-hero--letter-spacing: -0.03em;      --text-cifra-hero--font-weight: 800;
+  --text-cifra-kpi: 1.25rem;      --text-cifra-kpi--line-height: 1.3;        --text-cifra-kpi--letter-spacing: -0.02em;       --text-cifra-kpi--font-weight: 700;
+  --text-cifra-kpi-escritorio: 1.5rem; --text-cifra-kpi-escritorio--line-height: 1.25; --text-cifra-kpi-escritorio--letter-spacing: -0.02em; --text-cifra-kpi-escritorio--font-weight: 700;
+  --text-codigo: 0.875rem;        --text-codigo--line-height: 1.43;          --text-codigo--font-weight: 500;
 
-  --text-main: var(--color-ink);
-  --text-secondary: var(--color-ink-muted);
-  --text-tertiary: var(--color-ink-subtle);
-  --text-muted: var(--color-ink-subtle);
+  /* Radios semánticos (no tocan la escala de Tailwind) */
+  --radius-control: 8px;
+  --radius-tarjeta: 12px;
+  --radius-bento: 16px;
+  --radius-foto: 16px;
+  --radius-hoja: 16px;
 
-  --border: var(--color-border);
-  --border-soft: var(--color-border);
-  --border-strong: #D4D4D8;
-
-  --success: var(--color-ok);
-  --success-bg: var(--color-ok-bg);
-  --warning: var(--color-alert);
-  --warning-bg: var(--color-alert-bg);
-  --danger: var(--color-error);
-
-  --treat-hidrat-bg: #F0FDF4;  --treat-hidrat-color: #15803D;
-  --treat-nutri-bg: #F0FDF4;   --treat-nutri-color: #15803D;
-  --treat-recon-bg: #FFFBEB;   --treat-recon-color: #B45309;
-  --treat-repol-bg: #F4F4F5;   --treat-repol-color: #111111;
-  --treat-mant-bg: #F4F4F5;    --treat-mant-color: #52525B;
-
-  /* ── Elevación limpia: bordes 1px, cero sombras pesadas ────────────── */
-  --shadow-xs: none;
-  --shadow-sm: 0 1px 2px rgba(17, 17, 17, 0.04);
-  --shadow-md: 0 4px 12px rgba(17, 17, 17, 0.06);
-  --shadow-lg: 0 8px 24px rgba(17, 17, 17, 0.08);
-  --shadow-hi: 0 12px 32px rgba(17, 17, 17, 0.10);
-  --shadow-inner: inset 0 1px 2px rgba(17, 17, 17, 0.04);
-
-  /* ── Radios consistentes (8px controles / 12px paneles) ────────────── */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 12px;
-  --radius-xl: 12px;
-  --radius-2xl: 12px;
-
-  /* ── Tipografías unificadas a Plus Jakarta Sans + JetBrains Mono ───── */
-  --font-display: var(--font-sans);
-  --font-jakarta: var(--font-sans), system-ui, sans-serif;
-  --font-jetbrains: var(--font-mono), ui-monospace, monospace;
+  /* Elevación: solo lo que flota */
+  --shadow-suave: 0 1px 2px rgb(25 25 25 / 0.06), 0 2px 8px rgb(25 25 25 / 0.06);
+  --shadow-flotante: 0 8px 24px rgb(25 25 25 / 0.12), 0 2px 6px rgb(25 25 25 / 0.06);
 }
 
-@theme {
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+/* Valores que cambian por contenedor o vienen de next/font: siempre inline. */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --color-marca: var(--marca-estudio, #191919);
+  --color-marca-texto: var(--marca-estudio-texto, #FFFFFF);
+  --color-marca-trazo: var(--marca-estudio-trazo, #191919);
+}
 
-  --color-canvas: #FAFAFA;
-  --color-surface: #FFFFFF;
-  --color-surface-subtle: #F4F4F5;
-  --color-border: #E4E4E7;
-  --color-ink: #111111;
-  --color-ink-muted: #52525B;
-  --color-ink-subtle: #71717A;
-  --color-primary: #111111;
-  --color-primary-hover: #27272A;
-  --color-ok: #15803D;
-  --color-alert: #B45309;
-  --color-error: #DC2626;
+@layer base {
+  html { background-color: var(--color-lienzo); color: var(--color-tinta); }
+  :focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }
+}
 
-  --shadow-velvet: none;
+/* Shell: alto de la barra inferior móvil con el área segura del sistema. */
+:root {
+  --veli-barra-movil-h: calc(65.5px + max(18px, env(safe-area-inset-bottom)));
+}
+
+/* Variables de fuente fuera de las utilidades: las leen body y los títulos. */
+@layer base {
+  :root {
+    --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  }
 }
 
 * {
@@ -111,19 +94,27 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
-  margin: 0;
-  padding: 0;
-  background-color: var(--color-canvas);
-  color: var(--color-ink);
-  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-lienzo);
+    color: var(--color-tinta);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-tinta-2);
+  }
 }
 
-/* Compensación automática del Shell autenticado (Sidebar + barra móvil 390px) */
+/* Compensación automática del Shell autenticado: sidebar de 240px (72px
+   recogido) en escritorio y barra inferior móvil en pantallas angostas. */
 @media (min-width: 1024px) {
   body.veli-has-sidebar {
     padding-left: var(--veli-sidebar-w, 240px);
@@ -132,20 +123,19 @@ html, body {
 }
 @media (max-width: 1023px) {
   body.veli-has-sidebar {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: var(--veli-barra-movil-h);
   }
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-sans), system-ui, sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: var(--color-ink-subtle);
+/* Títulos por defecto en capa base: así las utilidades de tamaño, peso y
+   tracking mandan sobre ellos (fuera de capa, esta regla les ganaba). */
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 input[type="number"],
@@ -156,54 +146,11 @@ th,
   font-variant-numeric: tabular-nums;
 }
 
-.v-mono {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-.v-caps {
-  font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-ink-muted);
-}
-
-.v-num {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--color-ink-subtle);
-  font-variant-numeric: tabular-nums;
-}
-
-.v-rule {
-  height: 1px;
-  background: var(--color-border);
-}
-
-/* Superficies Base Neutra Veli (12px radio, borde 1px #E4E4E7, sin sombra pesada) */
-.v-card,
-.v-card-hi {
-  background: var(--color-surface);
-  border-radius: 12px;
-  border: 1px solid var(--color-border);
-  box-shadow: none;
-}
-
 .v-noscroll::-webkit-scrollbar { display: none; }
 .v-noscroll { scrollbar-width: none; }
 ::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: var(--color-canvas); }
-::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 3px; }
-
-.card-hover {
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.card-hover:hover {
-  border-color: #D4D4D8;
-}
+::-webkit-scrollbar-track { background: var(--color-lienzo); }
+::-webkit-scrollbar-thumb { background: var(--color-borde); border-radius: 3px; }
 
 /* ── Animaciones discretas de interfaz ──────────────────────────────── */
 @keyframes slideIn {
@@ -243,33 +190,20 @@ th,
 .stagger-item:nth-child(7) { animation-delay: 300ms; }
 .stagger-item:nth-child(8) { animation-delay: 350ms; }
 
-@keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 0 rgba(17, 17, 17, 0.25); }
-  70%  { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(17, 17, 17, 0); }
-}
-.pulse-ring,
-.v-pulse { animation: pulse-ring 1.8s ease-in-out infinite; }
-
 @keyframes shimmer {
   0%   { background-position: -200% center; }
   100% { background-position: 200% center; }
 }
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #F4F4F5 25%, #E4E4E7 50%, #F4F4F5 75%);
+  background: linear-gradient(
+    90deg,
+    var(--color-neutro) 25%,
+    var(--color-borde) 50%,
+    var(--color-neutro) 75%
+  );
   background-size: 200% auto;
   animation: shimmer 1.4s linear infinite;
-  border-radius: 12px;
-}
-
-@keyframes vShimmer {
-  0%   { background-position: -180% 0; }
-  100% { background-position: 180% 0; }
-}
-.v-shimmer {
-  background: linear-gradient(90deg, transparent 25%, rgba(255, 255, 255, 0.6) 50%, transparent 75%);
-  background-size: 200% 100%;
-  animation: vShimmer 2.4s linear infinite;
+  border-radius: var(--radius-tarjeta);
 }
 
 .loading-pulse { animation: pulse 1.5s ease-in-out infinite; }
@@ -297,11 +231,23 @@ th,
 .animate-draw-circle { animation: draw-circle 0.55s cubic-bezier(.4,0,.2,1) forwards; }
 .animate-draw-check  { animation: draw-check 0.35s ease-out 0.45s forwards; opacity: 0; }
 
-/* ── Focus limpio en Base Neutra ────────────────────────────────────── */
-input:focus, select:focus, textarea:focus {
-  outline: none;
-  border-color: var(--color-ink) !important;
-  box-shadow: 0 0 0 2px rgba(17, 17, 17, 0.08);
+/* ── Drawer «Más»: bottom sheet y fondo atenuado ────────────────────── */
+@keyframes veliSheetIn {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.veli-sheet-enter { animation: veliSheetIn 200ms ease-out forwards; }
+
+@keyframes veliFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.veli-fade-enter { animation: veliFadeIn 160ms ease-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .veli-sheet-enter,
+  .veli-fade-enter,
+  .velli-toast-enter { animation: none; }
 }
 
 /* ── Safe area padding ──────────────────────────────────────────────── */

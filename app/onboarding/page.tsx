@@ -3,17 +3,33 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Store,
-  Sparkles,
-  FlaskConical,
-  Check,
-  ArrowRight,
   ArrowLeft,
+  ArrowRight,
+  Brush,
+  Check,
+  CircleCheck,
+  Eye,
+  FlaskConical,
+  Hand,
+  Leaf,
   MessageCircle,
-  UserCheck,
-  ShieldCheck,
   Ruler,
+  Scissors,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  type LucideIcon,
 } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_DESHABILITADO,
+  CLASE_ETIQUETA_CAMPO,
+  CLASE_TARJETA,
+} from '@/components/aire/clases';
+import { VeliWordmark } from '@/components/v2/VeliWordmark';
 import { createClient } from '@/lib/supabase/client';
 import { getProfile, updateProfile, COLOR_VELLI } from '@/lib/profile';
 import type { VerticalSalon } from '@/lib/flags/verticales';
@@ -56,6 +72,20 @@ import SelectorCatalogoColombia, {
   mapearCategoriaCatalogoADb,
   type ItemCatalogoSeleccionado,
 } from '@/components/catalogos/SelectorCatalogoColombia';
+
+/** Set funcional neutro en género para las 5 verticales (DESIGN.md §1 y §6.2). */
+const ICONOS_VERTICAL_ONBOARDING: Readonly<Record<VerticalSalon, LucideIcon>> = {
+  hair_studio: Scissors,
+  barber_studio: Brush,
+  nail_bar: Hand,
+  spa_estetica: Leaf,
+  beauty_lounge: Eye,
+};
+
+const CLASE_INPUT_ONBOARDING =
+  'w-full h-12 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2 transition-colors disabled:bg-bento disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed';
+
+const CIRCUNFERENCIA_ANILLO = 125.6; // 2 * π * 20
 
 function construirSeleccionPopularPorDefecto(
   verticales: readonly VerticalSalon[],
@@ -178,11 +208,21 @@ export default function OnboardingExpressPage() {
       setVertical(resultado.vertical);
       setVerticalesActivas(resultado.verticalesActivas);
       if (verticalExplorada === especialidad) setVerticalExplorada(resultado.vertical);
+      if (paso === 1) {
+        setServiciosSeleccionados(
+          construirSeleccionPopularPorDefecto(resultado.verticalesActivas, cityCode, segmento)
+        );
+      }
       return;
     }
     const resultado = activarEspecialidad({ vertical, verticalesActivas }, especialidad);
     setVerticalesActivas(resultado.verticalesActivas);
     setVerticalExplorada(especialidad);
+    if (paso === 1) {
+      setServiciosSeleccionados(
+        construirSeleccionPopularPorDefecto(resultado.verticalesActivas, cityCode, segmento)
+      );
+    }
   };
 
   const persistirOrganizacionVerificada = async (patch: {
@@ -276,6 +316,8 @@ export default function OnboardingExpressPage() {
         name: nombreSalon.trim(),
         city: ciudad.trim() || null,
         whatsappPhone: whatsapp.trim() || null,
+        vertical,
+        verticalesActivas,
       });
       setPaso(2);
     } catch (err) {
@@ -386,200 +428,325 @@ export default function OnboardingExpressPage() {
 
   if (checking) {
     return (
-      <div className="min-h-screen w-full bg-[#FAFAFA] flex items-center justify-center">
-        <span className="text-sm font-semibold text-[#52525B]">Preparando tu estudio…</span>
+      <div className="min-h-screen w-full bg-lienzo text-tinta flex items-center justify-center">
+        <span className="text-secundario text-tinta-2">Preparando tu estudio…</span>
       </div>
     );
   }
 
   const encabezados = {
     1: {
-      titulo: 'Configura la identidad de tu estudio',
+      titulo: 'Prepara tu estudio en tres minutos',
       subtitulo:
-        'Estos datos encabezan tus comprobantes digitales y conectan el WhatsApp donde recibirás las confirmaciones de tus clientes.',
-      icono: <Store size={18} />,
+        'Cuéntanos cómo se llama tu negocio, qué servicios ofreces y el WhatsApp donde recibirás las confirmaciones de tus clientes.',
     },
     2: {
       titulo: 'Elige tus servicios iniciales',
       subtitulo:
         'Selecciona la especialidad, ciudad y segmento de tu estudio. Precargamos referencias reales de Colombia que puedes ajustar libremente.',
-      icono: <Sparkles size={18} />,
     },
     3: {
-      titulo: 'Configura tu equipo y comisión base',
+      titulo: 'Primeros pasos de tu estudio',
       subtitulo:
-        'Dejamos lista tu base de insumos y comisión para que desde la primera atención conozcas tu ganancia real.',
-      icono: <FlaskConical size={18} />,
+        'Dejamos lista tu base de servicios, insumos y comisión para que desde la primera atención conozcas tu ganancia real.',
     },
   }[paso];
 
-  const PASOS_INDICADOR = [
-    { num: 1 as const, label: 'Datos del estudio' },
-    { num: 2 as const, label: 'Servicios iniciales' },
-    { num: 3 as const, label: 'Equipo y comisión' },
-  ];
+  const pasosListos = paso === 2 ? 1 : paso === 3 ? 3 : 0;
+  const porcentajeProgreso = paso === 2 ? 67 : paso === 3 ? 100 : 33;
+  const offsetAnillo = Number(
+    (CIRCUNFERENCIA_ANILLO * (1 - porcentajeProgreso / 100)).toFixed(2)
+  );
 
   return (
-    <div className="min-h-screen w-full bg-[#FAFAFA] text-[#111111] flex flex-col justify-between pb-10">
-      {/* Cabecera Base Neutra Veli */}
-      <header className="bg-white border-b border-[#E4E4E7] pt-7 pb-6 px-5 sm:px-8">
-        <div className="max-w-2xl mx-auto">
-          <div className="flex items-center justify-between gap-3 mb-5">
-            <div className="inline-flex items-center gap-2.5 select-none">
-              <div className="w-9 h-9 rounded-lg bg-[#111111] text-white font-sans font-bold text-sm flex items-center justify-center">
-                V
-              </div>
-              <span className="text-lg font-bold tracking-tight text-[#111111]">Veli</span>
-            </div>
+    <div className="min-h-screen w-full bg-lienzo text-tinta flex flex-col justify-between pb-10">
+      {/* Cabecera minimalista Dirección «Aire» */}
+      <header className="bg-lienzo border-b border-borde px-4 sm:px-8 py-4">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+          <VeliWordmark size={24} />
 
+          <div className="flex items-center gap-4">
+            <span className="text-leyenda text-tinta-2 tabular-nums">
+              Paso {paso} de 3
+            </span>
             <button
               type="button"
               onClick={completarDespues}
               disabled={saving}
-              className="text-xs font-semibold text-[#52525B] hover:text-[#111111] transition-colors cursor-pointer disabled:opacity-50"
+              aria-disabled={saving}
+              className="min-h-[44px] inline-flex items-center px-1 bg-transparent border-0 text-secundario text-tinta underline underline-offset-[3px] cursor-pointer disabled:text-tinta-2 disabled:no-underline disabled:cursor-not-allowed"
             >
-              Saltar configuración →
+              Saltar configuración
             </button>
           </div>
-
-          <h1 className="font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#111111] leading-tight">
-            {encabezados.titulo}
-          </h1>
-          <p className="mt-1.5 text-xs sm:text-sm text-[#52525B] leading-relaxed">
-            {encabezados.subtitulo}
-          </p>
         </div>
       </header>
 
-      {/* Indicador de Progreso */}
-      <div className="w-full max-w-2xl mx-auto px-5 sm:px-8 pt-5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-[#F4F4F5] p-1.5 rounded-xl border border-[#E4E4E7]">
-          {PASOS_INDICADOR.map((item) => {
-            const activo = paso === item.num;
-            const completado = paso > item.num;
-            return (
+      <main className="w-full max-w-2xl mx-auto px-4 sm:px-8 pt-6 flex-1 space-y-6">
+        {/* Paso 1 · Bienvenida: una sola ilustración (96/120 px) + hero */}
+        {paso === 1 ? (
+          <div className="flex flex-col items-start gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/illustrations/veli-gato-relajado.svg"
+              alt=""
+              aria-hidden="true"
+              width={120}
+              height={113}
+              className="w-24 sm:w-[120px] h-auto block select-none fade-in"
+            />
+            <div className="space-y-1.5">
+              <h1 className="m-0 text-titulo-pagina sm:text-display text-tinta text-balance">
+                {encabezados.titulo}
+              </h1>
+              <p className="m-0 text-cuerpo text-tinta-2 text-pretty">
+                {encabezados.subtitulo}
+              </p>
+            </div>
+          </div>
+        ) : (
+          /* Pasos 2 y 3 · Banner de progreso en coral-50 con mascota de 64 px y anillo con pista blanca */
+          <div className="space-y-5">
+            <section
+              aria-label="Progreso de lanzamiento"
+              className="rounded-bento bg-coral-50 p-4 flex items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={
+                    paso === 3
+                      ? '/illustrations/Gato Veli · Celebrando.svg'
+                      : '/illustrations/veli-gato-relajado.svg'
+                  }
+                  alt=""
+                  aria-hidden="true"
+                  width={64}
+                  height={60}
+                  className="w-16 h-auto shrink-0 select-none fade-in"
+                />
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-subtitulo text-tinta truncate">
+                    {nombreSalon.trim() || 'Tu estudio'}
+                  </span>
+                  <span className="text-secundario text-tinta-2 tabular-nums">
+                    {paso === 3
+                      ? '3 de 3 pasos listos para activar'
+                      : `${pasosListos} de 3 pasos listos · Servicios iniciales`}
+                  </span>
+                </div>
+              </div>
+
               <div
-                key={item.num}
-                className={`px-3 py-2 rounded-lg font-sans text-xs font-bold flex items-center justify-center gap-1.5 text-center transition-colors ${
-                  activo
-                    ? 'bg-[#111111] text-white'
-                    : completado
-                      ? 'bg-white text-[#15803D] border border-[#E4E4E7]'
-                      : 'text-[#52525B]'
-                }`}
+                className="relative w-12 h-12 flex items-center justify-center shrink-0"
+                role="progressbar"
+                aria-valuenow={porcentajeProgreso}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Progreso de configuración: ${porcentajeProgreso}%`}
               >
-                {completado && <Check size={13} className="shrink-0" />}
-                <span>{item.label}</span>
+                <svg viewBox="0 0 48 48" className="w-12 h-12 -rotate-90" aria-hidden="true">
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r="20"
+                    fill="none"
+                    stroke="var(--color-lienzo)"
+                    className="stroke-lienzo"
+                    strokeWidth="4"
+                  />
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r="20"
+                    fill="none"
+                    stroke="var(--color-coral)"
+                    className="stroke-coral"
+                    strokeWidth="4"
+                    strokeDasharray={CIRCUNFERENCIA_ANILLO}
+                    strokeDashoffset={offsetAnillo}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="absolute text-leyenda text-tinta tabular-nums">
+                  {porcentajeProgreso}%
+                </span>
               </div>
-            );
-          })}
-        </div>
-      </div>
+            </section>
 
-      {/* Contenido por Paso */}
-      <main className="w-full max-w-2xl mx-auto px-5 sm:px-8 pt-5 flex-1">
-        {paso === 1 && (
-          <form
-            onSubmit={guardarPaso1}
-            className="bg-white rounded-xl p-6 sm:p-7 border border-[#E4E4E7] space-y-5"
-          >
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                Nombre del estudio *
-              </label>
-              <input
-                type="text"
-                value={nombreSalon}
-                onChange={(e) => setNombreSalon(e.target.value)}
-                placeholder="Ej. Estudio Norte · Peluquería / Barbería / Spa"
-                autoFocus
-                className="w-full px-4 py-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none"
-              />
+            <div className="space-y-1.5">
+              <h1 className="m-0 text-titulo-pagina text-tinta">
+                {encabezados.titulo}
+              </h1>
+              <p className="m-0 text-cuerpo text-tinta-2">
+                {encabezados.subtitulo}
+              </p>
             </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                Ciudad en Colombia
-              </label>
-              <input
-                type="text"
-                value={ciudad}
-                onChange={(e) => setCiudad(e.target.value)}
-                placeholder="Ej. Bogotá, Medellín, Cali, Bucaramanga, Pereira…"
-                className="w-full px-4 py-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
-                WhatsApp oficial del estudio
-              </label>
-              <div className="relative">
-                <MessageCircle
-                  size={16}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#15803D]"
-                />
-                <input
-                  type="tel"
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="+57 300 123 4567"
-                  className="w-full pl-10 pr-4 py-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111] outline-none tabular-nums"
-                />
-              </div>
-              <div className="mt-2.5 p-3 rounded-lg bg-[#F0FDF4] border border-[#15803D]/20 text-xs text-[#111111] leading-relaxed">
-                <strong className="text-[#15803D]">Canal directo sin intermediarios:</strong>{' '}
-                Aquí llegarán las reservas desde tu página pública y las cotizaciones aprobadas por tus clientes.
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-3.5 px-6 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>{saving ? 'Guardando…' : 'Continuar a tu menú contextual'}</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </form>
+          </div>
         )}
 
-        {paso === 2 && (
-          <div className="space-y-4">
-            <div className="bg-white rounded-xl border border-[#E4E4E7] p-4 sm:p-5 space-y-3">
+        {paso === 1 && (
+          <form onSubmit={guardarPaso1} className="space-y-5">
+            <section className={`${CLASE_BENTO} space-y-4`} aria-label="Datos del estudio">
               <div>
-                <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                <label htmlFor="onboarding-nombre-estudio" className={CLASE_ETIQUETA_CAMPO}>
+                  Nombre de tu estudio *
+                </label>
+                <input
+                  id="onboarding-nombre-estudio"
+                  type="text"
+                  value={nombreSalon}
+                  onChange={(e) => setNombreSalon(e.target.value)}
+                  placeholder="Ej. Casa Nativa · Estudio Norte"
+                  autoFocus
+                  className={CLASE_INPUT_ONBOARDING}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="onboarding-ciudad" className={CLASE_ETIQUETA_CAMPO}>
+                  Ciudad en Colombia
+                </label>
+                <input
+                  id="onboarding-ciudad"
+                  type="text"
+                  value={ciudad}
+                  onChange={(e) => setCiudad(e.target.value)}
+                  placeholder="Ej. Bogotá, Medellín, Cali, Bucaramanga, Pereira…"
+                  className={CLASE_INPUT_ONBOARDING}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="onboarding-whatsapp" className={CLASE_ETIQUETA_CAMPO}>
+                  WhatsApp oficial del estudio
+                </label>
+                <div className="relative">
+                  <MessageCircle
+                    size={18}
+                    aria-hidden="true"
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-tinta-2"
+                  />
+                  <input
+                    id="onboarding-whatsapp"
+                    type="tel"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="+57 300 123 4567"
+                    className={`${CLASE_INPUT_ONBOARDING} pl-10 tabular-nums`}
+                  />
+                </div>
+                <div className={`${CLASE_TARJETA} mt-2.5 p-3.5 text-secundario text-tinta-2`}>
+                  <strong className="font-semibold text-tinta">
+                    Canal directo sin intermediarios:
+                  </strong>{' '}
+                  Aquí llegarán las reservas desde tu vitrina pública y las cotizaciones aprobadas por tus clientes.
+                </div>
+              </div>
+            </section>
+
+            {/* Selector de las 5 verticales (Bienvenida) */}
+            <section className={`${CLASE_BENTO} space-y-3`} aria-label="Especialidades de tu estudio">
+              <div className="space-y-1">
+                <h2 className="m-0 text-subtitulo text-tinta">
                   Especialidades de tu estudio
-                </span>
-                <p className="m-0 mt-1 text-xs text-[#52525B] leading-relaxed">
+                </h2>
+                <p className="m-0 text-secundario text-tinta-2">
                   Elige una o varias. Con dos o más, tu espacio de trabajo se llama «Atención» y cada servicio conserva su especialidad.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+
+              <div className="flex flex-col gap-2">
                 {LISTA_ESPECIALIDADES.map((esp) => {
                   const activa = verticalesActivas.includes(esp.id);
                   const unica = activa && verticalesActivas.length === 1;
                   const principal = esp.id === vertical && verticalesActivas.length > 1;
+                  const IconoVertical = ICONOS_VERTICAL_ONBOARDING[esp.id];
                   return (
                     <button
                       key={esp.id}
                       type="button"
                       aria-pressed={activa}
                       disabled={unica || saving}
+                      aria-disabled={unica || saving}
                       title={unica ? 'Debe quedar al menos una especialidad activa' : undefined}
                       onClick={() => alternarEspecialidadOnboarding(esp.id)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-default ${
+                      className={`h-12 px-3.5 rounded-control border border-borde-control flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer disabled:cursor-default ${
                         activa
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5]'
+                          ? 'bg-neutro text-tinta text-etiqueta'
+                          : 'bg-lienzo hover:bg-bento text-tinta text-secundario'
                       }`}
                     >
-                      {activa && <Check size={13} />}
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <IconoVertical
+                          size={18}
+                          aria-hidden="true"
+                          className={activa ? 'text-tinta shrink-0' : 'text-tinta-2 shrink-0'}
+                        />
+                        <span className="truncate">{esp.nombre}</span>
+                        {principal && (
+                          <span className="px-2 py-0.5 rounded-full bg-lienzo border border-borde text-leyenda text-tinta shrink-0">
+                            Principal
+                          </span>
+                        )}
+                      </span>
+                      {activa && <Check size={16} aria-hidden="true" className="text-tinta shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="pt-1">
+              <button
+                type="submit"
+                disabled={saving}
+                aria-disabled={saving}
+                className={CLASE_BOTON_PRIMARIO_BLOQUE}
+              >
+                <span>{saving ? 'Guardando…' : 'Continuar a tu menú contextual'}</span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {paso === 2 && (
+          <div className="space-y-5">
+            <section className={`${CLASE_BENTO} space-y-3`} aria-label="Especialidades activas">
+              <div className="space-y-1">
+                <span className="block text-secundario font-semibold text-tinta">
+                  Especialidades de tu estudio
+                </span>
+                <p className="m-0 text-secundario text-tinta-2">
+                  Activa o quita especialidades; precargamos los procedimientos más reservados de cada una.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {LISTA_ESPECIALIDADES.map((esp) => {
+                  const activa = verticalesActivas.includes(esp.id);
+                  const unica = activa && verticalesActivas.length === 1;
+                  const principal = esp.id === vertical && verticalesActivas.length > 1;
+                  const IconoVertical = ICONOS_VERTICAL_ONBOARDING[esp.id];
+                  return (
+                    <button
+                      key={esp.id}
+                      type="button"
+                      aria-pressed={activa}
+                      disabled={unica || saving}
+                      aria-disabled={unica || saving}
+                      title={unica ? 'Debe quedar al menos una especialidad activa' : undefined}
+                      onClick={() => alternarEspecialidadOnboarding(esp.id)}
+                      className={`min-h-[44px] px-3.5 rounded-full border inline-flex items-center gap-2 text-secundario transition-colors duration-150 cursor-pointer disabled:cursor-default ${
+                        activa
+                          ? 'bg-tinta border-tinta text-white font-semibold'
+                          : 'bg-lienzo border-borde-control text-tinta font-medium hover:bg-neutro'
+                      }`}
+                    >
+                      <IconoVertical size={16} aria-hidden="true" className="shrink-0" />
                       <span>{esp.nombre}</span>
                       {principal && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-lienzo text-tinta text-leyenda">
                           Principal
                         </span>
                       )}
@@ -587,7 +754,7 @@ export default function OnboardingExpressPage() {
                   );
                 })}
               </div>
-            </div>
+            </section>
 
             <SelectorCatalogoColombia
               modo="onboarding"
@@ -601,156 +768,178 @@ export default function OnboardingExpressPage() {
               onSelectionChange={handleSelectionChange}
             />
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => setPaso(1)}
                 disabled={saving}
-                className="px-5 py-3.5 rounded-lg bg-white border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                aria-disabled={saving}
+                className={`${CLASE_BOTON_SECUNDARIO} h-12`}
               >
-                <ArrowLeft size={14} /> Atrás
+                <ArrowLeft size={18} aria-hidden="true" />
+                <span>Atrás</span>
               </button>
               <button
                 type="button"
                 onClick={guardarPaso2}
                 disabled={saving}
-                className="flex-1 py-3.5 px-6 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                aria-disabled={saving}
+                className={`flex-1 h-12 px-5 rounded-control bg-coral-600 hover:bg-coral-700 border border-coral-600 hover:border-coral-700 text-white text-boton inline-flex items-center justify-center gap-2 cursor-pointer transition-colors duration-150 ${CLASE_DESHABILITADO}`}
               >
                 <span>
                   {saving
                     ? 'Guardando…'
                     : `Continuar con ${serviciosSeleccionados.length} servicio(s)`}
                 </span>
-                <ArrowRight size={16} />
+                <ArrowRight size={18} aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
         {paso === 3 && (
-          <div className="space-y-4">
-            <div className="bg-white rounded-xl p-6 sm:p-7 border border-[#E4E4E7] space-y-5">
-              <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#E4E4E7]">
-                <div>
-                  <h2 className="text-lg font-bold text-[#111111]">
-                    {nombreSalon.trim() || 'Mi estudio'} listo para empezar
-                  </h2>
-                  <p className="m-0 mt-0.5 text-xs text-[#52525B]">
-                    Resumen de tu configuración inicial
-                  </p>
+          <div className="space-y-5">
+            {/* Bloque bento con checklist (Primeros pasos) */}
+            <section className={`${CLASE_BENTO} space-y-3`} aria-label="Resumen de configuración">
+              {/* Tarjeta 1: Identidad del estudio */}
+              <div className={`${CLASE_TARJETA} p-4 flex items-center justify-between gap-3`}>
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-cuerpo font-medium text-tinta truncate">
+                    {nombreSalon.trim() || 'Mi estudio'}
+                  </span>
+                  <span className="text-secundario text-tinta-2 truncate">
+                    {[ciudad.trim() || 'Colombia', whatsapp.trim()].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+                <ChipAire tono="exito" icono={CircleCheck}>
+                  Listo
+                </ChipAire>
+              </div>
+
+              {/* Tarjeta 2: Servicios iniciales */}
+              <div className={`${CLASE_TARJETA} p-4 space-y-3`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-cuerpo font-medium text-tinta tabular-nums">
+                      {serviciosSeleccionados.length}{' '}
+                      {serviciosSeleccionados.length === 1
+                        ? 'procedimiento en tu catálogo'
+                        : 'procedimientos en tu catálogo'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPaso(2)}
+                      className="self-start bg-transparent border-0 p-0 text-secundario text-tinta underline underline-offset-[3px] cursor-pointer"
+                    >
+                      Editar selección
+                    </button>
+                  </div>
+                  <ChipAire tono="exito" icono={CircleCheck}>
+                    Listo
+                  </ChipAire>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {serviciosSeleccionados.map((s) => (
+                    <span
+                      key={s.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutro text-etiqueta text-tinta"
+                    >
+                      <span>{s.nombre}</span>
+                      <strong className="font-semibold text-tinta tabular-nums">
+                        {formatearPrecioCop(s.precioBaseCop)}
+                      </strong>
+                    </span>
+                  ))}
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+              {/* Tarjeta 3: Niveles de precisión e insumos */}
+              <div className={`${CLASE_TARJETA} p-4 space-y-3`}>
                 <div className="flex items-center gap-2">
-                  <Ruler size={16} className="text-[#111111]" />
-                  <span className="text-xs font-bold text-[#111111]">
+                  <Ruler size={18} aria-hidden="true" className="text-tinta shrink-0" />
+                  <span className="text-cuerpo font-medium text-tinta">
                     Cómo calcula Veli tus insumos
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {NIVELES_PRECISION_VELI.map((niv) => (
                     <div
                       key={niv.id}
-                      className="p-3 rounded-lg bg-white border border-[#E4E4E7] space-y-1"
+                      className="p-3 rounded-control bg-lienzo border border-borde space-y-1"
                     >
-                      <strong className="text-[#111111] block">{niv.etiqueta}</strong>
-                      <p className="m-0 text-[#52525B] leading-relaxed">{niv.resumen}</p>
+                      <strong className="text-secundario font-semibold text-tinta block">
+                        {niv.etiqueta}
+                      </strong>
+                      <p className="m-0 text-secundario text-tinta-2">{niv.resumen}</p>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Guía operativa de medición según la vertical elegida */}
-              <div className="space-y-3 text-xs">
-                <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0">
-                    <FlaskConical size={16} />
-                  </div>
-                  <div className="flex-1 space-y-1.5">
-                    <p className="m-0 font-bold text-[#111111] text-sm">
-                      {GUIA_MEDICION_POR_VERTICAL[vertical].titulo}
-                    </p>
-                    <p className="m-0 text-[#52525B] leading-relaxed">
-                      {GUIA_MEDICION_POR_VERTICAL[vertical].beneficioNegocio}
-                    </p>
-                    <ul className="m-0 pl-4 space-y-1 text-[11px] text-[#52525B]">
-                      {GUIA_MEDICION_POR_VERTICAL[vertical].queMedir.map((punto, idx) => (
-                        <li key={idx}>{punto}</li>
-                      ))}
-                    </ul>
-                  </div>
+              {/* Tarjeta 4: Guía operativa según la vertical principal */}
+              <div className={`${CLASE_TARJETA} p-4 flex items-start gap-3`}>
+                <div className="w-9 h-9 rounded-control bg-neutro text-tinta flex items-center justify-center shrink-0">
+                  <FlaskConical size={18} aria-hidden="true" />
                 </div>
-
-                <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0">
-                    <UserCheck size={16} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="m-0 font-bold text-[#111111] text-sm">
-                      Especialista principal y comisión base (40 % sobre neto)
-                    </p>
-                    <p className="m-0 text-[#52525B] mt-0.5 leading-relaxed">
-                      Activamos tu <strong className="text-[#111111]">Especialista principal</strong>{' '}
-                      descontando el costo de insumos del servicio antes de liquidar comisión.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-[#111111] text-sm tabular-nums">
-                      {serviciosSeleccionados.length}{' '}
-                      {serviciosSeleccionados.length === 1
-                        ? 'procedimiento listo'
-                        : 'procedimientos listos'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPaso(2)}
-                      className="text-[11px] font-bold text-[#111111] hover:underline cursor-pointer"
-                    >
-                      Editar selección
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {serviciosSeleccionados.map((s) => (
-                      <span
-                        key={s.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#E4E4E7] text-[11px] text-[#111111]"
-                      >
-                        <span>{s.nombre}</span>
-                        <strong className="text-[#111111] tabular-nums">
-                          {formatearPrecioCop(s.precioBaseCop)}
-                        </strong>
-                      </span>
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <p className="m-0 text-cuerpo font-medium text-tinta">
+                    {GUIA_MEDICION_POR_VERTICAL[vertical].titulo}
+                  </p>
+                  <p className="m-0 text-secundario text-tinta-2">
+                    {GUIA_MEDICION_POR_VERTICAL[vertical].beneficioNegocio}
+                  </p>
+                  <ul className="m-0 pl-4 space-y-1 text-secundario text-tinta-2">
+                    {GUIA_MEDICION_POR_VERTICAL[vertical].queMedir.map((punto, idx) => (
+                      <li key={idx}>{punto}</li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
               </div>
 
-              <p className="m-0 text-[11px] text-[#52525B] flex items-center gap-1.5 pt-1">
-                <ShieldCheck size={14} className="text-[#15803D] shrink-0" />
-                Puedes personalizar marcas, precios y reglas en cualquier momento desde Configuración → Precios.
-              </p>
-            </div>
+              {/* Tarjeta 5: Especialista y comisión base */}
+              <div className={`${CLASE_TARJETA} p-4 flex items-start gap-3`}>
+                <div className="w-9 h-9 rounded-control bg-neutro text-tinta flex items-center justify-center shrink-0">
+                  <UserCheck size={18} aria-hidden="true" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="m-0 text-cuerpo font-medium text-tinta tabular-nums">
+                    Especialista principal y comisión base (40 % sobre neto)
+                  </p>
+                  <p className="m-0 mt-0.5 text-secundario text-tinta-2">
+                    Activamos tu <strong className="font-semibold text-tinta">Especialista principal</strong>{' '}
+                    descontando el costo de insumos del servicio antes de liquidar comisión.
+                  </p>
+                </div>
+              </div>
 
-            <div className="flex items-center gap-3">
+              <p className="m-0 pt-1 text-secundario text-tinta-2 flex items-center gap-2">
+                <ShieldCheck size={16} aria-hidden="true" className="text-exito shrink-0" />
+                <span>
+                  Puedes personalizar marcas, precios y reglas en cualquier momento desde Configuración.
+                </span>
+              </p>
+            </section>
+
+            <div className="flex items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => setPaso(2)}
                 disabled={saving}
-                className="px-5 py-3.5 rounded-lg bg-white border border-[#E4E4E7] text-[#52525B] hover:text-[#111111] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                aria-disabled={saving}
+                className={`${CLASE_BOTON_SECUNDARIO} h-12`}
               >
-                <ArrowLeft size={14} /> Atrás
+                <ArrowLeft size={18} aria-hidden="true" />
+                <span>Atrás</span>
               </button>
               <button
                 type="button"
                 onClick={activarSalonYEmpezar}
                 disabled={saving}
-                className="flex-1 py-4 px-6 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                aria-disabled={saving}
+                className={`flex-1 h-12 px-5 rounded-control bg-coral-600 hover:bg-coral-700 border border-coral-600 hover:border-coral-700 text-white text-boton inline-flex items-center justify-center gap-2 cursor-pointer transition-colors duration-150 ${CLASE_DESHABILITADO}`}
               >
-                <Sparkles size={16} />
+                <Sparkles size={18} aria-hidden="true" />
                 <span>{saving ? 'Activando estudio…' : 'Activar estudio y empezar'}</span>
               </button>
             </div>

@@ -1,7 +1,17 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Search, ShieldAlert, Info, Plus } from 'lucide-react';
+import { Check, CircleAlert, FlaskConical, Info, Plus, Search, TriangleAlert } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  CLASE_CAMPO,
+  CLASE_ETIQUETA_CAMPO,
+  claseChipOpcion,
+  claseSegmento,
+} from '@/components/aire/clases';
 import type { VerticalSalon } from '@/lib/flags/verticales';
 import {
   buscarEnCatalogoMaestro,
@@ -374,11 +384,11 @@ export default function SelectorCatalogoColombia({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-[#E4E4E7] p-4 sm:p-5 space-y-4 text-[#111111]">
+    <div className="bg-lienzo rounded-tarjeta border border-borde p-4 sm:p-5 space-y-4 text-tinta">
       {/* 1. Contexto: Vertical + Ciudad + Segmento */}
-      <div className="space-y-3 pb-4 border-b border-[#E4E4E7]">
+      <div className="space-y-3 pb-4 border-b border-borde">
         <div>
-          <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1.5">
+          <span className="block text-secundario text-tinta mb-1.5">
             Explorar catálogo por especialidad
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -390,12 +400,9 @@ export default function SelectorCatalogoColombia({
                 <button
                   key={op.id}
                   type="button"
+                  aria-pressed={activa}
                   onClick={() => cambiarVertical(op.id)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    activa
-                      ? 'bg-[#111111] text-white border-[#111111]'
-                      : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5] hover:text-[#111111]'
-                  }`}
+                  className={claseChipOpcion(activa)}
                 >
                   {op.nombre}
                 </button>
@@ -408,7 +415,7 @@ export default function SelectorCatalogoColombia({
           <div>
             <label
               htmlFor="selector-ciudad-colombia"
-              className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1"
+              className="block text-secundario text-tinta mb-1"
             >
               Ciudad de referencia (Colombia)
             </label>
@@ -416,7 +423,7 @@ export default function SelectorCatalogoColombia({
               id="selector-ciudad-colombia"
               value={cityCode}
               onChange={(e) => onChangeCityCode(e.target.value as CodigoCiudadColombia)}
-              className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold text-[#111111] focus:bg-white focus:border-[#111111]"
+              className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
             >
               {CIUDADES_COLOMBIA.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -427,22 +434,19 @@ export default function SelectorCatalogoColombia({
           </div>
 
           <div>
-            <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B] mb-1">
+            <span className="block text-secundario text-tinta mb-1">
               Segmento tarifario sugerido
             </span>
-            <div className="grid grid-cols-3 gap-1 bg-[#F4F4F5] p-1 rounded-lg border border-[#E4E4E7]">
+            <div className="grid grid-cols-3 gap-1 bg-neutro p-1 rounded-control">
               {SEGMENTOS_MERCADO_COLOMBIA.map((seg) => {
                 const activo = segmento === seg.id;
                 return (
                   <button
                     key={seg.id}
                     type="button"
+                    aria-pressed={activo}
                     onClick={() => onChangeSegmento(seg.id)}
-                    className={`min-h-[32px] px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      activo
-                        ? 'bg-[#111111] text-white'
-                        : 'text-[#52525B] hover:text-[#111111]'
-                    }`}
+                    className={claseSegmento(activo)}
                   >
                     {seg.id === 'economico'
                       ? 'Económico'
@@ -457,8 +461,8 @@ export default function SelectorCatalogoColombia({
         </div>
 
         {muestraContexto?.avisoTransparencia && (
-          <div className="p-2.5 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] flex items-start gap-2 text-xs text-[#52525B]">
-            <Info size={14} className="text-[#52525B] shrink-0 mt-0.5" />
+          <div className="p-3 rounded-tarjeta bg-bento border border-borde flex items-start gap-2 text-secundario text-tinta-2">
+            <Info size={16} aria-hidden="true" className="text-tinta shrink-0 mt-0.5" />
             <span>
               {muestraContexto.avisoTransparencia}. Conservas control total para ajustar cada tarifa.
             </span>
@@ -471,14 +475,14 @@ export default function SelectorCatalogoColombia({
         <div className="relative">
           <Search
             size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A]"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-tinta-2"
           />
           <input
             type="text"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar procedimiento o sinónimo (ej. blower, fade, rubber, capul, cejas)…"
-            className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-xs text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111]"
+            className="w-full pl-9 h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
           />
         </div>
 
@@ -489,12 +493,9 @@ export default function SelectorCatalogoColombia({
               <button
                 key={cat}
                 type="button"
+                aria-pressed={activa}
                 onClick={() => setCategoriaFiltro(cat)}
-                className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                  activa
-                    ? 'bg-[#111111] text-white border-[#111111]'
-                    : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:text-[#111111]'
-                }`}
+                className={`shrink-0 ${claseChipOpcion(activa)}`}
               >
                 {cat === 'TODAS' ? 'Todas las categorías' : cat}
               </button>
@@ -505,23 +506,23 @@ export default function SelectorCatalogoColombia({
 
       {/* 3. Guardarraíl de habilitación en salud REPS (solo visible cuando aplica) */}
       {tieneItemsRepsEnVertical && (
-        <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-          <div className="flex items-start gap-2 text-xs text-[#52525B]">
-            <ShieldAlert size={15} className="text-[#B45309] shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-tarjeta bg-aviso-50 space-y-2">
+          <div className="flex items-start gap-2.5 text-secundario text-aviso">
+            <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
             <div>
-              <strong className="text-[#111111]">
+              <strong className="font-semibold">
                 Procedimientos sujetos a habilitación en salud (REPS):
               </strong>{' '}
               Opciones como láser diodo, microneedling con agujas o drenaje postoperatorio permanecen
               desmarcadas por defecto. {AVISO_ALCANCE_ORIENTACION_PREVENTIVA}
             </div>
           </div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#111111] cursor-pointer pt-1">
+          <label className="min-h-[44px] flex items-center gap-2.5 text-secundario font-semibold text-tinta cursor-pointer">
             <input
               type="checkbox"
               checked={confirmacionReps}
               onChange={(e) => setConfirmacionReps(e.target.checked)}
-              className="w-4 h-4 accent-[#111111] cursor-pointer"
+              className="w-5 h-5 shrink-0 accent-tinta cursor-pointer"
             />
             <span>
               Mi establecimiento cuenta con habilitación REPS vigente y profesional en RETHUS
@@ -531,20 +532,20 @@ export default function SelectorCatalogoColombia({
       )}
 
       {/* 4. Lista de procedimientos con edición en línea */}
-      <div className="divide-y divide-[#E4E4E7] max-h-[420px] overflow-y-auto pr-1">
+      <div className="divide-y divide-borde max-h-[420px] overflow-y-auto pr-1">
         {personalizados.map((custom) => (
           <div key={custom.id} className="py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-5 h-5 rounded-md bg-[#111111] text-white flex items-center justify-center shrink-0">
-                <Check size={12} />
+              <span className="w-5 h-5 rounded-control bg-tinta text-white flex items-center justify-center shrink-0">
+                <Check size={14} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-bold text-[#111111] truncate">{custom.nombre}</div>
-                <span className="text-[11px] text-[#71717A]">Servicio propio del estudio</span>
+                <div className="text-secundario font-semibold text-tinta truncate">{custom.nombre}</div>
+                <span className="text-secundario text-tinta-2">Servicio propio del estudio</span>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-bold text-[#111111] tabular-nums">
+              <span className="text-secundario font-semibold text-tinta tabular-nums">
                 {formatearPrecioCop(custom.precioBaseCop)}
               </span>
               <button
@@ -552,7 +553,7 @@ export default function SelectorCatalogoColombia({
                 onClick={() =>
                   setPersonalizados((prev) => prev.filter((p) => p.id !== custom.id))
                 }
-                className="text-[11px] font-semibold text-[#71717A] hover:text-[#DC2626] cursor-pointer"
+                className={CLASE_BOTON_FANTASMA}
               >
                 Quitar
               </button>
@@ -577,9 +578,7 @@ export default function SelectorCatalogoColombia({
           return (
             <div
               key={proc.id}
-              className={`py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                yaExiste || bloqueadoReps ? 'opacity-55' : ''
-              }`}
+              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
             >
               <button
                 type="button"
@@ -588,53 +587,58 @@ export default function SelectorCatalogoColombia({
                 className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer disabled:cursor-not-allowed"
               >
                 <span
-                  className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center shrink-0 border transition-colors ${
+                  aria-hidden="true"
+                  className={`mt-0.5 w-5 h-5 rounded-control flex items-center justify-center shrink-0 border transition-colors ${
                     seleccionado
-                      ? 'bg-[#111111] border-[#111111] text-white'
-                      : 'bg-[#FAFAFA] border-[#E4E4E7] text-transparent'
+                      ? 'bg-tinta border-tinta text-white'
+                      : yaExiste
+                        ? 'bg-neutro border-borde text-tinta-2'
+                        : bloqueadoReps
+                          ? 'bg-bento border-borde text-transparent'
+                          : 'bg-lienzo border-borde-control text-transparent'
                   }`}
                 >
-                  <Check size={12} />
+                  <Check size={14} />
                 </span>
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs sm:text-sm font-semibold text-[#111111]">
+                    <span className="text-secundario font-semibold text-tinta">
                       {proc.nombre}
                     </span>
-                    <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                    <span className="text-secundario text-tinta-2 tabular-nums">
                       · {proc.duracion_min} min
                     </span>
                     {proc.usa_sin_bascula && proc.gramos_base_sugeridos && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] font-mono text-[10px] font-semibold text-[#52525B] tabular-nums">
+                      <ChipAire tono="neutro" icono={FlaskConical} className="font-mono tabular-nums">
                         Base {proc.gramos_base_sugeridos} {proc.unidad_base ?? 'g'}
-                      </span>
+                      </ChipAire>
                     )}
                     {yaExiste && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] text-[#52525B] text-[10px] font-bold">
+                      <ChipAire tono="neutro" icono={Check}>
                         Ya en tu menú
-                      </span>
+                      </ChipAire>
                     )}
                   </div>
 
-                  <p className="m-0 text-[11px] text-[#71717A] leading-snug">
+                  <p className="m-0 text-secundario text-tinta-2">
                     {proc.descripcion_corta}
                   </p>
 
                   {/* Badges discretos de guardarraíl solo donde aplican */}
                   {proc.veli_guardrail_action === 'allow_with_chemical_or_patch_consent' && (
-                    <span className="inline-block text-[10px] font-semibold text-[#52525B]">
+                    <span className="inline-block text-leyenda font-semibold text-tinta-2">
                       Sugerido: consentimiento químico / prueba de sensibilidad
                     </span>
                   )}
                   {proc.veli_guardrail_action ===
                     'allow_with_cosmetologist_and_invima_warning' && (
-                    <span className="inline-block text-[10px] font-semibold text-[#52525B]">
+                    <span className="inline-block text-leyenda font-semibold text-tinta-2">
                       Verificar registro NSOC / INVIMA vigente en insumos y equipos
                     </span>
                   )}
                   {requiereReps && (
-                    <span className="inline-block text-[10px] font-semibold text-[#B45309]">
+                    <span className="inline-block text-leyenda font-semibold text-aviso">
                       Requiere habilitación en salud REPS (Res. 3100/2019)
                     </span>
                   )}
@@ -642,12 +646,12 @@ export default function SelectorCatalogoColombia({
               </button>
 
               <div className="flex items-center justify-between sm:justify-end gap-2 pl-7 sm:pl-0 shrink-0">
-                <span className="text-[10px] text-[#71717A] tabular-nums">
+                <span className="text-secundario text-tinta-2 tabular-nums">
                   Ref: {formatearPrecioCop(refContextual.rangoMinCop)}–
                   {formatearPrecioCop(refContextual.rangoMaxCop)}
                 </span>
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-semibold text-[#52525B]">$</span>
+                  <span className="text-secundario font-semibold text-tinta-2">$</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -655,7 +659,7 @@ export default function SelectorCatalogoColombia({
                     value={precioMostrado.toLocaleString('es-CO')}
                     onChange={(e) => editarPrecioItem(proc.id, e.target.value)}
                     aria-label={`Tarifa base de ${proc.nombre}`}
-                    className="w-24 sm:w-28 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-right text-xs font-bold text-[#111111] tabular-nums focus:bg-white focus:border-[#111111] disabled:opacity-50"
+                    className="w-24 sm:w-28 text-right tabular-nums h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2 disabled:bg-bento disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -665,56 +669,64 @@ export default function SelectorCatalogoColombia({
       </div>
 
       {/* 5. Alta manual rápida con validador preventivo de sustancias restringidas */}
-      <div className="pt-3 border-t border-[#E4E4E7] space-y-2">
-        <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+      <div className="pt-3 border-t border-borde space-y-2">
+        <p className="m-0 text-secundario font-semibold text-tinta">
           ¿Ofreces otro servicio propio? Agrégalo
-        </span>
-        <div className="flex flex-wrap sm:flex-nowrap gap-2">
-          <input
-            type="text"
-            value={nuevoNombre}
-            onChange={(e) => {
-              setNuevoNombre(e.target.value);
-              if (errorTerminoRestringido) setErrorTerminoRestringido(null);
-            }}
-            placeholder="Nombre del servicio (ej. Hidratación con ozono)"
-            className="flex-1 min-w-[160px] min-h-[40px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-xs text-[#111111] placeholder-[#71717A] focus:bg-white focus:border-[#111111]"
-          />
-          <input
-            type="text"
-            inputMode="numeric"
-            value={nuevoPrecio}
-            onChange={(e) => {
-              const v = e.target.value.replace(/\D/g, '');
-              setNuevoPrecio(v ? Number(v).toLocaleString('es-CO') : '');
-            }}
-            placeholder="$ COP"
-            className="w-28 min-h-[40px] px-3 py-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold text-[#111111] placeholder-[#71717A] tabular-nums focus:bg-white focus:border-[#111111]"
-          />
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_9rem_auto] gap-2 sm:items-end">
+          <label className="block min-w-0">
+            <span className={CLASE_ETIQUETA_CAMPO}>Nombre del servicio</span>
+            <input
+              type="text"
+              value={nuevoNombre}
+              onChange={(e) => {
+                setNuevoNombre(e.target.value);
+                if (errorTerminoRestringido) setErrorTerminoRestringido(null);
+              }}
+              placeholder="Ej. Hidratación con ozono"
+              aria-invalid={errorTerminoRestringido ? true : undefined}
+              className={CLASE_CAMPO}
+            />
+          </label>
+          <label className="block">
+            <span className={CLASE_ETIQUETA_CAMPO}>Tarifa (COP)</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={nuevoPrecio}
+              onChange={(e) => {
+                const v = e.target.value.replace(/\D/g, '');
+                setNuevoPrecio(v ? Number(v).toLocaleString('es-CO') : '');
+              }}
+              placeholder="$ COP"
+              className={`${CLASE_CAMPO} tabular-nums`}
+            />
+          </label>
           <button
             type="button"
             onClick={agregarPersonalizado}
-            className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-[#E4E4E7] text-[#111111] text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className={CLASE_BOTON_SECUNDARIO_COMPACTO}
           >
-            <Plus size={14} /> Añadir
+            <Plus size={16} aria-hidden="true" /> Añadir
           </button>
         </div>
 
         {errorTerminoRestringido && (
           <div
             role="alert"
-            className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626] leading-relaxed"
+            className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
           >
-            {errorTerminoRestringido}
+            <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+            <span>{errorTerminoRestringido}</span>
           </div>
         )}
       </div>
 
       {/* 6. Acción directa cuando se usa en modo importación (/configuracion/precios) */}
       {modo === 'importacion' && onConfirmImport && (
-        <div className="pt-3 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-[#52525B] tabular-nums">
-            <strong className="text-[#111111]">{listaSeleccionadaFinal.length}</strong>{' '}
+        <div className="pt-3 border-t border-borde flex flex-wrap items-center justify-between gap-3">
+          <span className="text-secundario text-tinta-2 tabular-nums">
+            <strong className="text-tinta">{listaSeleccionadaFinal.length}</strong>{' '}
             {listaSeleccionadaFinal.length === 1
               ? 'procedimiento nuevo por agregar'
               : 'procedimientos nuevos por agregar'}{' '}
@@ -724,7 +736,8 @@ export default function SelectorCatalogoColombia({
             type="button"
             disabled={importando || listaSeleccionadaFinal.length === 0}
             onClick={() => onConfirmImport(listaSeleccionadaFinal)}
-            className="min-h-[42px] px-5 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors"
+            aria-disabled={importando || listaSeleccionadaFinal.length === 0}
+            className={CLASE_BOTON_PRIMARIO}
           >
             {importando
               ? 'Importando servicios…'

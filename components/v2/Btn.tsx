@@ -1,7 +1,23 @@
 'use client';
 import React from 'react';
 
-export type BtnVariant = 'primary' | 'gold' | 'dark' | 'ghost' | 'outline' | 'soft';
+/**
+ * Botón · Dirección «Aire» (DESIGN.md §5.2).
+ * - `primary`: coral, una sola acción principal por vista.
+ * - `outline`, `soft`, `gold` y `dark`: secundario blanco con `borde-control`.
+ * - `ghost`: transparente con hover neutro.
+ * - `danger`: destructivo en contorno; `dangerSolid` solo dentro del diálogo de confirmación.
+ * Deshabilitado sólido (bento + `tinta-2`), nunca con opacidad.
+ */
+export type BtnVariant =
+  | 'primary'
+  | 'gold'
+  | 'dark'
+  | 'ghost'
+  | 'outline'
+  | 'soft'
+  | 'danger'
+  | 'dangerSolid';
 export type BtnSize = 'sm' | 'md' | 'lg';
 
 interface BtnProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
@@ -13,43 +29,23 @@ interface BtnProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, '
   children?: React.ReactNode;
 }
 
-const variantStyles: Record<BtnVariant, React.CSSProperties> = {
-  primary: {
-    background: '#111111',
-    color: '#FFFFFF',
-    border: '1px solid #111111',
-  },
-  gold: {
-    background: '#F4F4F5',
-    color: '#111111',
-    border: '1px solid #E4E4E7',
-  },
-  dark: {
-    background: '#111111',
-    color: '#FFFFFF',
-    border: '1px solid #111111',
-  },
-  ghost: {
-    background: 'transparent',
-    color: '#111111',
-    border: 'none',
-  },
-  outline: {
-    background: '#FFFFFF',
-    color: '#111111',
-    border: '1px solid #E4E4E7',
-  },
-  soft: {
-    background: '#F4F4F5',
-    color: '#111111',
-    border: '1px solid #E4E4E7',
-  },
+const SECUNDARIO = 'bg-lienzo hover:bg-bento border-borde-control text-tinta font-medium';
+
+export const CLASES_VARIANTE_BTN: Record<BtnVariant, string> = {
+  primary: 'bg-coral-600 hover:bg-coral-700 border-coral-600 hover:border-coral-700 text-white',
+  gold: SECUNDARIO,
+  dark: SECUNDARIO,
+  outline: SECUNDARIO,
+  soft: SECUNDARIO,
+  ghost: 'bg-transparent hover:bg-neutro border-transparent text-tinta font-medium',
+  danger: 'bg-lienzo hover:bg-error-50 border-error text-error',
+  dangerSolid: 'bg-error border-error text-white',
 };
 
-const sizeStyles: Record<BtnSize, React.CSSProperties> = {
-  sm: { minHeight: 40, padding: '8px 14px', fontSize: 12, borderRadius: 8 },
-  md: { minHeight: 44, padding: '10px 18px', fontSize: 13, borderRadius: 8 },
-  lg: { minHeight: 48, padding: '12px 22px', fontSize: 14, borderRadius: 8 },
+const CLASES_TAMANO_BTN: Record<BtnSize, string> = {
+  sm: 'min-h-[44px] h-11 px-3.5 text-secundario font-semibold',
+  md: 'min-h-[44px] h-11 px-4 text-boton',
+  lg: 'min-h-[48px] h-12 px-5 text-boton',
 };
 
 export default function Btn({
@@ -59,32 +55,19 @@ export default function Btn({
   icon,
   iconRight,
   children,
-  style,
   disabled,
   className = '',
+  type = 'button',
   ...rest
 }: BtnProps) {
-  const v = variantStyles[variant];
-  const s = sizeStyles[size];
   return (
     <button
+      type={type}
       disabled={disabled}
-      className={`active:scale-[0.98] transition-colors hover:opacity-95 ${className}`}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        fontWeight: 600,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.5 : 1,
-        fontFamily: 'var(--font-sans)',
-        whiteSpace: 'nowrap',
-        ...v,
-        ...s,
-        width: fullWidth ? '100%' : undefined,
-        ...style,
-      }}
+      aria-disabled={disabled || undefined}
+      className={`inline-flex items-center justify-center gap-2 rounded-control border whitespace-nowrap cursor-pointer transition-colors duration-150 disabled:bg-bento disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed ${
+        CLASES_TAMANO_BTN[size]
+      } ${CLASES_VARIANTE_BTN[variant]} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
       {...rest}
     >
       {icon}

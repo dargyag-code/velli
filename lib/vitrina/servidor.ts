@@ -10,6 +10,7 @@ import {
   sanitizarPayloadVitrinaPublica,
   sanitizarVariantesProducto,
 } from './motor';
+import { esServicioVisibleEnVitrina, esVitrinaPublicaVisible } from './panel';
 import type { PublicServiceItem, PublicStorefrontData } from './tipos';
 
 export interface VitrinaConContactoServidor {
@@ -68,7 +69,7 @@ export async function cargarVitrinaServidorPorSlug(
 
   const { data: orgRow, error: orgErr } = await admin
     .from('organizations')
-    .select('id, slug, name, city, vertical, plan, whatsapp_phone')
+    .select('id, slug, name, city, vertical, plan, whatsapp_phone, feature_flags')
     .eq('slug', slugLimpio)
     .maybeSingle();
 
@@ -82,7 +83,11 @@ export async function cargarVitrinaServidorPorSlug(
     vertical: string | null;
     plan: string | null;
     whatsapp_phone: string | null;
+    feature_flags?: Record<string, unknown> | null;
   };
+  if (!esVitrinaPublicaVisible(org.feature_flags ?? null)) {
+    return null;
+  }
   const verticalEfectiva = normalizarVerticalSalon(org.vertical ?? undefined);
 
   // Intenta primero la RPC dedicada `vitrina_publica_por_slug`
@@ -108,9 +113,11 @@ export async function cargarVitrinaServidorPorSlug(
         }
       }
 
-      const serviciosReales = sanitizado.services.map((s) =>
-        enriquecerServicioPublico(s, verticalEfectiva, perfilesMap.get(s.id) ?? null)
-      );
+      const serviciosReales = sanitizado.services
+        .filter((s) => esServicioVisibleEnVitrina(perfilesMap.get(s.id) ?? null))
+        .map((s) =>
+          enriquecerServicioPublico(s, verticalEfectiva, perfilesMap.get(s.id) ?? null)
+        );
 
       return {
         storefront: {
@@ -191,7 +198,16 @@ export async function cargarVitrinaServidorPorSlug(
       publicTagline: brand.public_tagline ?? null,
       legalFooter: brand.legal_footer ?? null,
     },
-    services: (srvRows ?? []).map((s) => {
+    services: (srvRows ?? [])
+      .filter((s) => {
+        const sr = s as Record<string, unknown>;
+        const perfilExt =
+          sr.perfil_extendido && typeof sr.perfil_extendido === 'object'
+            ? (sr.perfil_extendido as Record<string, unknown>)
+            : null;
+        return esServicioVisibleEnVitrina(perfilExt);
+      })
+      .map((s) => {
       const sr = s as Record<string, unknown>;
       const id = String(sr.id);
       const name = String(sr.nombre ?? '');

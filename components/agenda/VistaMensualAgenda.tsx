@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Check } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import {
   ENCABEZADOS_SEMANA_LUNES,
   describirDiaGrilla,
@@ -10,8 +10,9 @@ import {
 } from '@/lib/agenda/vistaMensual';
 
 /**
- * Grilla calendario del mes (#07): lunes a domingo, conteo de citas por día y
- * un clic en cualquier día abre la vista diaria de esa fecha.
+ * Grilla calendario del mes · Dirección «Aire» (`DESIGN.md` §5.6):
+ * 7 columnas con bordes `1px border-borde`, hoy en círculo `bg-tinta text-white`,
+ * días fuera del mes en `bg-bento` y conteo en `text-leyenda text-tinta-2 tabular-nums`.
  */
 export default function VistaMensualAgenda({
   grilla,
@@ -30,30 +31,30 @@ export default function VistaMensualAgenda({
   return (
     <section
       aria-label={`Calendario de ${grilla.titulo}`}
-      className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden"
+      className="bg-lienzo rounded-tarjeta border border-borde overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 border-b border-[#E4E4E7]">
-        <p className="m-0 font-sans text-xs text-[#52525B] tabular-nums">
-          <span className="font-bold text-[#111111]">{grilla.titulo}:</span> {resumenMes}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 border-b border-borde">
+        <p className="m-0 font-sans text-secundario text-tinta-2 tabular-nums">
+          <span className="font-semibold text-tinta">{grilla.titulo}:</span> {resumenMes}
         </p>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[11px] text-[#52525B]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-leyenda text-tinta-2">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#F4F4F5] border border-[#E4E4E7]" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-neutro border border-borde" />
             Por atender
           </span>
-          <span className="inline-flex items-center gap-1 text-[#15803D]">
-            <Check size={12} />
+          <span className="inline-flex items-center gap-1 text-exito">
+            <CircleCheck size={13} aria-hidden="true" />
             Completadas
           </span>
-          <span className="text-[#71717A]">Sin canceladas ni no asistidas</span>
+          <span className="text-tinta-2">Sin canceladas ni no asistidas</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 bg-[#FAFAFA] border-b border-[#E4E4E7]">
+      <div className="grid grid-cols-7 bg-bento border-b border-borde">
         {ENCABEZADOS_SEMANA_LUNES.map((dia) => (
           <span
             key={dia}
-            className="py-2 text-center font-sans text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]"
+            className="py-2.5 text-center font-sans text-etiqueta text-tinta-2"
           >
             {dia}
           </span>
@@ -64,6 +65,7 @@ export default function VistaMensualAgenda({
         {dias.map((dia, indice) => {
           const ultimaColumna = indice % 7 === 6;
           const ultimaFila = indice >= totalCeldas - 7;
+          const totalCitasDia = dia.porAtender + dia.completadas;
           return (
             <button
               key={dia.fechaYmd}
@@ -71,40 +73,44 @@ export default function VistaMensualAgenda({
               onClick={() => onSeleccionarDia(dia.fechaYmd)}
               aria-label={describirDiaGrilla(dia)}
               aria-current={dia.esHoy ? 'date' : undefined}
-              className={`min-w-0 min-h-[68px] sm:min-h-[96px] p-1 sm:p-2 flex flex-col items-start gap-1 text-left font-sans border-[#E4E4E7] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#111111] ${
+              className={`min-w-0 min-h-[76px] sm:min-h-[108px] p-1.5 sm:p-2.5 flex flex-col items-start justify-between gap-1.5 text-left font-sans border-borde cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tinta ${
                 ultimaColumna ? '' : 'border-r'
               } ${ultimaFila ? '' : 'border-b'} ${
-                dia.enMes ? 'bg-white hover:bg-[#F4F4F5]' : 'bg-[#FAFAFA] hover:bg-[#F4F4F5]'
+                dia.enMes ? 'bg-lienzo hover:bg-bento' : 'bg-bento hover:bg-neutro'
               }`}
             >
               <span
-                className={`inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg text-xs font-bold tabular-nums ${
+                className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-etiqueta tabular-nums ${
                   dia.esHoy
-                    ? 'bg-[#111111] text-white'
+                    ? 'bg-tinta text-white'
                     : dia.enMes
-                      ? 'text-[#111111]'
-                      : 'text-[#71717A]'
+                      ? 'text-tinta'
+                      : 'text-tinta-2'
                 }`}
               >
                 {dia.diaMes}
               </span>
 
-              {dia.porAtender > 0 && (
-                <span className="max-w-full inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] sm:text-[11px] font-bold text-[#111111] tabular-nums leading-tight">
-                  {dia.porAtender}
-                  <span className="hidden sm:inline">&nbsp;por atender</span>
-                </span>
-              )}
-
-              {dia.completadas > 0 && (
-                <span className="max-w-full inline-flex items-center gap-0.5 px-0.5 text-[10px] sm:text-[11px] font-semibold text-[#15803D] tabular-nums leading-tight">
-                  <Check size={11} className="shrink-0" />
-                  {dia.completadas}
-                  <span className="hidden sm:inline">
-                    &nbsp;{dia.completadas === 1 ? 'completada' : 'completadas'}
+              <div className="w-full flex flex-col items-start gap-1">
+                {totalCitasDia > 0 && (
+                  <span className="text-leyenda text-tinta-2 tabular-nums leading-tight">
+                    {totalCitasDia} {totalCitasDia === 1 ? 'cita' : 'citas'}
                   </span>
-                </span>
-              )}
+                )}
+
+                {dia.porAtender > 0 && (
+                  <span className="hidden sm:inline-flex max-w-full items-center px-2 py-0.5 rounded-full bg-neutro text-leyenda font-semibold text-tinta tabular-nums leading-tight truncate">
+                    {dia.porAtender} por atender
+                  </span>
+                )}
+
+                {dia.completadas > 0 && (
+                  <span className="hidden sm:inline-flex max-w-full items-center gap-1 text-leyenda font-semibold text-exito tabular-nums leading-tight truncate">
+                    <CircleCheck size={12} aria-hidden="true" className="shrink-0" />
+                    {dia.completadas} {dia.completadas === 1 ? 'completada' : 'completadas'}
+                  </span>
+                )}
+              </div>
             </button>
           );
         })}

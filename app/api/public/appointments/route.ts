@@ -23,6 +23,7 @@ import { esUuidValido } from '@/lib/cotizador';
 import { extraerIpDesdeHeaders } from '@/lib/cotizador/whatsapp';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { esSlugVitrinaValido } from '@/lib/vitrina/motor';
+import { esServicioVisibleEnVitrina, esVitrinaPublicaVisible } from '@/lib/vitrina/panel';
 import { numeroWhatsApp } from '@/lib/whatsapp';
 
 const NO_STORE_HEADERS = {
@@ -50,12 +51,18 @@ async function cargarContextoAgendaPublica(params: {
 
   const { data: orgRow, error: orgErr } = await admin
     .from('organizations')
-    .select('id, name, whatsapp_phone')
+    .select('id, name, whatsapp_phone, feature_flags')
     .eq('slug', slugLimpio)
     .maybeSingle();
 
   if (orgErr || !orgRow) return null;
-  const org = orgRow as { id: string; name: string; whatsapp_phone: string | null };
+  const org = orgRow as {
+    id: string;
+    name: string;
+    whatsapp_phone: string | null;
+    feature_flags?: Record<string, unknown> | null;
+  };
+  if (!esVitrinaPublicaVisible(org.feature_flags ?? null)) return null;
 
   const dow = diaSemanaBogota(params.fechaYmd);
   const inicioDiaUtc = bogotaLocalToUtcDate(params.fechaYmd, '00:00').toISOString();
@@ -95,7 +102,7 @@ async function cargarContextoAgendaPublica(params: {
     params.serviceId && esUuidValido(params.serviceId)
       ? admin
           .from('servicios_salon')
-          .select('id, nombre, duracion_minutos')
+          .select('id, nombre, duracion_minutos, perfil_extendido')
           .eq('id', params.serviceId)
           .or(`organization_id.eq.${org.id},user_id.eq.${org.id}`)
           .eq('activo', true)
@@ -115,7 +122,14 @@ async function cargarContextoAgendaPublica(params: {
   }
 
   const brand = brandRow as { display_name?: string | null } | null;
-  const srv = srvRes.data as { nombre?: string; duracion_minutos?: number | null } | null;
+  const srv = srvRes.data as {
+    nombre?: string;
+    duracion_minutos?: number | null;
+    perfil_extendido?: Record<string, unknown> | null;
+  } | null;
+  if (params.serviceId && srv && !esServicioVisibleEnVitrina(srv.perfil_extendido ?? null)) {
+    return null;
+  }
 
   const specialists = (estRows ?? []).map((r) => {
     const row = r as { id: string; nombre: string };

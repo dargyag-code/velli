@@ -1,7 +1,24 @@
 'use client';
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileUp, Info, X } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  Download,
+  FileUp,
+  Info,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import ChipAire, { type TonoChipAire } from '@/components/aire/ChipAire';
+import {
+  CLASE_AVISO,
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  claseChipOpcion,
+} from '@/components/aire/clases';
 import { getAllClientas } from '@/lib/db';
 import { showToast } from '@/lib/toast';
 import { contarConPlural, todayISO } from '@/lib/utils';
@@ -42,22 +59,22 @@ const ETIQUETA_DELIMITADOR: Record<DelimitadorCsv, string> = {
   '\t': 'tabulaciones',
 };
 
-const ESTADO_FILA: Record<EstadoFilaImportacion, { etiqueta: string; clases: string }> = {
-  valida: { etiqueta: 'Lista', clases: 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/30' },
-  advertencia: {
-    etiqueta: 'Con advertencia',
-    clases: 'bg-[#FFFBEB] text-[#B45309] border-[#B45309]/30',
-  },
-  duplicada: { etiqueta: 'Duplicada', clases: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  error: { etiqueta: 'Con error', clases: 'bg-[#FEF2F2] text-[#DC2626] border-[#DC2626]/30' },
+/** Estado de cada fila: chip semántico con ícono (DESIGN.md §5.5). */
+const ESTADO_FILA: Record<
+  EstadoFilaImportacion,
+  { etiqueta: string; tono: TonoChipAire; icono: LucideIcon }
+> = {
+  valida: { etiqueta: 'Lista', tono: 'exito', icono: CircleCheck },
+  advertencia: { etiqueta: 'Con advertencia', tono: 'aviso', icono: TriangleAlert },
+  duplicada: { etiqueta: 'Duplicada', tono: 'neutro', icono: Copy },
+  error: { etiqueta: 'Con error', tono: 'error', icono: CircleAlert },
 };
 
 const MAX_FILAS_VISTA_PREVIA = 100;
 
-const CLASES_BOTON_SECUNDARIO =
-  'min-h-[44px] px-4 py-2 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] font-sans text-xs font-bold text-[#111111] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
-const CLASES_BOTON_PRIMARIO =
-  'min-h-[44px] px-5 py-2 rounded-lg bg-[#111111] hover:bg-[#27272A] border border-[#111111] font-sans text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+// La acción principal del diálogo (importar / listo) es la única coral de esta vista.
+const CLASES_BOTON_SECUNDARIO = CLASE_BOTON_SECUNDARIO_COMPACTO;
+const CLASES_BOTON_PRIMARIO = CLASE_BOTON_PRIMARIO;
 
 /**
  * Importador de clientes en CSV (#02). Solo para owner / manager: la página
@@ -286,21 +303,21 @@ export default function ImportadorClientesCsv({
   return (
     <div
       onClick={cerrar}
-      className="fixed inset-0 z-50 bg-[#111111]/45 flex items-end sm:items-center justify-center p-0 sm:p-4 fade-in"
+      className="fixed inset-0 z-50 bg-tinta/40 flex items-end sm:items-center justify-center p-0 sm:p-4 veli-fade-enter"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={tituloId}
         onClick={(evento) => evento.stopPropagation()}
-        className="w-full sm:max-w-3xl max-h-[92vh] flex flex-col bg-white rounded-t-xl sm:rounded-xl border border-[#E4E4E7]"
+        className="w-full sm:max-w-3xl max-h-[92vh] flex flex-col bg-lienzo rounded-t-hoja sm:rounded-tarjeta border border-borde"
       >
-        <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-[#E4E4E7]">
+        <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-borde">
           <div className="min-w-0">
-            <h2 id={tituloId} className="m-0 font-sans text-lg font-bold tracking-tight text-[#111111]">
+            <h2 id={tituloId} className="m-0 font-sans text-titulo-seccion text-tinta">
               Importar clientes desde CSV
             </h2>
-            <p className="m-0 mt-0.5 font-sans text-xs text-[#52525B]">
+            <p className="m-0 mt-0.5 font-sans text-secundario text-tinta-2">
               {paso === 'archivo'
                 ? 'Desde Excel o Google Sheets, sin tocar los clientes que ya tienes.'
                 : paso === 'revision'
@@ -313,19 +330,19 @@ export default function ImportadorClientesCsv({
             onClick={cerrar}
             aria-label="Cerrar"
             disabled={importando}
-            className="w-9 h-9 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+            className="w-11 h-11 -mr-2 rounded-control bg-transparent hover:bg-neutro border border-transparent text-tinta flex items-center justify-center cursor-pointer shrink-0 transition-colors disabled:bg-bento disabled:text-tinta-2 disabled:border-borde disabled:cursor-not-allowed"
           >
-            <X size={16} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5 font-sans">
           {paso === 'archivo' && (
             <>
-              <div className="rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="rounded-tarjeta border border-borde bg-bento p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="m-0 text-sm font-semibold text-[#111111]">1. Descarga la plantilla</p>
-                  <p className="m-0 mt-0.5 text-xs text-[#52525B] leading-relaxed">
+                  <p className="m-0 text-secundario font-semibold text-tinta">1. Descarga la plantilla</p>
+                  <p className="m-0 mt-0.5 text-secundario text-tinta-2">
                     Columnas: {COLUMNAS_PLANTILLA_CLIENTES.join(', ')}. Fechas en formato DD/MM/AAAA.
                     También sirve tu propio archivo: luego eliges qué columna es cada dato.
                   </p>
@@ -337,7 +354,7 @@ export default function ImportadorClientesCsv({
               </div>
 
               <div>
-                <p className="m-0 mb-2 text-sm font-semibold text-[#111111]">2. Sube tu archivo</p>
+                <p className="m-0 mb-2 text-secundario font-semibold text-tinta">2. Sube tu archivo</p>
                 <label
                   htmlFor={inputId}
                   onDragOver={(evento) => {
@@ -351,10 +368,10 @@ export default function ImportadorClientesCsv({
                     const file = evento.dataTransfer.files?.[0];
                     if (file) void leerArchivo(file);
                   }}
-                  className={`flex flex-col items-center justify-center gap-2 min-h-[150px] rounded-xl border border-dashed px-4 py-6 text-center cursor-pointer transition-colors focus-within:border-[#111111] focus-within:bg-[#F4F4F5] ${
+                  className={`flex flex-col items-center justify-center gap-2 min-h-[150px] rounded-control border border-dashed px-4 py-6 text-center cursor-pointer transition-colors focus-within:border-tinta focus-within:bg-lienzo ${
                     arrastrando
-                      ? 'border-[#111111] bg-[#F4F4F5]'
-                      : 'border-[#E4E4E7] bg-white hover:bg-[#FAFAFA]'
+                      ? 'border-tinta bg-neutro'
+                      : 'border-borde bg-lienzo hover:bg-bento'
                   }`}
                 >
                   <input
@@ -369,33 +386,33 @@ export default function ImportadorClientesCsv({
                       if (file) void leerArchivo(file);
                     }}
                   />
-                  <FileUp size={22} className="text-[#111111]" />
-                  <span className="text-sm font-semibold text-[#111111]">
+                  <FileUp size={22} className="text-tinta" />
+                  <span className="text-secundario font-semibold text-tinta">
                     {leyendo ? 'Leyendo archivo…' : 'Elige o arrastra un archivo .csv'}
                   </span>
-                  <span className="text-xs text-[#52525B]">
+                  <span className="text-secundario text-tinta-2">
                     Hasta {MAX_FILAS_IMPORTACION.toLocaleString('es-CO')} clientes y 2 MB por archivo.
                   </span>
                 </label>
                 {errorArchivo && (
                   <p
                     role="alert"
-                    className="m-0 mt-2.5 flex items-start gap-2 p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-xs text-[#DC2626] leading-relaxed"
+                    className="m-0 mt-2.5 flex items-start gap-2 p-3 rounded-tarjeta bg-error-50 border border-error text-secundario text-error"
                   >
-                    <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                    <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
                     {errorArchivo}
                   </p>
                 )}
               </div>
 
-              <ul className="m-0 p-0 list-none space-y-2 text-xs text-[#52525B] leading-relaxed">
+              <ul className="m-0 p-0 list-none space-y-2 text-secundario text-tinta-2">
                 <li className="flex gap-2">
-                  <Info size={14} className="shrink-0 mt-0.5 text-[#71717A]" />
+                  <Info size={16} aria-hidden="true" className="shrink-0 mt-0.5 text-tinta-2" />
                   Los clientes que ya tienes no se modifican: si el WhatsApp ya existe en el estudio,
                   esa fila no se importa.
                 </li>
                 <li className="flex gap-2">
-                  <Info size={14} className="shrink-0 mt-0.5 text-[#71717A]" />
+                  <Info size={16} aria-hidden="true" className="shrink-0 mt-0.5 text-tinta-2" />
                   Los clientes importados quedan con el consentimiento pendiente: lo firman en su
                   primera visita.
                 </li>
@@ -405,31 +422,31 @@ export default function ImportadorClientesCsv({
 
           {paso === 'revision' && archivo && (
             <>
-              <p className="m-0 text-xs text-[#52525B] tabular-nums">
-                <span className="font-semibold text-[#111111]">{archivo.nombre}</span> ·{' '}
+              <p className="m-0 text-secundario text-tinta-2 tabular-nums">
+                <span className="font-semibold text-tinta">{archivo.nombre}</span> ·{' '}
                 {contarConPlural(archivo.filas.length, 'fila', 'filas')} · separado por{' '}
                 {ETIQUETA_DELIMITADOR[archivo.delimitador]}
                 {archivo.codificacion === 'windows-1252' ? ' · formato CSV clásico de Excel' : ''}
               </p>
 
               <section className="space-y-2.5">
-                <h3 className="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-[#52525B]">
+                <h3 className="m-0 text-etiqueta font-semibold text-tinta-2">
                   Columnas del archivo
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {CAMPOS_IMPORTACION.map((definicion) => (
                     <label key={definicion.campo} className="block min-w-0">
                       <span className="flex items-baseline justify-between gap-2 mb-1">
-                        <span className="text-xs font-semibold text-[#111111]">
+                        <span className="text-secundario font-semibold text-tinta">
                           {definicion.etiqueta}
                           {definicion.obligatorio ? ' *' : ''}
                         </span>
-                        <span className="text-[11px] text-[#71717A] truncate">{definicion.ayuda}</span>
+                        <span className="text-leyenda text-tinta-2 truncate">{definicion.ayuda}</span>
                       </span>
                       <select
                         value={mapeo[definicion.campo] ?? ''}
                         onChange={(evento) => cambiarMapeo(definicion.campo, evento.target.value)}
-                        className="w-full min-h-[44px] bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg px-3 text-sm text-[#111111]"
+                        className="w-full h-12 sm:h-11 px-3.5 rounded-control bg-lienzo border border-borde-control text-cuerpo text-tinta placeholder:text-tinta-2"
                       >
                         <option value="">No importar</option>
                         {archivo.encabezados.map((encabezado, indice) => (
@@ -442,11 +459,8 @@ export default function ImportadorClientesCsv({
                   ))}
                 </div>
                 {mapeo.nombre === undefined && (
-                  <p
-                    role="alert"
-                    className="m-0 flex items-start gap-2 p-3 rounded-lg bg-[#FFFBEB] border border-[#B45309]/30 text-xs text-[#B45309]"
-                  >
-                    <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <p role="alert" className={`m-0 ${CLASE_AVISO}`}>
+                    <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
                     Elige la columna del nombre para continuar.
                   </p>
                 )}
@@ -461,11 +475,7 @@ export default function ImportadorClientesCsv({
                         type="button"
                         onClick={() => setFiltro(opcion.clave)}
                         aria-pressed={filtro === opcion.clave}
-                        className={`min-h-[36px] px-3 rounded-lg border text-xs font-bold tabular-nums cursor-pointer transition-colors ${
-                          filtro === opcion.clave
-                            ? 'bg-[#111111] text-white border-[#111111]'
-                            : 'bg-white text-[#52525B] border-[#E4E4E7] hover:bg-[#F4F4F5]'
-                        }`}
+                        className={`tabular-nums ${claseChipOpcion(filtro === opcion.clave)}`}
                       >
                         {opcion.etiqueta} · {opcion.conteo.toLocaleString('es-CO')}
                       </button>
@@ -473,11 +483,11 @@ export default function ImportadorClientesCsv({
                   </div>
 
                   {filasVisibles.length === 0 ? (
-                    <p className="m-0 p-4 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] text-xs text-[#52525B] text-center">
+                    <p className="m-0 p-4 rounded-tarjeta border border-borde bg-bento text-secundario text-tinta-2 text-center">
                       Ninguna fila en este grupo.
                     </p>
                   ) : (
-                    <ul className="m-0 p-0 list-none rounded-xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] overflow-hidden">
+                    <ul className="m-0 p-0 list-none rounded-control border border-borde divide-y divide-borde overflow-hidden">
                       {filasVisibles.map((fila) => {
                         const crudos = valoresFilas[fila.numeroFila - 2] ?? {};
                         const nombre =
@@ -487,13 +497,13 @@ export default function ImportadorClientesCsv({
                         const telefono = fila.cliente?.telefono ?? crudos.whatsapp?.trim();
                         const estado = ESTADO_FILA[fila.estado];
                         return (
-                          <li key={fila.numeroFila} className="px-4 py-3 bg-white space-y-1">
+                          <li key={fila.numeroFila} className="px-4 py-3 bg-lienzo space-y-1">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="m-0 text-sm font-semibold text-[#111111] truncate">
+                                <p className="m-0 text-secundario font-semibold text-tinta truncate">
                                   {nombre}
                                 </p>
-                                <p className="m-0 text-xs text-[#52525B] tabular-nums truncate">
+                                <p className="m-0 text-secundario text-tinta-2 tabular-nums truncate">
                                   Fila {fila.numeroFila}
                                   {telefono ? ` · ${telefono}` : ''}
                                   {fila.cliente && fila.cliente.edad > 0
@@ -501,19 +511,17 @@ export default function ImportadorClientesCsv({
                                     : ''}
                                 </p>
                               </div>
-                              <span
-                                className={`shrink-0 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${estado.clases}`}
-                              >
+                              <ChipAire tono={estado.tono} icono={estado.icono}>
                                 {estado.etiqueta}
-                              </span>
+                              </ChipAire>
                             </div>
                             {fila.mensajes.length > 0 && (
-                              <p className="m-0 text-xs text-[#52525B] leading-relaxed">
+                              <p className="m-0 text-secundario text-tinta-2">
                                 {fila.mensajes.join(' · ')}
                               </p>
                             )}
                             {fila.cliente?.notas && (
-                              <p className="m-0 text-xs text-[#71717A] truncate">
+                              <p className="m-0 text-secundario text-tinta-2 truncate">
                                 Notas: {fila.cliente.notas}
                               </p>
                             )}
@@ -523,14 +531,14 @@ export default function ImportadorClientesCsv({
                     </ul>
                   )}
                   {totalFiltradas > filasVisibles.length && (
-                    <p className="m-0 text-xs text-[#71717A] tabular-nums">
+                    <p className="m-0 text-secundario text-tinta-2 tabular-nums">
                       Mostrando {filasVisibles.length.toLocaleString('es-CO')} de{' '}
                       {totalFiltradas.toLocaleString('es-CO')} filas.
                     </p>
                   )}
                 </section>
               ) : (
-                <div className="skeleton-shimmer h-24 rounded-xl" aria-busy="true" />
+                <div className="skeleton-shimmer h-24 rounded-control" aria-busy="true" />
               )}
             </>
           )}
@@ -538,26 +546,26 @@ export default function ImportadorClientesCsv({
           {paso === 'resultado' && resultado && (
             <div className="text-center py-4 space-y-3">
               <div
-                className={`w-12 h-12 rounded-xl mx-auto flex items-center justify-center border ${
+                className={`w-12 h-12 rounded-control mx-auto flex items-center justify-center border ${
                   resultado.insertados > 0
-                    ? 'bg-[#F0FDF4] border-[#15803D]/25 text-[#15803D]'
-                    : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#52525B]'
+                    ? 'bg-exito-50 border-exito text-exito'
+                    : 'bg-neutro border-borde text-tinta-2'
                 }`}
               >
-                <CheckCircle2 size={22} />
+                <CircleCheck size={22} aria-hidden="true" />
               </div>
-              <h3 className="m-0 text-lg font-bold text-[#111111] tabular-nums">
+              <h3 className="m-0 text-cifra-kpi text-tinta tabular-nums sm:text-cifra-kpi-escritorio">
                 {resultado.insertados > 0
                   ? `Se importaron ${contarConPlural(resultado.insertados, 'cliente', 'clientes')}`
                   : 'No se importó ningún cliente'}
               </h3>
               {omitidas(resultado.resumen) && (
-                <p className="m-0 text-sm text-[#52525B] tabular-nums">
+                <p className="m-0 text-secundario text-tinta-2 tabular-nums">
                   No se importaron: {omitidas(resultado.resumen)}.
                 </p>
               )}
               {resultado.insertados > 0 && (
-                <p className="m-0 max-w-md mx-auto text-xs text-[#52525B] leading-relaxed">
+                <p className="m-0 max-w-md mx-auto text-secundario text-tinta-2">
                   Su consentimiento queda pendiente: cada cliente firma sus autorizaciones en su
                   primera visita.
                 </p>
@@ -566,7 +574,7 @@ export default function ImportadorClientesCsv({
           )}
         </div>
 
-        <div className="px-5 sm:px-6 py-4 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2 pb-safe">
+        <div className="px-5 sm:px-6 py-4 border-t border-borde flex flex-wrap items-center justify-between gap-2 pb-safe">
           {paso === 'archivo' && (
             <button type="button" onClick={cerrar} className={`${CLASES_BOTON_SECUNDARIO} ml-auto`}>
               Cancelar
@@ -585,7 +593,7 @@ export default function ImportadorClientesCsv({
               </button>
               <div className="flex flex-wrap items-center justify-end gap-3 ml-auto">
                 {resumen && omitidas(resumen) && (
-                  <span className="text-xs text-[#71717A] tabular-nums">
+                  <span className="text-secundario text-tinta-2 tabular-nums">
                     No se importarán: {omitidas(resumen)}
                   </span>
                 )}

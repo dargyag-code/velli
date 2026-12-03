@@ -1,24 +1,26 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  ArrowUpRight,
   BarChart3,
   Calendar,
-  ExternalLink,
+  ChevronLeft,
+  CircleUserRound,
   Flower2,
   Gem,
   LayoutGrid,
-  PanelLeftClose,
+  MoreHorizontal,
   PanelLeftOpen,
   Scissors,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   Store,
   Users,
   Wand2,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   normalizarVerticalSalon,
@@ -26,10 +28,14 @@ import {
   type VerticalSalon,
 } from '@/lib/flags/verticales';
 import {
-  ETIQUETA_WORKSPACE_EN_CARGA,
+  agruparTabsNavegacion,
+  esRutaDelDrawerMas,
   mostrarAccesoPlanesPorRol,
-  obtenerEtiquetaWorkspace,
+  obtenerAccesosDrawerMas,
+  obtenerEtiquetaAccesoCuenta,
+  obtenerRanurasBarraMovil,
   obtenerTabsNavegacionPorRol,
+  type ClaveRanuraBarraMovil,
   type MainNavTabItem,
   type OrgRole,
 } from '@/lib/organizations';
@@ -38,6 +44,9 @@ import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscrip
 import { insigniaPlanSidebar } from '@/lib/subscription/plans';
 import { obtenerOrganizacionActivaPanel } from '@/lib/vitrina';
 import SubscriptionBanner from '@/components/subscription/SubscriptionBanner';
+import DrawerMas from '@/components/v2/DrawerMas';
+import InsigniaPlanEstudio from '@/components/v2/InsigniaPlanEstudio';
+import { VeliMarcaCompacta, VeliWordmark } from '@/components/v2/VeliWordmark';
 
 import {
   HEADER_CACHE_CLEARED_EVENT,
@@ -51,6 +60,10 @@ export {
   leerCacheOrganizacionHeader,
   limpiarCacheOrganizacionHeader,
 };
+
+// El logo vive en VeliWordmark.tsx; se reexporta aquí porque login, páginas
+// legales, Unirse y Configuración lo importan desde este módulo.
+export { VeliLogoMark } from '@/components/v2/VeliWordmark';
 
 export type NombreIconoWorkspaceVertical = 'Scissors' | 'Gem' | 'Flower2' | 'Wand2';
 
@@ -74,46 +87,7 @@ export function obtenerIconoWorkspacePorVertical(
   return Scissors;
 }
 
-export function VeliLogoMark({
-  collapsed = false,
-  size = 28,
-}: {
-  collapsed?: boolean;
-  size?: number;
-}) {
-  return (
-    <span className="inline-flex items-center gap-2.5 select-none">
-      <span
-        className="rounded-lg bg-[#111111] text-white flex items-center justify-center shrink-0"
-        style={{ width: `${size}px`, height: `${size}px` }}
-      >
-        <svg
-          width={Math.round(size * 0.58)}
-          height={Math.round(size * 0.58)}
-          viewBox="0 0 20 20"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-        >
-          <path
-            d="M3.2 3.8H6.7L10 12.6L13.3 3.8H16.8L11.6 16.4H8.4L3.2 3.8Z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      </span>
-      {!collapsed && (
-        <span className="text-lg font-bold tracking-tight text-[#111111] leading-none">
-          Veli
-        </span>
-      )}
-    </span>
-  );
-}
-
-const TAB_ICONS: Record<
-  MainNavTabItem['key'],
-  React.ComponentType<{ size?: number; className?: string }>
-> = {
+const TAB_ICONS: Record<MainNavTabItem['key'], LucideIcon> = {
   workspace: Scissors,
   agenda: Calendar,
   clientas: Users,
@@ -121,6 +95,17 @@ const TAB_ICONS: Record<
   reportes: BarChart3,
   calibracion: SlidersHorizontal,
 };
+
+const ICONOS_RANURA: Record<Exclude<ClaveRanuraBarraMovil, 'workspace'>, LucideIcon> = {
+  agenda: Calendar,
+  clientas: Users,
+  reportes: BarChart3,
+  cuenta: CircleUserRound,
+  mas: MoreHorizontal,
+};
+
+const FOCO_VISIBLE =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta';
 
 export interface VelvetTopHeaderProps {
   nombreSalon?: string;
@@ -137,20 +122,32 @@ export interface VelvetTopHeaderProps {
    * trabajo se llama "Atención" a secas y usa un ícono neutro.
    */
   verticalesActivasOrganizacion?: readonly VerticalSalon[] | null;
+  /**
+   * Si la pantalla actual ya tiene su propia acción coral primaria (p. ej.
+   * Agenda → «Nueva cita»), «Abrir atención» pasa a estilo secundario para
+   * mantener una sola acción coral por vista (`DESIGN.md` §5.1).
+   */
+  accionPrimariaEnPagina?: boolean;
 }
 
+/**
+ * Shell autenticado de Veli · Dirección «Aire» (DESIGN.md §5.1): sidebar de
+ * escritorio (240px en bento con borde derecho de 1px, recogible a 72px),
+ * cabecera blanca de 56px con «Mi vitrina ↗» y «Abrir atención», barra
+ * inferior móvil de 56px + área segura y Drawer «Más» estilo menú de Notion.
+ */
 export default function VelvetTopHeader({
   nombreSalon: nombreProp,
   ciudadSalon: ciudadProp,
   rolOrganizacion: rolProp,
   verticalOrganizacion: verticalProp,
   verticalesActivasOrganizacion: verticalesProp,
+  accionPrimariaEnPagina,
 }: VelvetTopHeaderProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [nombreLocal, setNombreLocal] = useState('Mi estudio');
   const [ciudadLocal, setCiudadLocal] = useState('Colombia');
-  const [esProPlus, setEsProPlus] = useState(false);
   const [subLocal, setSubLocal] = useState<SuscripcionEfectiva | null>(null);
   const cacheInicial = leerCacheOrganizacionHeader();
   const [slugLocal, setSlugLocal] = useState<string | null>(
@@ -166,12 +163,22 @@ export default function VelvetTopHeader({
     verticalesProp ?? cacheInicial.verticalesActivas
   );
 
+  // Drawer «Más»: se guarda la ruta en la que se abrió; al navegar a otra
+  // ruta queda cerrado sin necesidad de un efecto.
+  const [drawerAbiertoEn, setDrawerAbiertoEn] = useState<string | null>(null);
+  const masAbierto = drawerAbiertoEn !== null && drawerAbiertoEn === pathname;
+  const botonMasRef = useRef<HTMLButtonElement>(null);
+  const idDrawerMas = useId();
+  const cerrarMas = useCallback((devolverFoco: boolean) => {
+    setDrawerAbiertoEn(null);
+    if (devolverFoco) botonMasRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleCleared = () => {
       setNombreLocal('Mi estudio');
       setCiudadLocal('Colombia');
-      setEsProPlus(false);
       setSubLocal(null);
       setSlugLocal(null);
       setRolLocal(rolProp ?? undefined);
@@ -278,10 +285,7 @@ export default function VelvetTopHeader({
         }
         if (!org?.city?.trim() && prof.ciudad?.trim()) setCiudadLocal(prof.ciudad.trim());
       }
-      if (sub) {
-        setSubLocal(sub);
-        setEsProPlus(sub.plan === 'pro_ia');
-      }
+      if (sub) setSubLocal(sub);
     });
     return () => {
       cancelado = true;
@@ -315,9 +319,6 @@ export default function VelvetTopHeader({
   const esHibrido =
     !verticalPendiente &&
     normalizarVerticalesActivas(verticalEfectiva, verticalesEfectivas).length > 1;
-  const etiquetaWorkspace = verticalPendiente
-    ? ETIQUETA_WORKSPACE_EN_CARGA
-    : obtenerEtiquetaWorkspace(verticalEfectiva, verticalesEfectivas);
   // Salón híbrido (#24): ícono neutro, igual que mientras carga.
   const WorkspaceVerticalIcon =
     verticalPendiente || esHibrido ? LayoutGrid : obtenerIconoWorkspacePorVertical(verticalEfectiva);
@@ -326,13 +327,20 @@ export default function VelvetTopHeader({
     verticalEfectiva,
     verticalesEfectivas
   );
+  const gruposNavegacion = agruparTabsNavegacion(tabsVisibles);
+  const ranurasMovil = obtenerRanurasBarraMovil(rolEfectivo);
   const mostrarPlanes = mostrarAccesoPlanesPorRol(rolEfectivo);
   const insigniaPlan = insigniaPlanSidebar(subLocal);
+  const insigniaVisible = mostrarPlanes && insigniaPlan ? insigniaPlan : null;
+  const etiquetaCuenta = obtenerEtiquetaAccesoCuenta(rolEfectivo);
+  const IconoCuenta = rolEfectivo === 'specialist' ? CircleUserRound : Settings;
 
   const isTabActive = (href: string) => {
     if (href === '/') return pathname === '/';
     return pathname === href || pathname.startsWith(`${href}/`);
   };
+  // Configuración absorbe Planes: el pie queda activo en ambas rutas.
+  const cuentaActiva = pathname === '/configuracion' || isTabActive('/planes');
 
   const hrefVitrinaRapida = slugLocal ? `/s/${slugLocal}` : '/vitrina';
   const mostrarAccesoVitrinaTop =
@@ -342,183 +350,181 @@ export default function VelvetTopHeader({
     mostrarPlanes &&
     (rolEfectivo === 'owner' || rolEfectivo === 'manager' || rolEfectivo === null);
 
+  const iconoRanura = (key: ClaveRanuraBarraMovil): React.ComponentType<{ size?: number; className?: string }> =>
+    key === 'workspace' ? WorkspaceVerticalIcon : ICONOS_RANURA[key];
+
+  const ranuraActiva = (key: ClaveRanuraBarraMovil, href: string | null): boolean => {
+    // Con el Drawer abierto solo «Más» queda resaltado.
+    if (masAbierto) return key === 'mas';
+    if (key === 'mas') return esRutaDelDrawerMas(pathname);
+    if (key === 'cuenta') return isTabActive('/configuracion') || isTabActive('/planes');
+    return href ? isTabActive(href) : false;
+  };
+
+  // Regla de una sola acción coral por vista (`DESIGN.md` §5.1): en pantallas
+  // con su propia acción primaria en coral (como Agenda → «Nueva cita» o el
+  // espacio de Atención), el botón global de la cabecera pasa a secundario.
+  const vistaConAccionCoralPropia =
+    accionPrimariaEnPagina ?? (pathname === '/' || isTabActive('/agenda'));
+
+  const claseItemSidebar = (activo: boolean) =>
+    `group h-10 min-h-[40px] flex items-center rounded-control ${
+      collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+    } text-secundario no-underline transition-colors ${FOCO_VISIBLE} ${
+      activo
+        ? 'bg-neutro text-tinta font-semibold'
+        : 'text-tinta-2 hover:bg-neutro hover:text-tinta font-medium'
+    }`;
+
   return (
     <>
-      {/* ── SIDEBAR IZQUIERDO BLANCO COLAPSABLE (240px / 72px · Desktop) ── */}
+      {/* ── SIDEBAR DE ESCRITORIO (240px / 72px recogido) ───────────────── */}
       <aside
         aria-label="Menú lateral"
-        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col justify-between bg-white border-r border-[#E4E4E7] transition-[width] duration-150 ${
-          collapsed ? 'w-[72px]' : 'w-[240px]'
+        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col bg-bento border-r border-borde pt-5 pb-4 transition-[width] duration-150 ${
+          collapsed ? 'w-[72px] px-3' : 'w-[240px] px-3.5'
         }`}
       >
-        <div className="p-3.5 space-y-4">
-          <div
-            className={`h-10 flex items-center ${
-              collapsed ? 'justify-center' : 'justify-between px-1.5'
+        <div className="flex-1 min-h-0 overflow-y-auto v-noscroll flex flex-col gap-3">
+          <Link
+            href="/"
+            className={`no-underline rounded-control ${FOCO_VISIBLE} ${
+              collapsed ? 'self-center' : 'self-start px-1'
             }`}
           >
-            <Link href="/" className="no-underline">
-              <VeliLogoMark collapsed={collapsed} size={28} />
-            </Link>
-            {!collapsed && mostrarPlanes && insigniaPlan && (
-              <span
-                title={
-                  insigniaPlan.tono === 'plan'
-                    ? `Plan ${insigniaPlan.texto}`
-                    : insigniaPlan.texto.startsWith('Prueba')
-                      ? 'Prueba gratuita: días restantes'
-                      : undefined
-                }
-                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums whitespace-nowrap ${
-                  insigniaPlan.tono === 'plan'
-                    ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#52525B]'
-                    : insigniaPlan.tono === 'prueba'
-                      ? 'bg-white border-dashed border-[#E4E4E7] text-[#111111]'
-                      : 'bg-[#FFFBEB] border-[#B45309]/30 text-[#B45309]'
-                }`}
-              >
-                {insigniaPlan.texto}
-              </span>
-            )}
-          </div>
+            {collapsed ? <VeliMarcaCompacta size={36} /> : <VeliWordmark size={26} />}
+          </Link>
 
           {!collapsed && (
-            <div className="px-3 py-2.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7]">
-              <div className="text-xs font-semibold text-[#111111] truncate">
+            <div className="rounded-tarjeta bg-lienzo border border-borde p-3 flex flex-col items-start gap-0.5">
+              <span className="block w-full text-secundario font-semibold text-tinta truncate">
                 {nombreEfectivo}
-              </div>
-              <div className="text-[11px] text-[#71717A] truncate mt-0.5">
+              </span>
+              <span className="block w-full text-leyenda text-tinta-2 truncate">
                 {ciudadEfectiva}
-              </div>
+              </span>
+              {mostrarPlanes && insigniaPlan && (
+                <InsigniaPlanEstudio insignia={insigniaPlan} className="mt-1.5" />
+              )}
             </div>
           )}
 
-          <nav aria-label="Navegación principal" className="space-y-1">
-            {tabsVisibles.map((tab) => {
-              const Icon = tab.key === 'workspace' ? WorkspaceVerticalIcon : TAB_ICONS[tab.key];
-              const active = isTabActive(tab.href);
-              return (
-                <Link
-                  key={tab.key}
-                  href={tab.href}
-                  title={collapsed ? tab.label : undefined}
-                  className={`relative h-10 rounded-lg flex items-center ${
-                    collapsed ? 'justify-center px-0' : 'gap-3 px-3'
-                  } text-xs no-underline transition-colors ${
-                    active
-                      ? 'bg-[#F4F4F5] text-[#111111] font-semibold'
-                      : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111] font-medium'
-                  }`}
-                >
-                  {active && (
-                    <span className="absolute left-0 top-2 bottom-2 w-[2px] rounded-r bg-[#111111]" />
-                  )}
-                  <Icon
-                    size={17}
-                    className={
-                      active ? 'text-[#111111] shrink-0' : 'text-[#71717A] shrink-0'
-                    }
-                  />
-                  {!collapsed && <span className="truncate">{tab.label}</span>}
-                </Link>
-              );
-            })}
+          <nav aria-label="Navegación principal" className="flex flex-col gap-3">
+            {gruposNavegacion.map((grupo, indice) => (
+              <div key={grupo.grupo} className="flex flex-col gap-1">
+                {collapsed ? (
+                  indice > 0 && <span aria-hidden="true" className="mx-auto my-1 h-px w-6 bg-borde" />
+                ) : (
+                  <span className="px-2.5 pt-1 pb-0.5 text-leyenda text-tinta-2">
+                    {grupo.etiqueta}
+                  </span>
+                )}
+                {grupo.tabs.map((tab) => {
+                  const Icon = tab.key === 'workspace' ? WorkspaceVerticalIcon : TAB_ICONS[tab.key];
+                  const active = isTabActive(tab.href);
+                  return (
+                    <Link
+                      key={tab.key}
+                      href={tab.href}
+                      title={collapsed ? tab.label : undefined}
+                      aria-current={active ? 'page' : undefined}
+                      className={claseItemSidebar(active)}
+                    >
+                      <Icon
+                        size={18}
+                        className={
+                          active
+                            ? 'text-coral shrink-0'
+                            : 'text-tinta-2 group-hover:text-tinta shrink-0 transition-colors'
+                        }
+                      />
+                      {!collapsed && <span className="truncate">{tab.label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 
-        <div className="p-3 border-t border-[#E4E4E7] space-y-1">
-          {mostrarPlanes && (
-            <Link
-              href="/planes"
-              title={collapsed ? 'Planes y suscripción' : undefined}
-              className={`h-9 rounded-lg flex items-center ${
-                collapsed ? 'justify-center px-0' : 'justify-between px-3'
-              } text-xs no-underline transition-colors ${
-                pathname.startsWith('/planes')
-                  ? 'bg-[#F4F4F5] text-[#111111] font-semibold'
-                  : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111] font-medium'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5 truncate">
-                <Sparkles size={16} className="text-[#71717A] shrink-0" />
-                {!collapsed && <span>{esProPlus ? 'Plan Corporativo' : 'Planes'}</span>}
-              </span>
-            </Link>
-          )}
-
+        <div className="pt-3 border-t border-borde flex flex-col gap-1.5">
           <Link
             href="/configuracion"
-            title={collapsed ? 'Configuración' : undefined}
-            className={`h-9 rounded-lg flex items-center ${
-              collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
-            } text-xs no-underline transition-colors ${
-              pathname === '/configuracion'
-                ? 'bg-[#F4F4F5] text-[#111111] font-semibold'
-                : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111] font-medium'
-            }`}
+            title={collapsed ? etiquetaCuenta : undefined}
+            aria-current={cuentaActiva ? 'page' : undefined}
+            className={claseItemSidebar(cuentaActiva)}
           >
-            <Settings size={16} className="text-[#71717A] shrink-0" />
-            {!collapsed && <span>Configuración</span>}
+            <IconoCuenta
+              size={18}
+              className={
+                cuentaActiva
+                  ? 'text-coral shrink-0'
+                  : 'text-tinta-2 group-hover:text-tinta shrink-0 transition-colors'
+              }
+            />
+            {!collapsed && <span className="truncate">{etiquetaCuenta}</span>}
           </Link>
 
           <button
             type="button"
             onClick={toggleCollapsed}
-            className={`w-full h-9 rounded-lg flex items-center ${
-              collapsed ? 'justify-center px-0' : 'justify-between px-3'
-            } text-xs font-medium text-[#71717A] hover:bg-[#F4F4F5] hover:text-[#111111] bg-transparent border-0 cursor-pointer transition-colors`}
-            title={collapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
+            title={collapsed ? 'Expandir menú' : 'Recoger menú'}
+            aria-label={collapsed ? 'Expandir menú' : 'Recoger menú'}
+            className={`h-9 rounded-control flex items-center ${
+              collapsed ? 'justify-center' : 'gap-1.5 px-2.5'
+            } bg-transparent border-0 text-leyenda text-tinta-2 hover:bg-neutro hover:text-tinta cursor-pointer transition-colors ${FOCO_VISIBLE}`}
           >
-            {!collapsed && <span>Recoger menú</span>}
-            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            {collapsed ? (
+              <PanelLeftOpen size={16} aria-hidden />
+            ) : (
+              <>
+                <span>Recoger menú</span>
+                <ChevronLeft size={14} aria-hidden />
+              </>
+            )}
           </button>
         </div>
       </aside>
 
-      {/* ── TOP BAR BLANCA (56px) ────────────────────────────────────────── */}
-      <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#E4E4E7] px-4 lg:px-8 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <Link href="/" className="lg:hidden no-underline shrink-0">
-            <VeliLogoMark size={26} />
+      {/* ── CABECERA (56px escritorio y móvil · DESIGN.md §5.1) ────────── */}
+      <header className="sticky top-0 z-30 h-14 bg-lienzo border-b border-borde px-4 lg:px-8 flex items-center justify-between lg:justify-end gap-3">
+        <div className="lg:hidden flex items-center gap-2.5 min-w-0">
+          <Link href="/" className={`no-underline shrink-0 rounded-control ${FOCO_VISIBLE}`}>
+            <VeliWordmark size={23} />
           </Link>
-          <span className="lg:hidden h-4 w-px bg-[#E4E4E7] shrink-0" />
-          <div className="min-w-0">
-            <span className="text-xs sm:text-sm font-semibold text-[#111111] truncate block sm:inline">
-              {nombreEfectivo}
-            </span>
-            <span className="hidden sm:inline text-[#E4E4E7] mx-2">·</span>
-            <span className="hidden sm:inline text-xs text-[#71717A] truncate">
-              {ciudadEfectiva}
-            </span>
-          </div>
+          <span className="text-secundario text-tinta-2 truncate">{nombreEfectivo}</span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {mostrarAccesoVitrinaTop && (
             <Link
               href={hrefVitrinaRapida}
               target={slugLocal ? '_blank' : undefined}
               rel={slugLocal ? 'noopener noreferrer' : undefined}
-              className="h-9 px-3 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 no-underline transition-colors"
+              className={`h-10 px-3.5 inline-flex items-center gap-1.5 rounded-control bg-lienzo hover:bg-bento border border-borde-control text-secundario font-medium text-tinta no-underline transition-colors ${FOCO_VISIBLE}`}
             >
               <span>Mi vitrina</span>
-              <ExternalLink size={13} className="text-[#52525B]" />
+              <ArrowUpRight size={15} aria-hidden />
             </Link>
           )}
 
           <Link
             href={pathname === '/' ? '/agenda' : '/'}
-            className="h-9 px-3.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white text-xs font-semibold inline-flex items-center gap-1.5 no-underline transition-colors"
+            className={`hidden lg:inline-flex h-10 px-4 items-center gap-2 rounded-control no-underline transition-colors ${FOCO_VISIBLE} ${
+              vistaConAccionCoralPropia
+                ? 'bg-lienzo hover:bg-bento border border-borde-control text-tinta text-secundario font-semibold'
+                : 'bg-coral-600 hover:bg-coral-700 text-white text-boton'
+            }`}
           >
             {pathname === '/' ? (
               <>
-                <Calendar size={14} />
+                <Calendar size={16} aria-hidden />
                 <span>Agenda</span>
               </>
             ) : (
               <>
-                <WorkspaceVerticalIcon size={14} />
-                <span>{etiquetaWorkspace.accionAbrir}</span>
+                <WorkspaceVerticalIcon size={16} />
+                <span>Abrir atención</span>
               </>
             )}
           </Link>
@@ -527,42 +533,69 @@ export default function VelvetTopHeader({
 
       {mostrarBannerSuscripcion && <SubscriptionBanner suscripcion={subLocal} />}
 
-      {/* ── BARRA INFERIOR LIMPIA MÓVIL (390px) ──────────────────────────── */}
+      {/* ── DRAWER «MÁS» (bottom sheet móvil) ───────────────────────────── */}
+      {masAbierto && (
+        <DrawerMas
+          id={idDrawerMas}
+          nombreEstudio={nombreEfectivo}
+          insignia={insigniaVisible}
+          accesos={obtenerAccesosDrawerMas(slugLocal)}
+          onCerrar={cerrarMas}
+        />
+      )}
+
+      {/* ── BARRA INFERIOR MÓVIL (56px + safe-area · 5 o 4 ranuras) ─────── */}
       <nav
         aria-label="Navegación móvil"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-white border-t border-[#E4E4E7] px-1.5 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-lienzo border-t border-borde px-1 pb-[env(safe-area-inset-bottom)] flex items-stretch"
       >
-        {tabsVisibles.slice(0, 5).map((tab) => {
-          const Icon = tab.key === 'workspace' ? WorkspaceVerticalIcon : TAB_ICONS[tab.key];
-          const active = isTabActive(tab.href);
+        {ranurasMovil.map((ranura) => {
+          const Icon = iconoRanura(ranura.key);
+          const activa = ranuraActiva(ranura.key, ranura.href);
+          const clase = `flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-1 no-underline bg-transparent border-0 cursor-pointer transition-colors ${FOCO_VISIBLE} ${
+            activa ? 'text-tinta font-semibold' : 'text-tinta-2 hover:text-tinta font-medium'
+          }`;
+          const contenido = (
+            <>
+              <Icon size={20} className={activa ? 'text-coral' : 'text-tinta-2'} />
+              <span
+                className={`text-[11px] leading-none truncate max-w-full px-0.5 ${
+                  activa ? 'text-tinta font-semibold' : 'text-tinta-2'
+                }`}
+              >
+                {ranura.label}
+              </span>
+            </>
+          );
+          if (ranura.href === null) {
+            return (
+              <button
+                key={ranura.key}
+                ref={botonMasRef}
+                type="button"
+                data-ranura={ranura.key}
+                aria-haspopup="dialog"
+                aria-expanded={masAbierto}
+                aria-controls={masAbierto ? idDrawerMas : undefined}
+                onClick={() => (masAbierto ? cerrarMas(false) : setDrawerAbiertoEn(pathname))}
+                className={clase}
+              >
+                {contenido}
+              </button>
+            );
+          }
           return (
             <Link
-              key={tab.key}
-              href={tab.href}
-              className={`flex-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 no-underline transition-colors ${
-                active
-                  ? 'text-[#111111] font-semibold'
-                  : 'text-[#71717A] font-medium'
-              }`}
+              key={ranura.key}
+              href={ranura.href}
+              data-ranura={ranura.key}
+              aria-current={activa ? 'page' : undefined}
+              className={clase}
             >
-              <Icon size={17} />
-              <span className="text-[10px] leading-none truncate max-w-[64px]">
-                {tab.shortLabel}
-              </span>
+              {contenido}
             </Link>
           );
         })}
-        <Link
-          href="/configuracion"
-          className={`flex-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 no-underline transition-colors ${
-            pathname === '/configuracion'
-              ? 'text-[#111111] font-semibold'
-              : 'text-[#71717A] font-medium'
-          }`}
-        >
-          <Settings size={17} />
-          <span className="text-[10px] leading-none">Ajustes</span>
-        </Link>
       </nav>
     </>
   );

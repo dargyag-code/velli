@@ -737,7 +737,7 @@ describe('Paso 5 · #26: duración estimada vs. real en /reportes', () => {
     expect(html).toContain('(+14%)');
     expect(html).toContain('90 → 120 min');
     expect(html).toContain('igual al estimado');
-    expect(html).toContain('text-[#B45309]');
+    expect(html).toContain('text-aviso');
   });
 });
 
@@ -1802,7 +1802,7 @@ describe('Paso 5 · #02: seguridad, dependencias y conexión de la interfaz', ()
     );
     expect(precios.match(/\{puedeImportarCatalogo && \(/g)).toHaveLength(2);
     expect(precios).toContain('{puedeImportarCatalogo && organizacionId && (');
-    expect(precios.match(/<FileUp size=\{13\} \/> Importar CSV/g)).toHaveLength(2);
+    expect(precios.match(/<FileUp size=\{16\} aria-hidden="true" \/> Importar CSV/g)).toHaveLength(2);
     expect(precios).toContain("setImportadorCsv('servicios')");
     expect(precios).toContain("setImportadorCsv('insumos')");
     expect(precios).toContain('<ImportadorServiciosCsv');

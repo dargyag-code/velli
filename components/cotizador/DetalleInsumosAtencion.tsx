@@ -2,7 +2,13 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Clock, Plus, X } from 'lucide-react';
+import { Clock, Plus, TriangleAlert, X } from 'lucide-react';
+import {
+  CLASE_BOTON_FANTASMA,
+  CLASE_BOTON_SECUNDARIO_COMPACTO,
+  CLASE_CAMPO,
+  CLASE_CAMPO_INVALIDO,
+} from '@/components/aire/clases';
 import { formatearPrecioCop } from '@/lib/cotizador/whatsapp';
 import {
   MAX_INSUMOS_MEDIDOS,
@@ -71,9 +77,9 @@ export default function DetalleInsumosAtencion({
       <button
         type="button"
         onClick={onAbrir}
-        className="min-h-[32px] inline-flex items-center gap-1 px-0 py-1 bg-transparent border-0 font-sans text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
+        className={CLASE_BOTON_FANTASMA}
       >
-        <Plus size={12} />
+        <Plus size={16} aria-hidden="true" />
         <span>Detallar insumos / tiempo</span>
       </button>
     );
@@ -88,32 +94,26 @@ export default function DetalleInsumosAtencion({
   return (
     <div
       id={ID_DETALLE_MEDICION_ATENCION}
-      className="mt-1 rounded-xl border border-[#E4E4E7] bg-white p-3 space-y-3"
+      className="rounded-tarjeta border border-borde bg-bento p-3 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-sans text-[11px] font-bold uppercase tracking-[0.06em] text-[#111111]">
-          Detalle real de la atención
-        </span>
-        <button
-          type="button"
-          onClick={onQuitar}
-          className="min-h-[28px] px-1 bg-transparent border-0 font-sans text-[11px] font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
-        >
+        <span className="text-etiqueta text-tinta">Detalle real de la atención</span>
+        <button type="button" onClick={onQuitar} className={CLASE_BOTON_FANTASMA}>
           Quitar detalle
         </button>
       </div>
 
       {cargandoInsumos ? (
-        <p className="m-0 font-sans text-xs text-[#71717A]">Cargando insumos…</p>
+        <p className="m-0 text-secundario text-tinta-2" role="status">Cargando insumos…</p>
       ) : insumos.length === 0 ? (
-        <p className="m-0 font-sans text-xs text-[#52525B] leading-relaxed">
+        <p className="m-0 text-secundario text-tinta-2">
           Aún no hay insumos activos para elegir.
           {puedeEditarInsumos && (
             <>
               {' '}
               <Link
                 href="/configuracion/precios"
-                className="font-bold text-[#111111] hover:underline no-underline"
+                className="font-semibold text-tinta underline underline-offset-[3px]"
               >
                 Agrégalos en Insumos y costos
               </Link>
@@ -134,12 +134,12 @@ export default function DetalleInsumosAtencion({
                 ? costoLineaConsumo(cantidad, costoUnitario)
                 : null;
             return (
-              <div key={linea.clave} className="flex items-center gap-1.5">
+              <div key={linea.clave} className="flex flex-wrap items-center gap-2">
                 <select
                   value={linea.productoId}
                   onChange={(e) => actualizarLinea(linea.clave, { productoId: e.target.value })}
                   aria-label="Insumo usado"
-                  className="min-w-0 flex-1 min-h-[36px] px-2 py-1.5 rounded-lg border border-[#E4E4E7] bg-white font-sans text-xs text-[#111111]"
+                  className={`${CLASE_CAMPO} min-w-0 basis-full sm:flex-1`}
                 >
                   <option value="">Elige un insumo…</option>
                   {insumos.map((opcion) => (
@@ -149,7 +149,7 @@ export default function DetalleInsumosAtencion({
                     </option>
                   ))}
                 </select>
-                <div className="relative shrink-0">
+                <div className="relative shrink-0 w-28">
                   <input
                     type="text"
                     inputMode="decimal"
@@ -158,16 +158,14 @@ export default function DetalleInsumosAtencion({
                     placeholder="0"
                     aria-label={`Cantidad${unidad ? ` en ${unidad}` : ''}`}
                     aria-invalid={cantidadInvalida}
-                    className={`w-24 min-h-[36px] pl-2 pr-9 py-1.5 rounded-lg border bg-white font-mono text-xs text-[#111111] tabular-nums ${
-                      cantidadInvalida ? 'border-[#DC2626]' : 'border-[#E4E4E7]'
-                    }`}
+                    className={`${cantidadInvalida ? CLASE_CAMPO_INVALIDO : CLASE_CAMPO} pr-11 font-mono tabular-nums`}
                   />
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#71717A]">
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-secundario text-tinta-2 pointer-events-none">
                     {unidad}
                   </span>
                 </div>
                 {mostrarCostos && (
-                  <span className="w-20 shrink-0 text-right font-mono text-[11px] font-semibold text-[#111111] tabular-nums">
+                  <span className="flex-1 sm:flex-none sm:w-24 text-right text-secundario font-semibold text-tinta tabular-nums">
                     {costoLinea !== null ? formatearPrecioCop(costoLinea) : '—'}
                   </span>
                 )}
@@ -175,9 +173,9 @@ export default function DetalleInsumosAtencion({
                   type="button"
                   onClick={() => onLineasChange(lineas.filter((l) => l.clave !== linea.clave))}
                   aria-label="Quitar insumo"
-                  className="w-8 h-8 shrink-0 rounded-lg text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] bg-transparent border-0 flex items-center justify-center cursor-pointer"
+                  className="w-11 h-11 shrink-0 rounded-control text-tinta-2 hover:text-tinta hover:bg-neutro bg-transparent border-0 flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <X size={13} />
+                  <X size={16} aria-hidden="true" />
                 </button>
               </div>
             );
@@ -187,72 +185,83 @@ export default function DetalleInsumosAtencion({
             type="button"
             onClick={() => onLineasChange([...lineas, nuevaLineaConsumo()])}
             disabled={lineas.length >= MAX_INSUMOS_MEDIDOS}
-            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-[#E4E4E7] font-sans text-[11px] font-bold text-[#111111] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-disabled={lineas.length >= MAX_INSUMOS_MEDIDOS}
+            className={CLASE_BOTON_SECUNDARIO_COMPACTO}
           >
-            <Plus size={12} />
+            <Plus size={16} aria-hidden="true" />
             <span>Agregar insumo</span>
           </button>
         </div>
       )}
 
-      <label className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E4E4E7]">
-        <span className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-[#111111]">
-          <Clock size={13} />
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-borde">
+        <label
+          htmlFor={`${ID_DETALLE_MEDICION_ATENCION}-minutos`}
+          className="inline-flex items-center gap-1.5 text-secundario text-tinta"
+        >
+          <Clock size={16} aria-hidden="true" />
           Tiempo real
-        </span>
-        <span className="relative">
+        </label>
+        <span className="relative block shrink-0 w-28">
           <input
+            id={`${ID_DETALLE_MEDICION_ATENCION}-minutos`}
             type="text"
             inputMode="numeric"
             value={duracionTexto}
             onChange={(e) => onDuracionChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
             placeholder={duracionEstimadaMin ? String(duracionEstimadaMin) : '0'}
-            aria-label="Minutos reales de la atención"
-            className="w-24 min-h-[36px] pl-2 pr-10 py-1.5 rounded-lg border border-[#E4E4E7] bg-white font-mono text-xs text-[#111111] tabular-nums"
+            aria-describedby={duracionEstimadaMin ? `${ID_DETALLE_MEDICION_ATENCION}-estimado` : undefined}
+            className={`${CLASE_CAMPO} pr-12 tabular-nums`}
           />
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#71717A]">
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-secundario text-tinta-2 pointer-events-none">
             min
           </span>
         </span>
         {duracionEstimadaMin ? (
-          <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+          <span
+            id={`${ID_DETALLE_MEDICION_ATENCION}-estimado`}
+            className="text-secundario text-tinta-2 tabular-nums"
+          >
             Estimado {duracionEstimadaMin} min
           </span>
         ) : null}
-      </label>
+      </div>
 
       {consumo.lineasInvalidas > 0 && (
-        <p className="m-0 font-sans text-[11px] text-[#B45309]">
+        <p className="m-0 flex items-start gap-1.5 text-secundario text-aviso">
+          <TriangleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+          <span>
           {consumo.lineasInvalidas === 1
             ? '1 fila sin insumo o con cantidad inválida no se guarda.'
             : `${consumo.lineasInvalidas} filas sin insumo o con cantidad inválida no se guardan.`}{' '}
           Usa hasta 2 decimales.
+          </span>
         </p>
       )}
 
       {mostrarCostos ? (
         consumo.items.length > 0 && consumo.costoTotalCop !== null ? (
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E4E4E7] text-xs">
-            <span className="font-sans text-[#52525B]">
+          <div className="flex items-center justify-between gap-2 pt-3 border-t border-borde text-secundario">
+            <span className="text-tinta-2">
               Costo medido de insumos
               {typeof costoEstimadoCop === 'number' && (
-                <span className="text-[#71717A]">
+                <span className="text-tinta-2">
                   {' '}
                   · estimado {formatearPrecioCop(costoEstimadoCop)}
                 </span>
               )}
             </span>
-            <span className="font-mono font-bold text-[#111111] tabular-nums">
+            <span className="font-semibold text-tinta tabular-nums">
               -{formatearPrecioCop(consumo.costoTotalCop)}
             </span>
           </div>
         ) : (
-          <p className="m-0 font-sans text-[11px] text-[#71717A]">
+          <p className="m-0 text-leyenda text-tinta-2">
             Con insumos detallados, su costo reemplaza al estimado y recalcula comisión y utilidad.
           </p>
         )
       ) : (
-        <p className="m-0 font-sans text-[11px] text-[#71717A]">
+        <p className="m-0 text-leyenda text-tinta-2">
           Veli calcula el costo con los precios de compra del estudio.
         </p>
       )}

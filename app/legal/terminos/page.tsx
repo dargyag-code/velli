@@ -7,20 +7,22 @@ export const metadata = {
 
 export default function TerminosPage() {
   return (
-    <article className="bg-white rounded-xl border border-[#E4E4E7] p-6 sm:p-8">
-      <h1 className="font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#111111] mb-1.5">
+    <article className="bg-lienzo rounded-bento border border-borde p-6 sm:p-8">
+      <h1 className="m-0 text-titulo-pagina text-tinta mb-1.5">
         Términos de uso
       </h1>
-      <p className="text-xs text-[#71717A] mb-6">Última actualización: noviembre 2026</p>
+      <p className="m-0 text-secundario text-tinta-2 mb-6">
+        Última actualización: noviembre 2026
+      </p>
 
       <BannerPlaceholder />
 
-      <div className="flex flex-col gap-5 text-sm text-[#52525B] leading-relaxed [&_strong]:text-[#111111]">
+      <div className="flex flex-col gap-5 text-cuerpo text-tinta-2 [&_strong]:font-semibold [&_strong]:text-tinta">
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             1. Propósito del servicio
           </h2>
-          <p>
+          <p className="m-0">
             Veli es una <strong>herramienta de gestión operativa y estimación financiera</strong>{' '}
             para estudios y negocios de belleza. Ayuda a organizar agenda, clientes y servicios y a
             estimar fórmulas, cantidades de producto, precios y costos. El uso está limitado a fines
@@ -29,22 +31,22 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             2. Estimaciones, cotizaciones y responsabilidad del profesional
           </h2>
-          <p>
+          <p className="m-0">
             Todo lo que Veli calcula o sugiere (diagnóstico orientativo, planes
             sugeridos, fórmulas, cantidades de producto, precios y costos) es una estimación de
             apoyo basada en la información registrada por el estudio. No constituye un concepto
             médico ni dermatológico, y no garantiza un resultado.
           </p>
-          <p className="mt-2">
+          <p className="m-0 mt-2">
             Los valores cotizados y compartidos mediante los enlaces de cotización son{' '}
             <strong>estimaciones vigentes hasta la fecha indicada</strong> y pueden variar si al
             momento de la atención presencial se presentan condiciones distintas o se requieren
             procesos o productos adicionales.
           </p>
-          <p className="mt-2">
+          <p className="m-0 mt-2">
             <strong>
               El diagnóstico presencial, la prueba de sensibilidad, la prueba de mechón y la
               ejecución de cualquier procedimiento químico o estético son responsabilidad exclusiva
@@ -56,10 +58,10 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             3. Cuentas y responsabilidad
           </h2>
-          <p>
+          <p className="m-0">
             Al crear una cuenta declaras que la información suministrada es veraz y que representas
             legítimamente al estudio o práctica profesional. Eres responsable de mantener la
             confidencialidad de tus credenciales y de toda actividad realizada desde tu cuenta.
@@ -67,10 +69,10 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             4. Información de los clientes
           </h2>
-          <p>
+          <p className="m-0">
             Al registrar un cliente te comprometes a contar con su consentimiento para procesar sus
             datos personales, fotografías y antecedentes técnicos dentro de Veli. Veli actúa como
             encargado del tratamiento: los datos pertenecen a tu estudio y a tus clientes; no los
@@ -79,10 +81,10 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             5. Criterio profesional en el estudio
           </h2>
-          <p>
+          <p className="m-0">
             Las herramientas de cálculo de tarifas, consumo de insumos y seguimiento operativo son de
             apoyo administrativo y <strong>no reemplazan el criterio técnico del especialista</strong>{' '}
             durante la atención presencial.
@@ -90,10 +92,10 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             6. Uso aceptable
           </h2>
-          <p>No está permitido usar Veli para:</p>
+          <p className="m-0">No está permitido usar Veli para:</p>
           <ul className="list-disc pl-5 mt-2 flex flex-col gap-1">
             <li>Almacenar información de personas sin su consentimiento.</li>
             <li>Sustituir diagnóstico médico o dermatológico profesional.</li>
@@ -103,10 +105,10 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             7. Disponibilidad y limitación de responsabilidad
           </h2>
-          <p>
+          <p className="m-0">
             Veli se ofrece “tal cual”. En la máxima medida permitida por la ley, no seremos
             responsables por daños indirectos, lucro cesante o pérdida de datos derivados del uso o
             imposibilidad de uso del servicio, ni por el resultado de los procedimientos prestados
@@ -115,25 +117,25 @@ export default function TerminosPage() {
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             8. Cambios
           </h2>
-          <p>
+          <p className="m-0">
             Podemos actualizar estos términos para reflejar mejoras o cambios regulatorios. Si el
             cambio es relevante te avisaremos por correo o dentro de la aplicación.
           </p>
         </section>
 
         <section>
-          <h2 className="font-sans text-base font-bold tracking-tight text-[#111111] mb-2">
+          <h2 className="m-0 text-subtitulo text-tinta mb-2">
             9. Contacto
           </h2>
-          <p>
+          <p className="m-0">
             Para cualquier asunto relacionado con estos términos escríbenos a <CorreoSoporte />.
           </p>
         </section>
 
-        <p className="text-xs text-[#71717A] border-t border-[#E4E4E7] pt-4 mt-2">
+        <p className="m-0 text-secundario text-tinta-2 border-t border-borde pt-4 mt-2">
           Borrador de trabajo: puede cambiar antes de la versión definitiva.
         </p>
       </div>

@@ -1,7 +1,22 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Sparkles, ShieldCheck } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  CircleCheck,
+  Clock,
+  ShieldCheck,
+  Sparkles,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import ChipAire, { type TonoChipAire } from '@/components/aire/ChipAire';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO_BLOQUE,
+} from '@/components/aire/clases';
 import VelvetTopHeader from '@/components/v2/VelvetTopHeader';
 import {
   PLANES,
@@ -14,29 +29,34 @@ import { getSuscripcionEfectiva, type SuscripcionEfectiva } from '@/lib/subscrip
 import { showToast } from '@/lib/toast';
 import { formatDate } from '@/lib/utils';
 
-const ESTADO_LABEL: Record<
+const ESTADO_CHIP: Record<
   SuscripcionEfectiva['estado'],
-  { texto: string; classes: string }
+  { texto: string; tono: TonoChipAire; icono: LucideIcon }
 > = {
   trialing: {
     texto: 'Prueba gratuita activa',
-    classes: 'bg-[#F4F4F5] text-[#111111] border-[#E4E4E7]',
+    tono: 'info',
+    icono: Sparkles,
   },
   active: {
     texto: 'Suscripción activa',
-    classes: 'bg-[#F0FDF4] text-[#15803D] border-[#15803D]/30',
+    tono: 'exito',
+    icono: CircleCheck,
   },
   past_due: {
     texto: 'En días de gracia',
-    classes: 'bg-[#FFFBEB] text-[#B45309] border-[#B45309]/30',
+    tono: 'aviso',
+    icono: TriangleAlert,
   },
   expired: {
     texto: 'Vencida',
-    classes: 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7]',
+    tono: 'neutro',
+    icono: Clock,
   },
   canceled: {
     texto: 'Cancelada',
-    classes: 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7]',
+    tono: 'neutro',
+    icono: Ban,
   },
 };
 
@@ -74,66 +94,63 @@ export default function PlanesPage() {
     }
   };
 
-  const estadoUi = sub ? ESTADO_LABEL[sub.estado] : null;
+  const estadoUi = sub ? ESTADO_CHIP[sub.estado] : null;
   const necesitaPagar = sub && (sub.estado === 'past_due' || sub.estado === 'expired');
   const planActualDef = obtenerPlanPorCodigo(sub?.plan);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111111] font-sans pb-32">
-      <VelvetTopHeader />
+    <div className="min-h-screen bg-lienzo text-tinta font-sans pb-32">
+      <VelvetTopHeader accionPrimariaEnPagina />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
+      <main className="max-w-6xl mx-auto px-4 lg:px-8 pt-8">
         <div className="mb-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="m-0 font-sans text-2xl md:text-3xl font-bold text-[#111111] tracking-tight">
+          <div className="space-y-1.5">
+            <h1 className="m-0 text-titulo-pagina text-tinta">
               Planes y precios
             </h1>
-            <p className="text-sm text-[#52525B] mt-1.5 max-w-2xl leading-relaxed">
+            <p className="m-0 text-cuerpo text-tinta-2 max-w-2xl">
               Precios mensuales fijos en pesos colombianos con agenda en línea, página pública, cotizaciones rápidas y control de ganancias sin comisión por cita.
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-[#E4E4E7] text-xs font-semibold text-[#111111] shrink-0 self-start sm:self-auto">
-            <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-            <span className="tabular-nums">0 % comisión por cita agendada</span>
-          </div>
+          <ChipAire tono="exito" icono={CircleCheck} className="self-start sm:self-auto tabular-nums">
+            0 % comisión por cita agendada
+          </ChipAire>
         </div>
 
         {/* Estado actual de la suscripción */}
-        <div className="bg-white rounded-xl border border-[#E4E4E7] p-4 sm:p-5 mb-7 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="m-0 font-sans text-xs font-semibold text-[#52525B]">
+        <div className={`${CLASE_BENTO} mb-7 flex flex-wrap items-center justify-between gap-3`}>
+          <div className="space-y-0.5">
+            <p className="m-0 text-etiqueta text-tinta-2">
               Estado de tu cuenta
             </p>
             {subLoading ? (
-              <p className="m-0 text-sm text-[#52525B] mt-1">Consultando suscripción…</p>
+              <p className="m-0 text-secundario text-tinta-2">Consultando suscripción…</p>
             ) : sub ? (
-              <p className="m-0 text-sm font-bold text-[#111111] mt-0.5 tabular-nums">
+              <p className="m-0 text-subtitulo text-tinta tabular-nums">
                 {planActualDef ? `Plan ${planActualDef.nombre}` : 'Periodo de prueba activo'}
                 {sub.vence && (
-                  <span className="font-normal text-[#52525B]">
+                  <span className="font-normal text-secundario text-tinta-2">
                     {' · '}
                     {sub.estado === 'expired' ? 'venció el' : 'vence el'} {formatDate(sub.vence)}
                   </span>
                 )}
               </p>
             ) : (
-              <p className="m-0 text-sm text-[#52525B] mt-0.5">
+              <p className="m-0 text-secundario text-tinta-2">
                 No se pudo consultar el estado de tu suscripción
               </p>
             )}
           </div>
 
           {estadoUi && (
-            <span
-              className={`px-3.5 py-1 rounded-lg text-xs font-bold border ${estadoUi.classes}`}
-            >
+            <ChipAire tono={estadoUi.tono} icono={estadoUi.icono}>
               {estadoUi.texto}
-            </span>
+            </ChipAire>
           )}
         </div>
 
-        {/* Grid de los 3 planes comerciales en Base Neutra blanca */}
+        {/* Grilla de los 3 planes comerciales */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {PLAN_IDS_COMERCIALES.map((id) => {
             const def = PLANES[id];
@@ -144,47 +161,48 @@ export default function PlanesPage() {
             return (
               <section
                 key={id}
-                className={`rounded-xl p-6 bg-white text-[#111111] flex flex-col justify-between relative transition-colors ${
+                className={`rounded-bento p-6 bg-lienzo text-tinta flex flex-col justify-between relative transition-colors ${
                   esDestacado
-                    ? 'border-2 border-[#111111]'
-                    : 'border border-[#E4E4E7]'
+                    ? 'border-2 border-tinta'
+                    : 'border border-borde'
                 }`}
               >
                 {esDestacado && (
-                  <span className="absolute -top-3 right-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7] text-xs font-semibold">
-                    <Sparkles size={12} />
-                    Más elegido
-                  </span>
+                  <div className="absolute -top-3 right-5 bg-lienzo rounded-full">
+                    <ChipAire tono="neutro-tinta" icono={Sparkles}>
+                      Más elegido
+                    </ChipAire>
+                  </div>
                 )}
 
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="inline-block text-xs font-medium text-[#71717A] mb-1 tabular-nums">
+                      <span className="inline-block text-leyenda text-tinta-2 mb-1 tabular-nums">
                         {def.etiquetaCapacidad}
                       </span>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="m-0 font-sans text-xl sm:text-2xl font-bold tracking-tight text-[#111111]">
+                        <h2 className="m-0 text-titulo-seccion text-tinta">
                           Plan {def.nombre}
                         </h2>
                         {esActual && (
-                          <span className="px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-[#F0FDF4] text-[#15803D]">
+                          <ChipAire tono="exito" icono={CircleCheck}>
                             Tu plan
-                          </span>
+                          </ChipAire>
                         )}
                       </div>
-                      <p className="text-xs mt-1.5 leading-relaxed text-[#52525B]">
+                      <p className="m-0 text-secundario text-tinta-2 mt-1.5">
                         {def.tagline}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-5 pb-5 border-b border-[#E4E4E7]">
+                  <div className="mt-5 pb-5 border-b border-borde">
                     <div className="flex items-baseline gap-2">
-                      <span className="font-sans text-3xl font-bold tabular-nums tracking-tight text-[#111111]">
+                      <span className="text-titulo-pagina text-tinta tabular-nums">
                         {formatearCop(def.precioCop)}
                       </span>
-                      <span className="text-xs font-semibold text-[#52525B]">
+                      <span className="text-secundario text-tinta-2">
                         COP / mes
                       </span>
                     </div>
@@ -194,16 +212,15 @@ export default function PlanesPage() {
                     {def.beneficios.map((beneficio, i) => (
                       <li
                         key={i}
-                        className="flex items-start gap-2.5 text-xs sm:text-[13px] leading-relaxed"
+                        className="flex items-start gap-2.5 text-secundario text-tinta"
                       >
                         <Check
-                          size={15}
-                          strokeWidth={2.6}
-                          className="shrink-0 mt-0.5 text-[#15803D]"
+                          size={16}
+                          strokeWidth={2.4}
+                          aria-hidden="true"
+                          className="shrink-0 mt-0.5 text-exito"
                         />
-                        <span className="text-[#111111]">
-                          {beneficio}
-                        </span>
+                        <span>{beneficio}</span>
                       </li>
                     ))}
                   </ul>
@@ -212,15 +229,12 @@ export default function PlanesPage() {
                 <button
                   type="button"
                   disabled={payingPlan !== null}
+                  aria-disabled={payingPlan !== null}
                   onClick={() => pagar(id)}
-                  className={`w-full min-h-[46px] py-3 px-5 rounded-lg font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 ${
-                    esDestacado
-                      ? 'bg-[#111111] hover:bg-[#27272A] text-white border border-[#111111]'
-                      : 'bg-[#FAFAFA] hover:bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7]'
-                  }`}
+                  className={esDestacado ? CLASE_BOTON_PRIMARIO_BLOQUE : CLASE_BOTON_SECUNDARIO_BLOQUE}
                 >
                   {payingPlan === id
-                    ? 'Abriendo pago seguro…'
+                    ? 'Guardando…'
                     : esActual || (necesitaPagar && sub?.plan === id)
                       ? `Renovar plan ${def.nombre} · 30 días`
                       : `Elegir plan ${def.nombre}`}
@@ -231,8 +245,8 @@ export default function PlanesPage() {
         </div>
 
         {/* Nota de confianza Bold */}
-        <div className="mt-7 flex items-start gap-2.5 text-xs text-[#52525B] leading-relaxed px-1">
-          <ShieldCheck size={16} className="text-[#111111] shrink-0 mt-0.5" />
+        <div className="mt-7 flex items-start gap-2.5 text-secundario text-tinta-2 px-1">
+          <ShieldCheck size={16} aria-hidden="true" className="text-tinta shrink-0 mt-0.5" />
           <p className="m-0">
             Pago seguro procesado por Bold (PSE, Nequi y tarjetas). Modelo prepago de 30 días sin débitos automáticos ni cobros por cita: la consulta de tu información y la descarga de copias de seguridad siempre siguen disponibles.
           </p>

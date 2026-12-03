@@ -498,7 +498,9 @@ describe('Paso 2 · #17: micro-UI de Servicios y tarifas y botón "Hoy" en Agend
       bloque('Redondeo comercial', 'Vigencia de cotización'),
       bloque('Unidad de medida', 'Presentación ({prodUnidad})'),
     ]) {
-      expect(seccion).toContain("? 'bg-[#111111] text-white border-[#111111]'");
+      // «Aire» (§5.3): control segmentado, activo blanco con borde de control; sin relleno negro.
+      expect(seccion).toContain('claseSegmento(active)');
+      expect(seccion).not.toContain("'bg-tinta text-white");
       expect(seccion).toContain('aria-pressed={active}');
       expect(seccion).not.toContain("? 'bg-[#F4F4F5]");
     }
@@ -613,7 +615,7 @@ describe('Paso 2 · #12 (parcial) y #15: Reportes con conteos reales y textos cl
     expect(fuente).not.toContain('{item.margenPct}% estudio');
     expect(fuente).not.toContain("'Sin WhatsApp registrado'");
     expect(fuente).toMatch(
-      /href="\/configuracion\/precios\?pestana=comisiones"[\s\S]{0,400}bg-white hover:bg-\[#F4F4F5\] border border-\[#E4E4E7\] text-\[#52525B\]/
+      /href="\/configuracion\/precios\?pestana=comisiones"[\s\S]{0,400}bg-lienzo hover:bg-bento border border-borde-control text-tinta-2/
     );
     // Paso 4 (#24): la consulta incluye las especialidades activas del salón híbrido.
     expect(fuente).toContain(
@@ -777,9 +779,11 @@ describe('Paso 2 · /s/[slug]: categorías con mayúscula inicial y sin recorte'
     expect(etiquetas.has('Pestañas')).toBe(true);
   });
 
-  it('las píldoras bajan de línea en escritorio y las etiquetas no se fuerzan a mayúsculas', () => {
+  it('las categorías usan navegación Aire con ícono/chips y las etiquetas no se fuerzan a mayúsculas', () => {
     const fuente = leer('components/vitrina/VitrinaPublicaClient.tsx');
-    expect(fuente).toMatch(/aria-label="Categorías"\s*className="flex flex-wrap gap-2 mt-3"/);
+    expect(fuente).toContain('aria-label="Categorías de la vitrina"');
+    expect(fuente).toContain('aria-label="Categorías"');
+    expect(fuente).toContain('border-marca-trazo');
     expect(fuente).not.toContain('v-noscroll flex gap-2 mt-3 overflow-x-auto');
     expect(fuente).not.toMatch(/uppercase[^"]*">\s*\{etiquetaCategoriaServicio\(srv\)\}/);
     expect(fuente).not.toMatch(/uppercase[^"]*">\s*\{prod\.category\}/);
@@ -839,18 +843,23 @@ describe('Paso 2 · /configuracion: privacidad, consentimientos, ayuda y Tu marc
     // Soporte con acción y destino claros.
     expect(fuente).not.toContain('Centro de ayuda');
     expect(fuente).toContain('title="Escribir a soporte"');
-    // Tu marca: título visible al expandir, paleta junto al hex y pie legal sin razón social precargada.
-    expect(fuente).toMatch(/<h3[^>]*>\s*Tu marca\s*<\/h3>/);
-    expect(fuente.match(/type="color"/g)).toHaveLength(2);
-    expect(fuente).toContain('onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}');
-    expect(fuente).toMatch(/const aplicarColorPrimario = \(raw: string\) => \{\s*if \(esColorMarcaProhibido\(raw\)\)/);
-    expect(fuente).toContain('placeholder="Razón social y NIT (opcional)"');
-    expect(fuente).not.toContain('SAS');
+    // Ola D2 (Bloque 2): Marca y enlace vive en Vitrina y pedidos; Configuración
+    // enlaza a `/vitrina?pestana=marca`, y el panel de marca conserva la paleta
+    // junto al hex y el pie legal sin razón social precargada.
+    expect(fuente).toContain("router.push('/vitrina?pestana=marca')");
+    const panelMarca = leer('components/vitrina/PanelMarcaEnlaceVitrina.tsx');
+    expect(panelMarca).toContain('type="color"');
+    expect(panelMarca).toContain('onChange={(e) => aplicarColorPrimario(e.target.value.toUpperCase())}');
+    expect(panelMarca).toMatch(/const aplicarColorPrimario = \(raw: string\) => \{\s*if \(esColorMarcaProhibido\(raw\)\)/);
+    expect(panelMarca).toContain('placeholder="Razón social y NIT (opcional)"');
+    expect(panelMarca).not.toContain('SAS');
     // Sin accesos duplicados de la barra lateral.
     expect(fuente).not.toContain('Ir a {etiquetaWorkspace.shortLabel}');
     expect(fuente).not.toContain('Vitrina pública y pedidos web');
     expect(fuente).not.toContain('Menú de servicios, insumos y comisiones');
-    // Servicios y tarifas queda solo en móvil, donde la barra inferior no lo incluye.
-    expect(fuente).toMatch(/<div className="lg:hidden">\s*<RowVelvet\s*icon=\{<Calculator size=\{16\} \/>\}\s*title="Servicios y tarifas"/);
+    // Ola D2: en móvil, Catálogo y equipo se abre desde el Drawer «Más»; el
+    // acceso duplicado solo para móvil ya no existe.
+    expect(fuente).not.toContain('title="Servicios y tarifas"');
+    expect(fuente).not.toContain('<Calculator');
   });
 });

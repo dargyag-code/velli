@@ -3,7 +3,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, CheckCircle2, LogOut, ShieldCheck, UserPlus } from 'lucide-react';
+import { ArrowRight, CircleAlert, CircleCheck, LogOut, ShieldCheck, UserPlus } from 'lucide-react';
+import ChipAire from '@/components/aire/ChipAire';
+import {
+  CLASE_BENTO,
+  CLASE_BOTON_PRIMARIO_BLOQUE,
+  CLASE_BOTON_SECUNDARIO_BLOQUE,
+  CLASE_CAMPO,
+  CLASE_ETIQUETA_CAMPO,
+  CLASE_PISTA_SEGMENTADO,
+  claseSegmento,
+} from '@/components/aire/clases';
 import { VeliLogoMark } from '@/components/v2/VelvetTopHeader';
 import { createClient } from '@/lib/supabase/client';
 import { friendlyAuthError } from '@/lib/errors';
@@ -30,9 +40,6 @@ const TEXTO_ESTADO_CERRADO: Record<Exclude<InvitacionPublica['estado'], 'pendien
   revocada: 'El estudio revocó esta invitación. Si aún te quieren en el equipo, pide un enlace nuevo.',
   aceptada: 'Esta invitación ya se aceptó. Inicia sesión para entrar al estudio.',
 };
-
-const CLASE_INPUT =
-  'w-full min-h-[44px] px-3.5 rounded-lg bg-white border border-[#E4E4E7] text-sm text-[#111111] placeholder-[#71717A]';
 
 /**
  * Pantalla pública `/unirse/<token>` (#05): la persona invitada crea su cuenta
@@ -176,26 +183,26 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
   const rol = invitacion.rol ? ETIQUETA_ROL_INVITACION[invitacion.rol] : null;
 
   return (
-    <div className="min-h-screen w-full bg-[#FAFAFA] text-[#111111] flex flex-col justify-between px-4 py-8 sm:px-8">
+    <div className="min-h-screen w-full bg-lienzo text-tinta flex flex-col justify-between px-4 py-8 sm:px-8">
       <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-between">
-        <div className="flex items-center justify-between">
-          <VeliLogoMark size={30} />
-          <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]">
+        <div className="flex items-center justify-between gap-3">
+          <VeliLogoMark size={28} />
+          <ChipAire tono="neutro-tinta" icono={UserPlus}>
             Invitación al equipo
-          </span>
+          </ChipAire>
         </div>
 
         <div className="my-auto py-8 space-y-5">
           <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111]">
+            <h1 className="m-0 text-titulo-pagina text-tinta">
               {invitacion.estado === 'pendiente'
                 ? `Únete al equipo de ${nombreEstudio}`
                 : 'Invitación no disponible'}
             </h1>
             {invitacion.estado === 'pendiente' && (
-              <p className="m-0 text-sm text-[#52525B] leading-relaxed">
-                Te invitaron con el rol <strong className="text-[#111111]">{rol}</strong>. Usa el
-                correo <span className="font-mono text-[#111111]">{invitacion.correoEnmascarado}</span>
+              <p className="m-0 text-cuerpo text-tinta-2">
+                Te invitaron con el rol <strong className="font-semibold text-tinta">{rol}</strong>. Usa el
+                correo <span className="font-mono text-codigo text-tinta">{invitacion.correoEnmascarado}</span>
                 {invitacion.expiresAt ? (
                   <>
                     {' '}· vence el{' '}
@@ -208,77 +215,76 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
           </div>
 
           {limitado ? (
-            <div role="alert" className="p-4 rounded-xl bg-white border border-[#E4E4E7] text-sm text-[#52525B]">
+            <div role="alert" className={`${CLASE_BENTO} text-cuerpo text-tinta-2`}>
               Demasiados intentos desde esta conexión. Espera unos minutos y vuelve a abrir el enlace.
             </div>
           ) : invitacion.estado !== 'pendiente' ? (
-            <div className="p-5 rounded-xl bg-white border border-[#E4E4E7] space-y-4">
-              <p className="m-0 text-sm text-[#52525B] leading-relaxed">
+            <div className={`${CLASE_BENTO} space-y-4`}>
+              <p className="m-0 text-cuerpo text-tinta-2">
                 {TEXTO_ESTADO_CERRADO[invitacion.estado]}
               </p>
-              <Link
-                href="/auth/login"
-                className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 no-underline"
-              >
+              <Link href="/auth/login" className={CLASE_BOTON_PRIMARIO_BLOQUE}>
                 <span>Ir a iniciar sesión</span>
-                <ArrowRight size={15} />
+                <ArrowRight size={18} aria-hidden="true" />
               </Link>
             </div>
           ) : unido ? (
-            <div className="p-5 rounded-xl bg-white border border-[#E4E4E7] flex items-center gap-3">
-              <CheckCircle2 size={20} className="text-[#15803D] shrink-0" />
-              <span className="text-sm font-semibold text-[#111111]">
+            <div className={`${CLASE_BENTO} flex items-center gap-3`}>
+              <CircleCheck size={20} aria-hidden="true" className="text-exito shrink-0" />
+              <span className="text-cuerpo font-medium text-tinta">
                 Listo, ya eres parte del equipo. Abriendo tu espacio de trabajo…
               </span>
             </div>
           ) : confirmaCorreo ? (
-            <div className="p-5 rounded-xl bg-white border border-[#E4E4E7] space-y-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
+            <div className={`${CLASE_BENTO} space-y-2.5`}>
+              <ChipAire tono="exito" icono={CircleCheck}>
                 Confirma tu correo
-              </span>
-              <p className="m-0 text-sm text-[#52525B] leading-relaxed">
+              </ChipAire>
+              <p className="m-0 text-cuerpo text-tinta-2">
                 Te enviamos un enlace de confirmación a{' '}
-                <strong className="text-[#111111]">{correo.trim().toLowerCase()}</strong>. Ábrelo
+                <strong className="font-semibold text-tinta">{correo.trim().toLowerCase()}</strong>. Ábrelo
                 desde este mismo dispositivo: te traerá de vuelta aquí para unirte al equipo. Si te
                 lleva a otra página, inicia sesión y vuelve a abrir esta invitación.
               </p>
             </div>
           ) : correoSesion === undefined ? (
-            <div className="p-5 rounded-xl bg-white border border-[#E4E4E7]">
-              <div className="skeleton-shimmer h-10 w-full rounded-lg" aria-hidden />
+            <div className={CLASE_BENTO}>
+              <div className="skeleton-shimmer h-11 w-full rounded-control" aria-hidden />
             </div>
           ) : correoSesion ? (
-            <div className="p-5 rounded-xl bg-white border border-[#E4E4E7] space-y-4">
-              <p className="m-0 text-sm text-[#52525B] leading-relaxed">
-                Sesión iniciada como <strong className="text-[#111111]">{correoSesion}</strong>.
+            <div className={`${CLASE_BENTO} space-y-4`}>
+              <p className="m-0 text-cuerpo text-tinta-2">
+                Sesión iniciada como <strong className="font-semibold text-tinta">{correoSesion}</strong>.
               </p>
               {error && <AvisoError texto={error} />}
               <button
                 type="button"
                 disabled={ocupado}
+                aria-disabled={ocupado}
                 onClick={() => void aceptar()}
-                className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer border-0"
+                className={CLASE_BOTON_PRIMARIO_BLOQUE}
               >
-                <UserPlus size={15} />
-                <span>{ocupado ? 'Uniéndote al equipo…' : 'Aceptar invitación'}</span>
+                <UserPlus size={18} aria-hidden="true" />
+                <span>{ocupado ? 'Guardando…' : 'Aceptar invitación'}</span>
               </button>
               <button
                 type="button"
                 disabled={ocupado}
+                aria-disabled={ocupado}
                 onClick={() => void cerrarSesion()}
-                className={`w-full min-h-[40px] px-4 rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer ${
+                className={`${CLASE_BOTON_SECUNDARIO_BLOQUE} ${
                   codigoError === 'otro_correo' || codigoError === 'cuenta_con_otro_estudio'
-                    ? 'text-[#111111]'
-                    : 'text-[#52525B]'
+                    ? 'font-semibold'
+                    : ''
                 }`}
               >
-                <LogOut size={14} />
+                <LogOut size={16} aria-hidden="true" />
                 <span>Usar otra cuenta</span>
               </button>
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden">
-              <div className="grid grid-cols-2 p-1.5 gap-1.5 border-b border-[#E4E4E7]" role="tablist">
+            <div className={`${CLASE_BENTO} space-y-4`}>
+              <div className={`grid grid-cols-2 ${CLASE_PISTA_SEGMENTADO}`} role="tablist">
                 {(
                   [
                     ['registro', 'Crear cuenta'],
@@ -294,11 +300,7 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
                       setModo(valor);
                       setError(null);
                     }}
-                    className={`min-h-[40px] rounded-lg text-xs font-bold border-0 cursor-pointer transition-colors ${
-                      modo === valor
-                        ? 'bg-[#111111] text-white'
-                        : 'bg-transparent text-[#52525B] hover:bg-[#F4F4F5]'
-                    }`}
+                    className={claseSegmento(modo === valor)}
                   >
                     {etiqueta}
                   </button>
@@ -307,11 +309,11 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
 
               <form
                 onSubmit={modo === 'registro' ? registrar : ingresar}
-                className="p-5 space-y-3.5"
+                className="space-y-4"
               >
                 {modo === 'registro' && (
                   <label className="block">
-                    <span className="block text-xs font-semibold text-[#111111] mb-1.5">Tu nombre</span>
+                    <span className={CLASE_ETIQUETA_CAMPO}>Tu nombre</span>
                     <input
                       type="text"
                       autoComplete="name"
@@ -319,12 +321,12 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
                       placeholder="Nombre y apellido"
-                      className={CLASE_INPUT}
+                      className={CLASE_CAMPO}
                     />
                   </label>
                 )}
                 <label className="block">
-                  <span className="block text-xs font-semibold text-[#111111] mb-1.5">
+                  <span className={CLASE_ETIQUETA_CAMPO}>
                     Correo invitado
                   </span>
                   <input
@@ -333,24 +335,24 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
                     value={correo}
                     onChange={(e) => setCorreo(e.target.value)}
                     placeholder={invitacion.correoEnmascarado ?? 'tu@correo.com'}
-                    className={CLASE_INPUT}
+                    className={CLASE_CAMPO}
                   />
                 </label>
                 <div className={modo === 'registro' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
                   <label className="block">
-                    <span className="block text-xs font-semibold text-[#111111] mb-1.5">Contraseña</span>
+                    <span className={CLASE_ETIQUETA_CAMPO}>Contraseña</span>
                     <input
                       type="password"
                       autoComplete={modo === 'registro' ? 'new-password' : 'current-password'}
                       value={clave}
                       onChange={(e) => setClave(e.target.value)}
                       placeholder={modo === 'registro' ? 'Mín. 6 caracteres' : '••••••••'}
-                      className={CLASE_INPUT}
+                      className={CLASE_CAMPO}
                     />
                   </label>
                   {modo === 'registro' && (
                     <label className="block">
-                      <span className="block text-xs font-semibold text-[#111111] mb-1.5">
+                      <span className={CLASE_ETIQUETA_CAMPO}>
                         Confirmar contraseña
                       </span>
                       <input
@@ -359,27 +361,27 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
                         value={clave2}
                         onChange={(e) => setClave2(e.target.value)}
                         placeholder="Repite tu contraseña"
-                        className={CLASE_INPUT}
+                        className={CLASE_CAMPO}
                       />
                     </label>
                   )}
                 </div>
 
                 {modo === 'registro' && (
-                  <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+                  <label className="min-h-[44px] flex items-start gap-2.5 pt-1 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={aceptoLegal}
                       onChange={(e) => setAceptoLegal(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 accent-[#111111] cursor-pointer shrink-0"
+                      className="mt-0.5 w-5 h-5 accent-tinta cursor-pointer shrink-0"
                     />
-                    <span className="text-xs text-[#52525B] leading-relaxed">
+                    <span className="text-secundario text-tinta-2">
                       He leído y acepto los{' '}
                       <Link
                         href="/legal/terminos"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[#111111] font-semibold hover:underline"
+                        className="font-semibold text-tinta underline underline-offset-[3px]"
                       >
                         Términos de uso
                       </Link>{' '}
@@ -388,7 +390,7 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
                         href="/legal/privacidad"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[#111111] font-semibold hover:underline"
+                        className="font-semibold text-tinta underline underline-offset-[3px]"
                       >
                         Política de privacidad
                       </Link>
@@ -399,30 +401,39 @@ export default function UnirseEquipo({ token, invitacion, limitado }: UnirseEqui
 
                 {error && <AvisoError texto={error} />}
 
-                <button
-                  type="submit"
-                  disabled={ocupado || (modo === 'registro' && !aceptoLegal)}
-                  className="w-full min-h-[44px] px-4 rounded-lg bg-[#111111] hover:bg-[#27272A] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer border-0"
-                >
-                  <span>
-                    {ocupado
-                      ? 'Un momento…'
-                      : modo === 'registro'
-                        ? 'Crear cuenta y unirme'
-                        : 'Entrar y unirme'}
-                  </span>
-                  <ArrowRight size={15} />
-                </button>
+                <div className="space-y-1.5">
+                  <button
+                    type="submit"
+                    disabled={ocupado || (modo === 'registro' && !aceptoLegal)}
+                    aria-disabled={ocupado || (modo === 'registro' && !aceptoLegal)}
+                    className={CLASE_BOTON_PRIMARIO_BLOQUE}
+                  >
+                    <span>
+                      {ocupado
+                        ? 'Guardando…'
+                        : modo === 'registro'
+                          ? 'Crear cuenta y unirme'
+                          : 'Entrar y unirme'}
+                    </span>
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </button>
+                  {modo === 'registro' && !aceptoLegal && (
+                    <p className="m-0 text-leyenda text-tinta-2 text-center">
+                      Acepta los términos legales para continuar.
+                    </p>
+                  )}
+                </div>
               </form>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-[#71717A] pt-4 border-t border-[#E4E4E7]">
+        <div className="flex items-center justify-between gap-3 text-leyenda text-tinta-2 pt-4 border-t border-borde">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck size={13} /> Solo verás la información que tu rol permite
+            <ShieldCheck size={14} aria-hidden="true" className="text-tinta shrink-0" />
+            <span>Solo verás la información que tu rol permite</span>
           </span>
-          <span className="text-[11px]">Veli · 2026</span>
+          <span className="tabular-nums shrink-0">Veli · 2026</span>
         </div>
       </div>
     </div>
@@ -433,9 +444,10 @@ function AvisoError({ texto }: { texto: string }) {
   return (
     <div
       role="alert"
-      className="p-3 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#DC2626] text-xs font-medium leading-relaxed"
+      className="p-3.5 rounded-tarjeta bg-error-50 border border-error text-secundario text-error flex items-start gap-2.5"
     >
-      {texto}
+      <CircleAlert size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+      <span>{texto}</span>
     </div>
   );
 }

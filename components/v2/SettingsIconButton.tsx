@@ -7,9 +7,9 @@ export default function SettingsIconButton() {
     <Link
       href="/configuracion"
       aria-label="Configuración"
-      className="min-w-[44px] min-h-[44px] rounded-lg bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center no-underline shrink-0 transition-colors"
+      className="min-w-[44px] min-h-[44px] rounded-control bg-lienzo hover:bg-bento border border-borde-control text-tinta flex items-center justify-center no-underline shrink-0 transition-colors"
     >
-      <Settings size={18} strokeWidth={1.8} />
+      <Settings size={18} strokeWidth={1.8} aria-hidden="true" />
     </Link>
   );
 }

@@ -266,6 +266,25 @@ export function equipoMiembrosLimiter(): Ratelimit | null {
   return _equipoMiembrosLimiter;
 }
 
+let _vitrinaVisibilidadLimiter: Ratelimit | null | undefined;
+
+/** Límite por usuario para alternar `vitrina_publica_visible` en `/api/vitrina/visibilidad`. */
+export function vitrinaVisibilidadLimiter(): Ratelimit | null {
+  if (_vitrinaVisibilidadLimiter !== undefined) return _vitrinaVisibilidadLimiter;
+  const redis = getRedis();
+  if (!redis) {
+    _vitrinaVisibilidadLimiter = null;
+    return null;
+  }
+  _vitrinaVisibilidadLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(60, '1 h'),
+    prefix: 'velli:rl:vitrina_visibilidad',
+    analytics: false,
+  });
+  return _vitrinaVisibilidadLimiter;
+}
+
 // ── checkRateLimit ─────────────────────────────────────────────────────────
 export interface RateLimitResult {
   ok: boolean;

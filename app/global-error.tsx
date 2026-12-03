@@ -20,8 +20,8 @@ export default function GlobalError({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#FAFAFA',
-          color: '#111111',
+          background: '#FFFFFF',
+          color: '#191919',
           fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
           textAlign: 'center',
           padding: 24,
@@ -29,9 +29,9 @@ export default function GlobalError({
       >
         <main
           style={{
-            background: '#FFFFFF',
-            border: '1px solid #E4E4E7',
-            borderRadius: 12,
+            background: '#F7F7F5',
+            border: '1px solid #E6E5E0',
+            borderRadius: 16,
             padding: '32px 24px',
             maxWidth: 380,
             width: '100%',
@@ -39,28 +39,28 @@ export default function GlobalError({
         >
           <div
             style={{
-              width: 44,
-              height: 44,
+              width: 40,
+              height: 40,
               borderRadius: 8,
-              background: '#111111',
+              background: '#191919',
               margin: '0 auto 16px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontWeight: 700,
+              fontWeight: 800,
               fontSize: 20,
               color: '#FFFFFF',
             }}
           >
             V
           </div>
-          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 8px', letterSpacing: '-0.02em' }}>
+          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 8px', letterSpacing: '-0.025em' }}>
             Algo salió mal
           </h1>
           <p
             style={{
               fontSize: 14,
-              color: '#52525B',
+              color: '#61605B',
               margin: '0 auto 20px',
               lineHeight: 1.5,
             }}
@@ -68,15 +68,17 @@ export default function GlobalError({
             Ya registramos el error para revisarlo. Tus datos están seguros; intenta recargar la página.
           </p>
           <button
+            type="button"
             onClick={() => window.location.reload()}
             style={{
               fontWeight: 600,
-              fontSize: 14,
+              fontSize: 16,
               color: '#FFFFFF',
-              background: '#111111',
+              background: '#CF4520',
               border: 'none',
               borderRadius: 8,
-              padding: '10px 20px',
+              minHeight: 44,
+              padding: '10px 24px',
               cursor: 'pointer',
             }}
           >
